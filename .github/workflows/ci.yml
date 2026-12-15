@@ -13,8 +13,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Dependabot refreshes packages.lock.json only in projects that reference a bumped package directly;
+  # projects that receive it through a project reference keep stale entries and the locked restore fails.
+  # This job regenerates every lock file on the Dependabot branch so the test job below validates the real tree.
+  lockfiles:
+    name: Refresh lock files for Dependabot
+    # The PR author is checked, not the actor: the actor can be anyone who re-runs the workflow.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Dependabot branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          # The token stays so the refreshed lock files can be pushed back to the Dependabot branch.
+          persist-credentials: true
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Regenerate and push lock files
+        run: |
+          set -euo pipefail
+          dotnet restore --force-evaluate
+          if git diff --quiet -- ':(glob)**/packages.lock.json'; then
+            echo "Lock files already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- ':(glob)**/packages.lock.json'
+          git commit -m "Refresh package lock files"
+          git push
+
   test:
     name: Build and test
+    needs: lockfiles
+    # Runs for everyone; for Dependabot only once the lock files are refreshed.
+    if: always() && (needs.lockfiles.result == 'success' || needs.lockfiles.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -23,6 +64,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Dependabot PRs build the branch head, which carries the refreshed lock files; others build the usual merge commit.
+          ref: ${{ needs.lockfiles.result == 'success' && github.event.pull_request.head.ref || '' }}
           persist-credentials: false
 
       - name: Set up .NET

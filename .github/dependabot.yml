@@ -1,53 +1,55 @@
+# Conservative update policy: one grouped pull request per ecosystem per month, patch and minor only,
+# nothing newer than 14 days. Major bumps, the SDK pin and the GPU-specific TEI image are updated by hand.
+# Security updates are separate: GitHub opens them as soon as an advisory matches, regardless of schedule.
 version: 2
 updates:
-  # Keeps the SHA pins in .github/workflows current; the version comment is rewritten with them.
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
-      default-days: 7
+      default-days: 14
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      actions:
+        patterns: ["*"]
 
   - package-ecosystem: nuget
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
-      default-days: 7
+      default-days: 14
+    open-pull-requests-limit: 1
     ignore:
-      # The project targets .NET 10 LTS; 11.x Microsoft packages drop net10.0 targets.
-      - dependency-name: "Microsoft.*"
+      # Majors are deliberate: the project targets .NET 10 LTS and several packages gate on the runtime line.
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
-      microsoft:
-        patterns: ["Microsoft.*", "System.*"]
-      opentelemetry:
-        patterns: ["OpenTelemetry.*", "Npgsql.OpenTelemetry"]
-      testing:
-        patterns: ["xunit*", "Shouldly", "coverlet.*", "Testcontainers.*"]
+      nuget:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
-  # global.json SDK pin; stays on the 10.0.x LTS band, a major bump is a deliberate change.
-  - package-ecosystem: dotnet-sdk
-    directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: "dotnet-sdk"
-        update-types: ["version-update:semver-major"]
-
-  # Image tags in deploy/docker-compose.yml (pgvector, text-embeddings-inference).
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule:
-      interval: weekly
+      interval: monthly
     cooldown:
-      default-days: 7
+      default-days: 14
+    open-pull-requests-limit: 1
     ignore:
-      # TEI tags encode the GPU build (86-x.y for compute 8.6); Dependabot reads the prefix as a major version and
-      # proposed 121-1.10.1 (Blackwell), so the image is bumped by hand with the GPU in mind.
+      # TEI tags encode the GPU build (86-x.y for compute 8.6); Dependabot reads the prefix as a major version.
       - dependency-name: "ghcr.io/huggingface/text-embeddings-inference"
       - dependency-name: "huggingface/text-embeddings-inference"
+      # pgvector/pgvector:pg17 -> pg18 is a Postgres major upgrade, never automatic.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      images:
+        patterns: ["*"]
 
-  # A `docker` entry for the Dockerfiles is added with them in phases 2 and 5; Dependabot fails on directories that do not exist yet.
+  # No dotnet-sdk entry: a bumped global.json forces an SDK install on every developer machine.
+  # No docker entry until the Dockerfiles exist (phases 2 and 5).
