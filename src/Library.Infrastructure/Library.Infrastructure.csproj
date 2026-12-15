@@ -22,4 +22,8 @@
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Postgres/Migrations/*.sql" />
+  </ItemGroup>
+
 </Project>
