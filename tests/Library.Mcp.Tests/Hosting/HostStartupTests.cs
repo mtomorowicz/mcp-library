@@ -1,0 +1,44 @@
+using Dapper;
+using Npgsql;
+using Testcontainers.PostgreSql;
+
+namespace Library.Mcp.Tests.Hosting;
+
+public sealed class HostStartupTests : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+
+    public Task InitializeAsync() => postgres.StartAsync();
+
+    public Task DisposeAsync() => postgres.DisposeAsync().AsTask();
+
+    [Fact]
+    public async Task Starts_applies_migrations_and_accepts_matching_dimensions()
+    {
+        await using var factory = new LibraryMcpFactory(postgres.GetConnectionString(), embeddingDimensions: 1024);
+
+        using var client = factory.CreateClient();
+
+        await using var connection = new NpgsqlConnection(postgres.GetConnectionString());
+        var applied = await connection.ExecuteScalarAsync<long>("select count(*) from schemaversions");
+        applied.ShouldBeGreaterThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public async Task Refuses_to_start_when_embedding_dimensions_differ()
+    {
+        await using var factory = new LibraryMcpFactory(postgres.GetConnectionString(), embeddingDimensions: 768);
+
+        var ex = Should.Throw<InvalidOperationException>(() => factory.CreateClient());
+        ex.Message.ShouldContain("768");
+    }
+
+    [Fact]
+    public async Task Refuses_to_start_without_a_connection_string()
+    {
+        await using var factory = new LibraryMcpFactory(connectionString: null, embeddingDimensions: 1024);
+
+        var ex = Should.Throw<Exception>(() => factory.CreateClient());
+        ex.ToString().ShouldContain("ConnectionString");
+    }
+}
