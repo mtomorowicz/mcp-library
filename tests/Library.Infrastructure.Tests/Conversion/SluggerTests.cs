@@ -1,0 +1,38 @@
+using Library.Infrastructure.Conversion;
+
+namespace Library.Infrastructure.Tests.Conversion;
+
+public sealed class SluggerTests
+{
+    [Theory]
+    [InlineData("AI-Powered Developer: Build software with ChatGPT and Copilot", "ai-powered-developer")]
+    [InlineData("AI Agents in Action, Second Edition", "ai-agents-in-action-second-edition")]
+    [InlineData("Alice's Adventures in Wonderland", "alice-s-adventures-in-wonderland")]
+    [InlineData("Uczenie maszynowe: Wprowadzenie", "uczenie-maszynowe")]
+    [InlineData("  ---  ", "untitled")]
+    [InlineData("X: A very long subtitle that should be used because the main title is too short", "x-a-very-long-subtitle-that-should-be-used-because-the-main")]
+    public void Builds_kebab_case_from_the_main_title(string title, string expected)
+    {
+        Slugger.FromTitle(title).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Unique_reuses_the_slug_for_the_same_source_and_suffixes_a_different_one()
+    {
+        var root = Directory.CreateTempSubdirectory("slugger-").FullName;
+        try
+        {
+            Slugger.Unique(root, "Same Book", "sha-a").ShouldBe("same-book");
+
+            Directory.CreateDirectory(Path.Combine(root, "same-book"));
+            File.WriteAllText(Path.Combine(root, "same-book", "book.json"), """{"book":{"slug":"same-book","title":"Same Book","authors":[],"language":"en","source_file":"a.epub","source_sha256":"sha-a"},"format":"epub","converter":"x","converted_at":"2026-01-01T00:00:00+00:00","chapters":[]}""");
+
+            Slugger.Unique(root, "Same Book", "sha-a").ShouldBe("same-book");
+            Slugger.Unique(root, "Same Book", "sha-b").ShouldBe("same-book-2");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}

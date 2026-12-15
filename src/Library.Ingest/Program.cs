@@ -1,14 +1,18 @@
+using System.CommandLine;
 using Library.Infrastructure.Configuration;
-using Library.Infrastructure.Postgres;
-using Microsoft.Extensions.DependencyInjection;
+using Library.Ingest.Commands;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Configuration.AddEnvironmentAliases(("PG_CONNECTION", "Library:ConnectionString"));
 builder.Services.AddLibraryInfrastructure(builder.Configuration);
+builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 
 using var host = builder.Build();
-host.Services.GetRequiredService<MigrationRunner>().Run();
 
-Console.WriteLine("library-ingest: schema is current. Commands (convert, index, reindex, status) arrive in phase 2.");
-return 0;
+var root = new RootCommand("mcp-library ingest: convert books to Markdown and index them for search.");
+root.Add(ConvertCommand.Create(host.Services));
+root.Add(StatusCommand.Create(host.Services));
+
+return await root.Parse(args).InvokeAsync();

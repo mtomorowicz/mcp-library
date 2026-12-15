@@ -1,0 +1,85 @@
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Infrastructure.Conversion.Epub;
+using Microsoft.Extensions.Logging;
+
+namespace Library.Infrastructure.Conversion;
+
+public enum ConversionOutcome
+{
+    Converted,
+    Unchanged,
+    Unsupported,
+    Failed,
+}
+
+public sealed record ConversionReport(string Source, ConversionOutcome Outcome, string? Slug, int Chapters, string? Error);
+
+/// <summary>Drives <c>convert</c>: picks a converter per file, skips sources whose hash already has a manifest, never throws per file.</summary>
+public sealed partial class LibraryConverter(IEnumerable<IConverter> converters, ILogger<LibraryConverter> logger)
+{
+    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, CancellationToken cancellationToken)
+    {
+        var sources = Directory.Exists(pathOrDirectory)
+            ? Directory.EnumerateFiles(pathOrDirectory).Order(StringComparer.OrdinalIgnoreCase).ToList()
+            : [pathOrDirectory];
+        Directory.CreateDirectory(markdownRoot);
+
+        var known = BookManifestFile.Enumerate(markdownRoot)
+            .ToDictionary(m => m.Manifest.Book.SourceSha256, m => m.Manifest, StringComparer.OrdinalIgnoreCase);
+
+        var reports = new List<ConversionReport>();
+        foreach (var source in sources)
+        {
+            reports.Add(await ConvertOneAsync(source, markdownRoot, known, cancellationToken).ConfigureAwait(false));
+        }
+
+        return reports;
+    }
+
+    private async Task<ConversionReport> ConvertOneAsync(string source, string markdownRoot, Dictionary<string, BookManifest> known, CancellationToken cancellationToken)
+    {
+        var format = FormatSniffer.Detect(source);
+        var converter = converters.FirstOrDefault(c => c.Format == format);
+        if (converter is null)
+        {
+            Log.Unsupported(logger, source, format);
+            return new ConversionReport(source, ConversionOutcome.Unsupported, null, 0, $"no converter for {format}");
+        }
+
+        var sha256 = await EpubConverter.HashAsync(source, cancellationToken).ConfigureAwait(false);
+        if (known.TryGetValue(sha256, out var existing))
+        {
+            Log.Unchanged(logger, source, existing.Book.Slug);
+            return new ConversionReport(source, ConversionOutcome.Unchanged, existing.Book.Slug, existing.Chapters.Count, null);
+        }
+
+        try
+        {
+            Log.Converting(logger, source, format);
+            var result = await converter.ConvertAsync(source, markdownRoot, cancellationToken).ConfigureAwait(false);
+            known[sha256] = result.Manifest;
+            return new ConversionReport(source, ConversionOutcome.Converted, result.Manifest.Book.Slug, result.Manifest.Chapters.Count, null);
+        }
+        catch (Exception ex) when (ex is ToolException or IOException or InvalidDataException)
+        {
+            Log.Failed(logger, ex, source);
+            return new ConversionReport(source, ConversionOutcome.Failed, null, 0, ex.Message);
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "Converting {Source} ({Format})")]
+        public static partial void Converting(ILogger logger, string source, BookFormat format);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "{Source}: unchanged, already converted as {Slug}")]
+        public static partial void Unchanged(ILogger logger, string source, string slug);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: unsupported format {Format}")]
+        public static partial void Unsupported(ILogger logger, string source, BookFormat format);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "{Source}: conversion failed")]
+        public static partial void Failed(ILogger logger, Exception exception, string source);
+    }
+}

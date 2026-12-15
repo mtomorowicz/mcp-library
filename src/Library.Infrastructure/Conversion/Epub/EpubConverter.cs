@@ -1,0 +1,130 @@
+using System.Security.Cryptography;
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Infrastructure.Markdown;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Library.Infrastructure.Conversion.Epub;
+
+/// <summary>EPUB to chapter Markdown: unzip, fix code blocks, pandoc each content document, group by the table of contents.</summary>
+internal sealed partial class EpubConverter(
+    ProcessRunner runner,
+    ITokenCounter tokens,
+    IOptions<ConversionOptions> options,
+    ILogger<EpubConverter> logger) : IConverter
+{
+    public BookFormat Format => BookFormat.Epub;
+
+    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, CancellationToken cancellationToken)
+    {
+        var pandoc = ToolLocator.Find(options.Value.PandocPath)
+            ?? throw new ToolException($"pandoc not found (looked for '{options.Value.PandocPath}'); install it or set Conversion:PandocPath");
+
+        var package = EpubPackage.Open(sourcePath);
+        var sha256 = await HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        var title = package.Metadata.Title.Length > 0 ? package.Metadata.Title : Path.GetFileNameWithoutExtension(sourcePath);
+        var slug = Slugger.Unique(markdownRoot, title, sha256);
+        var bookDirectory = Path.Combine(markdownRoot, slug);
+        Directory.CreateDirectory(bookDirectory);
+
+        var scratch = Directory.CreateTempSubdirectory("mcp-library-epub-");
+        try
+        {
+            package.ExtractTo(scratch.FullName);
+            foreach (var document in package.Spine)
+            {
+                var path = Path.Combine(scratch.FullName, document);
+                if (File.Exists(path))
+                {
+                    await File.WriteAllTextAsync(path, HtmlPrePass.Apply(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var plan = ChapterPlanner.Plan(package.Spine, package.Navigation);
+            var chapters = new List<ConvertedChapter>(plan.Count);
+            foreach (var planned in plan)
+            {
+                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, bookDirectory, planned, cancellationToken).ConfigureAwait(false);
+                var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
+                var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
+                var content = ChapterFrontMatter.For(slug, chapter).Render(markdown);
+                await File.WriteAllTextAsync(Path.Combine(bookDirectory, fileName), content, cancellationToken).ConfigureAwait(false);
+                chapters.Add(chapter);
+                Log.ChapterWritten(logger, slug, chapter.Ordinal, chapter.Title, chapter.Tokens);
+            }
+
+            var metadata = new BookMetadata(
+                slug,
+                title,
+                package.Metadata.Creators,
+                package.Metadata.Year,
+                package.Metadata.Language.Length > 0 ? package.Metadata.Language : "en",
+                package.Metadata.Isbn,
+                Path.GetFileName(sourcePath),
+                sha256);
+            var manifest = new BookManifest(metadata, BookFormat.Epub, $"pandoc {await PandocVersionAsync(pandoc, cancellationToken).ConfigureAwait(false)}", DateTimeOffset.UtcNow, chapters);
+            BookManifestFile.Write(bookDirectory, manifest);
+            return new ConversionResult(manifest, bookDirectory);
+        }
+        finally
+        {
+            try
+            {
+                scratch.Delete(recursive: true);
+            }
+            catch (IOException)
+            {
+                // Temp cleanup is best effort.
+            }
+        }
+    }
+
+    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, PlannedChapter planned, CancellationToken cancellationToken)
+    {
+        var parts = new List<string>();
+        foreach (var document in planned.Documents)
+        {
+            var path = Path.Combine(scratch, document);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            // cwd is the book directory so --extract-media writes assets/ with relative links; images resolve from the document's folder.
+            string[] arguments =
+            [
+                "--from", "html", "--to", "gfm-raw_html", "--wrap=none",
+                "--resource-path", Path.GetDirectoryName(path)!,
+                "--extract-media", "assets",
+                path,
+            ];
+            var result = await runner.RunAsync(pandoc, arguments, bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
+            result.EnsureSuccess();
+            parts.Add(result.StandardOutput);
+        }
+
+        var markdown = MarkdownNormaliser.Normalise(string.Join("\n\n", parts));
+        return MarkdownNormaliser.EnsureTitleHeading(markdown, planned.Title);
+    }
+
+    private async Task<string> PandocVersionAsync(string pandoc, CancellationToken cancellationToken)
+    {
+        var result = await runner.RunAsync(pandoc, ["--version"], null, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        var firstLine = result.StandardOutput.Split('\n', 2)[0].Trim();
+        return firstLine.StartsWith("pandoc ", StringComparison.OrdinalIgnoreCase) ? firstLine[7..] : firstLine;
+    }
+
+    internal static async Task<string> HashAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = File.OpenRead(path);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: chapter {Ordinal} \"{Title}\" written ({Tokens} tokens)")]
+        public static partial void ChapterWritten(ILogger logger, string slug, int ordinal, string title, int tokens);
+    }
+}

@@ -7,3 +7,4 @@ Public-domain works only. Commercial book content never enters the repository.
 | `epub/alice-in-wonderland.epub` | Project Gutenberg #11, EPUB without images | Public domain (Project Gutenberg License for the trademark) |
 | `epub/flatland.epub` | Project Gutenberg #201, EPUB without images | Public domain |
 | `pdf/sample-book.pdf` | Generated from `pdf/sample-book.html` with a headless browser | Written for this repository |
+| `pdf/sample-book.marker.md`, `pdf/sample-book.marker_meta.json` | marker 2.2.1 output for `sample-book.pdf`, used to test the PDF post-processing without running marker | Written for this repository |

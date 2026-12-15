@@ -1,6 +1,8 @@
 using Library.Core.Abstractions;
 using Library.Core.Chunking;
 using Library.Core.Tokenization;
+using Library.Infrastructure.Conversion;
+using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Postgres;
 using Microsoft.Extensions.Configuration;
@@ -18,6 +20,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ITokenCounter, BgeM3TokenCounter>();
         services.AddLibraryPostgres();
         services.AddTeiClients();
+        services.AddLibraryConversion();
         return services;
     }
 
@@ -38,6 +41,11 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(SearchOptions.Section))
             .ValidateDataAnnotations()
             .Validate(o => o.RerankLimit <= o.DenseLimit + o.LexicalLimit, "Search:RerankLimit cannot exceed the candidate pool")
+            .ValidateOnStart();
+
+        services.AddOptions<ConversionOptions>()
+            .Bind(configuration.GetSection(ConversionOptions.Section))
+            .ValidateDataAnnotations()
             .ValidateOnStart();
 
         services.AddOptions<ChunkingOptions>()
@@ -74,6 +82,14 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<MigrationRunner>();
         DapperTypeHandlers.Register();
+        return services;
+    }
+
+    public static IServiceCollection AddLibraryConversion(this IServiceCollection services)
+    {
+        services.AddSingleton<ProcessRunner>();
+        services.AddSingleton<IConverter, EpubConverter>();
+        services.AddSingleton<LibraryConverter>();
         return services;
     }
 
