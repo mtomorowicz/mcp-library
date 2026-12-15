@@ -487,3 +487,6 @@ $RECYCLE.BIN/
 !deploy/docker-compose.local.yml
 /data/
 eval/*.local.*
+
+# Planning documents stay on this machine
+/local-docs/

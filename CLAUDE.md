@@ -1,6 +1,6 @@
 # mcp-library — conventions for Claude Code
 
-A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and exposes hybrid search to agents over MCP. The design is in `mcp-library — design plan.md`; the step-by-step build order is in `EXECUTION-PLAN.md`. When a decision in the design plan turns out wrong, change the plan document first, then the code.
+A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and exposes hybrid search to agents over MCP. The design is in `local-docs/mcp-library — design plan.md` and the step-by-step build order in `local-docs/EXECUTION-PLAN.md`; that folder is git-ignored and exists only on the development machine. When a decision in the design plan turns out wrong, change the plan document first, then the code.
 
 ## Code
 
