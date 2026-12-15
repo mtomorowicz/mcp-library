@@ -68,6 +68,36 @@ public sealed class ChapterPlannerTests
     }
 
     [Fact]
+    public void Part_dividers_open_the_following_chapter_instead_of_taking_a_number()
+    {
+        string[] spine = ["pref.html", "ch1.html", "part2.html", "ch2.html", "apps.html", "appa.html"];
+        NavEntry[] nav =
+        [
+            Nav("Preface", "pref.html"), Nav("1 One", "ch1.html"), Nav("Part 2 The input", "part2.html"),
+            Nav("2 Two", "ch2.html"), Nav("Appendixes", "apps.html"), Nav("Appendix A Setup", "appa.html"),
+        ];
+
+        var plan = ChapterPlanner.Plan(spine, nav);
+
+        plan.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "1 One"), (2, "2 Two"), (3, "Appendix A Setup")]);
+        plan[2].Documents.ShouldBe(["part2.html", "ch2.html"]);
+        plan[3].Documents.ShouldBe(["apps.html", "appa.html"]);
+    }
+
+    [Theory]
+    [InlineData("Part 2 Summarization", true)]
+    [InlineData("PART III", true)]
+    [InlineData("Part One: Foundations", true)]
+    [InlineData("Appendixes", true)]
+    [InlineData("Appendix A Setup", false)]
+    [InlineData("Partial derivatives", false)]
+    [InlineData("3 Parts of a system", false)]
+    public void Recognises_part_dividers(string title, bool expected)
+    {
+        ChapterPlanner.IsDivider(title).ShouldBe(expected);
+    }
+
+    [Fact]
     public void Single_document_books_become_one_chapter()
     {
         var plan = ChapterPlanner.Plan(["book.html"], []);
