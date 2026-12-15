@@ -1,0 +1,115 @@
+# Server-side stack for node B. For development on node A add -f docker-compose.local.yml.
+name: mcp-library
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: library
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in deploy/.env}
+    command: postgres -c shared_buffers=4GB -c maintenance_work_mem=2GB -c max_parallel_workers_per_gather=4
+    volumes:
+      - /data/library/db:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U library -d library"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  tei-embed:
+    # 86 = CUDA compute capability 8.6 (RTX 3090); :latest is the A100 build and will not start on a 3090.
+    image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
+    command: --model-id BAAI/bge-m3 --max-batch-tokens 32768 --max-client-batch-size 64
+    volumes:
+      - /data/models/tei:/data
+    ports:
+      - "8081:80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 300s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  tei-rerank:
+    image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
+    command: --model-id BAAI/bge-reranker-v2-m3 --max-batch-tokens 16384
+    volumes:
+      - /data/models/tei:/data
+    ports:
+      - "8082:80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 300s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  library-mcp:
+    build:
+      context: ..
+      dockerfile: src/Library.Mcp/Dockerfile
+    env_file: .env
+    environment:
+      PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
+      Models__EmbedUrl: http://tei-embed
+      Models__RerankUrl: http://tei-rerank
+    volumes:
+      - /data/library:/data/library:ro
+    ports:
+      - "8321:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tei-embed:
+        condition: service_healthy
+      tei-rerank:
+        condition: service_healthy
+    restart: unless-stopped
+
+  library-ingest:
+    # One-shot: docker compose --profile ingest run --rm library-ingest <command>
+    profiles: ["ingest"]
+    build:
+      context: ..
+      dockerfile: src/Library.Ingest/Dockerfile
+    env_file: .env
+    environment:
+      PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
+      Models__EmbedUrl: http://tei-embed
+      Models__RerankUrl: http://tei-rerank
+      Library__DataRoot: /data/library
+    volumes:
+      - /data/library:/data/library
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tei-embed:
+        condition: service_healthy
