@@ -18,14 +18,14 @@ public sealed record ConversionReport(string Source, ConversionOutcome Outcome, 
 /// <summary>Drives <c>convert</c>: picks a converter per file, skips sources whose hash already has a manifest, never throws per file.</summary>
 public sealed partial class LibraryConverter(IEnumerable<IConverter> converters, ILogger<LibraryConverter> logger)
 {
-    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, CancellationToken cancellationToken)
     {
         var sources = Directory.Exists(pathOrDirectory)
             ? Directory.EnumerateFiles(pathOrDirectory).Order(StringComparer.OrdinalIgnoreCase).ToList()
             : [pathOrDirectory];
         Directory.CreateDirectory(markdownRoot);
 
-        var known = BookManifestFile.Enumerate(markdownRoot)
+        var known = force ? new Dictionary<string, BookManifest>(StringComparer.OrdinalIgnoreCase) : BookManifestFile.Enumerate(markdownRoot)
             .ToDictionary(m => m.Manifest.Book.SourceSha256, m => m.Manifest, StringComparer.OrdinalIgnoreCase);
 
         var reports = new List<ConversionReport>();

@@ -36,6 +36,17 @@ public static partial class ChapterPlanner
             }
         }
 
+        // A part divider ("Part 2 Summarization", "Appendixes") is a page of introduction with no number of its own;
+        // it opens the chapter that follows so chapter numbers stay the book's.
+        for (var i = groups.Count - 2; i >= 0; i--)
+        {
+            if (IsDivider(groups[i].Title))
+            {
+                groups[i + 1].Documents.InsertRange(0, groups[i].Documents);
+                groups.RemoveAt(i);
+            }
+        }
+
         if (groups.Count < 2)
         {
             return groups.Select((g, i) => new PlannedChapter(i + 1, g.Title, g.Documents, IsSkippable(g.Title))).ToList();
@@ -86,6 +97,11 @@ public static partial class ChapterPlanner
     }
 
     public static bool IsSkippable(string title) => Skippable().IsMatch(title.Trim());
+
+    public static bool IsDivider(string title) => Divider().IsMatch(title.Trim());
+
+    [GeneratedRegex(@"^(?:(?:part|section|unit)\s+(?:\d{1,2}|[IVXLCivxlc]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten)\b.*|appendi(?:x|ces|xes))$", RegexOptions.IgnoreCase)]
+    private static partial Regex Divider();
 
     private static int? RomanToInt(string roman)
     {

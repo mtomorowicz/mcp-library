@@ -65,12 +65,12 @@ public sealed class EpubConverterTests : IDisposable
         var markdown = Path.Combine(root, "md");
         var library = new LibraryConverter([Converter], NullLogger<LibraryConverter>.Instance);
 
-        var first = await library.ConvertAsync(raw, markdown, CancellationToken.None);
+        var first = await library.ConvertAsync(raw, markdown, force: false, CancellationToken.None);
         first.Select(r => r.Outcome).ShouldBe([ConversionOutcome.Unsupported, ConversionOutcome.Converted]);
         first[1].Slug.ShouldBe("flatland");
 
         var written = Directory.GetFiles(Path.Combine(markdown, "flatland"), "*.md").Select(File.GetLastWriteTimeUtc).Max();
-        var second = await library.ConvertAsync(raw, markdown, CancellationToken.None);
+        var second = await library.ConvertAsync(raw, markdown, force: false, CancellationToken.None);
         second[1].Outcome.ShouldBe(ConversionOutcome.Unchanged);
         Directory.GetFiles(Path.Combine(markdown, "flatland"), "*.md").Select(File.GetLastWriteTimeUtc).Max().ShouldBe(written);
     }

@@ -15,8 +15,10 @@ internal static class ConvertCommand
             Description = "A book file or a directory of books; defaults to <DataRoot>/raw",
             Arity = ArgumentArity.ZeroOrOne,
         };
+        var forceOption = new Option<bool>("--force") { Description = "Convert again even when the source hash already has a manifest" };
         var command = new Command("convert", "Convert raw EPUB and PDF files into chapter Markdown under <DataRoot>/md. Already converted files are skipped by content hash.");
         command.Add(pathArgument);
+        command.Add(forceOption);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             var options = services.GetRequiredService<IOptions<LibraryOptions>>().Value;
@@ -28,7 +30,7 @@ internal static class ConvertCommand
                 return 2;
             }
 
-            var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, cancellationToken);
+            var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, parseResult.GetValue(forceOption), cancellationToken);
             foreach (var report in reports)
             {
                 var detail = report.Outcome switch
