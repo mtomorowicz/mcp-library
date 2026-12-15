@@ -8,4 +8,9 @@
     <PackageReference Include="Microsoft.ML.Tokenizers" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- BAAI/bge-m3 sentencepiece.bpe.model (MIT), 5 MB; keeps token counting identical to the embedding server without network access -->
+    <EmbeddedResource Include="Tokenization/bge-m3.sentencepiece.model" />
+  </ItemGroup>
+
 </Project>
