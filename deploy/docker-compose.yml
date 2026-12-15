@@ -22,7 +22,7 @@ services:
 
   tei-embed:
     # 86 = CUDA compute capability 8.6 (RTX 3090); :latest is the A100 build and will not start on a 3090.
-    image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
+    image: ghcr.io/huggingface/text-embeddings-inference:121-1.10.1
     command: --model-id BAAI/bge-m3 --max-batch-tokens 32768 --max-client-batch-size 64
     volumes:
       - /data/models/tei:/data
@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
 
   tei-rerank:
-    image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
+    image: ghcr.io/huggingface/text-embeddings-inference:121-1.10.1
     command: --model-id BAAI/bge-reranker-v2-m3 --max-batch-tokens 16384
     volumes:
       - /data/models/tei:/data
