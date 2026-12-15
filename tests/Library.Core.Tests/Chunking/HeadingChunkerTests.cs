@@ -52,16 +52,16 @@ public sealed class HeadingChunkerTests
 
         var chunks = Chunker.Chunk("book", 3, MarkdownSections.Parse("Book", "Chapter", markdown));
 
-        chunks[0].HeadingPath.ShouldBe("Book › Chapter");
+        chunks[0].HeadingPath.ShouldBe("Book â€º Chapter");
         chunks[0].Content.ShouldStartWith("## A\n\nTiny.\n\n## B");
-        var pieces = chunks.Where(c => c.HeadingPath.StartsWith("Book › Chapter › B › B.1", StringComparison.Ordinal)).ToList();
+        var pieces = chunks.Where(c => c.HeadingPath.StartsWith("Book â€º Chapter â€º B â€º B.1", StringComparison.Ordinal)).ToList();
         pieces.Count.ShouldBeGreaterThan(1);
-        pieces[0].EmbedText.ShouldBe("Book › Chapter › B › B.1\n\n" + pieces[0].Content);
+        pieces[0].EmbedText.ShouldBe("Book â€º Chapter â€º B â€º B.1\n\n" + pieces[0].Content);
         var lastOfFirst = MarkdownSections.Blocks(pieces[0].Content)[^1];
-        pieces[1].EmbedText.ShouldStartWith("Book › Chapter › B › B.1\n\n" + lastOfFirst + "\n\n" + pieces[1].Content[..20]);
+        pieces[1].EmbedText.ShouldStartWith("Book â€º Chapter â€º B â€º B.1\n\n" + lastOfFirst + "\n\n" + pieces[1].Content[..20]);
         pieces[1].Content.ShouldNotContain(lastOfFirst);
         chunks[^1].Content.ShouldEndWith("### B.2\n\nAlso tiny.");
-        chunks[^1].HeadingPath.ShouldBe("Book › Chapter › B");
+        chunks[^1].HeadingPath.ShouldBe("Book â€º Chapter â€º B");
         chunks[^1].Content.ShouldContain("Paragraph 12.");
         chunks.Select(c => c.Ordinal).ShouldBe(Enumerable.Range(0, chunks.Count));
     }
@@ -110,7 +110,7 @@ public sealed class HeadingChunkerTests
 
         chunks.Count.ShouldBeGreaterThan(1);
         chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
-        chunks.ShouldAllBe(c => c.HeadingPath == "Book › 7 Q&A chatbots › Summary");
+        chunks.ShouldAllBe(c => c.HeadingPath == "Book â€º 7 Q&A chatbots â€º Summary");
         chunks[1].Content.ShouldStartWith("- Point ");
     }
 
