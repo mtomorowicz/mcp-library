@@ -12,6 +12,18 @@ public sealed class MarkdownNormaliserTests
         MarkdownNormaliser.Normalise(input).ShouldBe("# Title\n\nText here\n\n```python\n\n\nx = 1\n\n\n```\n\nEnd\n");
     }
 
+    [Theory]
+    [InlineData("```programlisting", "```")]
+    [InlineData("```code-area", "```")]
+    [InlineData("```python", "```python")]
+    [InlineData("```Python", "```python")]
+    [InlineData("``` {.python .numberLines}", "```python")]
+    [InlineData("```", "```")]
+    public void Keeps_only_real_languages_on_code_fences(string opener, string expected)
+    {
+        MarkdownNormaliser.Normalise(opener + "\nx\n```\n").ShouldBe(expected + "\nx\n```\n");
+    }
+
     [Fact]
     public void Adds_a_title_heading_only_when_missing()
     {

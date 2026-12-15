@@ -1,0 +1,11 @@
+.git
+.github
+**/bin
+**/obj
+**/TestResults
+tests
+deploy
+local-docs
+docs
+*.md
+.env

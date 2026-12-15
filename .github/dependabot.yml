@@ -51,5 +51,21 @@ updates:
       images:
         patterns: ["*"]
 
+  - package-ecosystem: docker
+    directories:
+      - /tools
+      - /src/Library.Ingest
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 1
+    ignore:
+      # pytorch/pytorch tags carry the CUDA build; the .NET SDK image follows the LTS line in global.json.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      dockerfiles:
+        patterns: ["*"]
+
   # No dotnet-sdk entry: a bumped global.json forces an SDK install on every developer machine.
-  # No docker entry until the Dockerfiles exist (phases 2 and 5).

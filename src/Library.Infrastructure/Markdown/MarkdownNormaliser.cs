@@ -18,8 +18,8 @@ public static partial class MarkdownNormaliser
             var line = raw;
             if (Fence().IsMatch(line))
             {
+                output.Add(inFence ? line.TrimEnd() : CleanFenceOpener(line.TrimEnd()));
                 inFence = !inFence;
-                output.Add(line.TrimEnd());
                 blankRun = 0;
                 continue;
             }
@@ -75,8 +75,36 @@ public static partial class MarkdownNormaliser
         return builder.ToString();
     }
 
+    // pandoc turns the source's CSS class ("programlisting", "code-area") into the fence info string; a reader takes
+    // that for a language, so only real language ids are kept.
+    private static readonly HashSet<string> Languages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bash", "sh", "shell", "zsh", "console", "powershell", "ps1", "cmd", "bat", "dockerfile", "makefile",
+        "python", "py", "javascript", "js", "typescript", "ts", "jsx", "tsx", "json", "jsonc", "yaml", "yml", "toml", "ini",
+        "csharp", "cs", "fsharp", "vb", "java", "kotlin", "scala", "groovy", "go", "rust", "c", "cpp", "h", "swift", "objc",
+        "ruby", "rb", "php", "perl", "r", "julia", "lua", "dart", "elixir", "erlang", "haskell", "clojure", "lisp", "scheme",
+        "sql", "plsql", "graphql", "html", "xml", "css", "scss", "less", "markdown", "md", "latex", "tex", "text", "txt",
+        "diff", "http", "nginx", "terraform", "hcl", "protobuf", "proto", "cuda", "asm", "mermaid", "csv", "env", "properties",
+    };
+
+    private static string CleanFenceOpener(string line)
+    {
+        var match = FenceOpener().Match(line);
+        if (!match.Success)
+        {
+            return line;
+        }
+
+        var info = match.Groups["info"].Value.Trim();
+        var language = info.Split(' ', 2)[0].Trim('{', '}', '.');
+        return Languages.Contains(language) ? match.Groups["fence"].Value + language.ToLowerInvariant() : match.Groups["fence"].Value;
+    }
+
     [GeneratedRegex(@"^\s{0,3}(```|~~~)")]
     private static partial Regex Fence();
+
+    [GeneratedRegex(@"^(?<fence>\s{0,3}(?:`{3,}|~{3,}))(?<info>.*)$")]
+    private static partial Regex FenceOpener();
 
     [GeneratedRegex(@"^#{1,6}\s*$")]
     private static partial Regex EmptyHeading();

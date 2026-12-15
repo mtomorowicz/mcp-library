@@ -3,6 +3,7 @@ using Library.Core.Chunking;
 using Library.Core.Tokenization;
 using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Conversion.Epub;
+using Library.Infrastructure.Conversion.Pdf;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Postgres;
 using Microsoft.Extensions.Configuration;
@@ -89,6 +90,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton<ProcessRunner>();
         services.AddSingleton<IConverter, EpubConverter>();
+        services.AddSingleton<IConverter, MarkerConverter>();
         services.AddSingleton<LibraryConverter>();
         return services;
     }

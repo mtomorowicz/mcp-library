@@ -25,4 +25,18 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml u
 dotnet test
 ```
 
+## Converting books
+
+Drop EPUB and PDF files into `<data root>/raw` and run the ingest CLI. Conversion writes one Markdown file per chapter, an `assets/` folder and a `book.json` manifest under `<data root>/md/<slug>/`; a file whose hash already has a manifest is skipped.
+
+```bash
+# inside the ingest container (pandoc and marker bundled, GPU for marker)
+docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest convert
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest status
+
+# on a machine with pandoc installed (EPUB only; PDFs need marker)
+dotnet run --project src/Library.Ingest -- convert C:/data/library/raw
+```
+
 Book content never enters this repository.
