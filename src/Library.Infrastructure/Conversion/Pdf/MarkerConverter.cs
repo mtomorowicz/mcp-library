@@ -26,6 +26,7 @@ internal sealed partial class MarkerConverter(
         var title = infoTitle ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath));
         var slug = Slugger.Unique(markdownRoot, title, sha256);
         var bookDirectory = Path.Combine(markdownRoot, slug);
+        string? output = null;
 
         var scratch = Directory.CreateTempSubdirectory("mcp-library-pdf-");
         try
@@ -42,8 +43,8 @@ internal sealed partial class MarkerConverter(
             var markdown = await File.ReadAllTextAsync(markdownFile, cancellationToken).ConfigureAwait(false);
             var metaPath = Path.ChangeExtension(markdownFile, null) + "_meta.json";
 
-            Directory.CreateDirectory(bookDirectory);
-            var assets = Path.Combine(bookDirectory, "assets");
+            output = BookOutput.Stage(markdownRoot, slug);
+            var assets = Path.Combine(output, "assets");
             foreach (var image in MarkerOutput.ImageNames(markdown))
             {
                 var produced = Path.Combine(outputDirectory, image);
@@ -55,10 +56,10 @@ internal sealed partial class MarkerConverter(
             }
 
             // marker's raw output stays beside the chapters: the splitter's heuristics are judged against it.
-            File.Copy(markdownFile, Path.Combine(bookDirectory, "_marker.md"), overwrite: true);
+            File.Copy(markdownFile, Path.Combine(output, "_marker.md"), overwrite: true);
             if (File.Exists(metaPath))
             {
-                File.Copy(metaPath, Path.Combine(bookDirectory, "_marker_meta.json"), overwrite: true);
+                File.Copy(metaPath, Path.Combine(output, "_marker_meta.json"), overwrite: true);
             }
 
             markdown = MarkerOutput.RewriteImageLinks(markdown, "assets");
@@ -68,7 +69,7 @@ internal sealed partial class MarkerConverter(
                 var body = MarkdownNormaliser.EnsureTitleHeading(MarkdownNormaliser.Normalise(chapter.Markdown), chapter.Title);
                 var chapterFile = ChapterFiles.NameFor(chapter.Ordinal, chapter.Title);
                 var converted = new ConvertedChapter(chapter.Ordinal, chapter.Title, chapterFile, tokens.Count(body), chapter.SkipIndex, chapter.SourcePages.Length > 0 ? chapter.SourcePages : null);
-                await File.WriteAllTextAsync(Path.Combine(bookDirectory, chapterFile), ChapterFrontMatter.For(slug, converted).Render(body), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(output, chapterFile), ChapterFrontMatter.For(slug, converted).Render(body), cancellationToken).ConfigureAwait(false);
                 chapters.Add(converted);
                 Log.ChapterWritten(logger, slug, converted.Ordinal, converted.Title, converted.Tokens, converted.SourcePages ?? "?");
             }
@@ -82,12 +83,18 @@ internal sealed partial class MarkerConverter(
                 Isbn: null,
                 Path.GetFileName(sourcePath),
                 sha256);
-            var manifest = new BookManifest(metadata, BookFormat.Pdf, $"marker {await MarkerVersionAsync(marker, cancellationToken).ConfigureAwait(false)}", DateTimeOffset.UtcNow, chapters);
-            BookManifestFile.Write(bookDirectory, manifest);
+            var manifest = new BookManifest(metadata, BookFormat.Pdf, $"marker {options.Value.MarkerVersion}", DateTimeOffset.UtcNow, chapters);
+            BookManifestFile.Write(output, manifest);
+            BookOutput.Commit(output, bookDirectory);
             return new ConversionResult(manifest, bookDirectory);
         }
         finally
         {
+            if (output is not null)
+            {
+                BookOutput.Discard(output);
+            }
+
             try
             {
                 scratch.Delete(recursive: true);
@@ -99,12 +106,6 @@ internal sealed partial class MarkerConverter(
         }
     }
 
-    private async Task<string> MarkerVersionAsync(string marker, CancellationToken cancellationToken)
-    {
-        var python = Path.Combine(Path.GetDirectoryName(marker)!, "python");
-        var result = await runner.RunAsync(python, ["-c", "import importlib.metadata as m; print(m.version('marker-pdf'))"], null, TimeSpan.FromSeconds(60), cancellationToken).ConfigureAwait(false);
-        return result.ExitCode == 0 ? result.StandardOutput.Trim() : "unknown";
-    }
 
     internal static string Humanise(string stem)
     {

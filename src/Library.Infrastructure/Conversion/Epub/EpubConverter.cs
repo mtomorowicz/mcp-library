@@ -26,7 +26,7 @@ internal sealed partial class EpubConverter(
         var title = package.Metadata.Title.Length > 0 ? package.Metadata.Title : Path.GetFileNameWithoutExtension(sourcePath);
         var slug = Slugger.Unique(markdownRoot, title, sha256);
         var bookDirectory = Path.Combine(markdownRoot, slug);
-        Directory.CreateDirectory(bookDirectory);
+        var output = BookOutput.Stage(markdownRoot, slug);
 
         var scratch = Directory.CreateTempSubdirectory("mcp-library-epub-");
         try
@@ -45,11 +45,11 @@ internal sealed partial class EpubConverter(
             var chapters = new List<ConvertedChapter>(plan.Count);
             foreach (var planned in plan)
             {
-                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, bookDirectory, planned, cancellationToken).ConfigureAwait(false);
+                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, planned, cancellationToken).ConfigureAwait(false);
                 var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
                 var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
                 var content = ChapterFrontMatter.For(slug, chapter).Render(markdown);
-                await File.WriteAllTextAsync(Path.Combine(bookDirectory, fileName), content, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(output, fileName), content, cancellationToken).ConfigureAwait(false);
                 chapters.Add(chapter);
                 Log.ChapterWritten(logger, slug, chapter.Ordinal, chapter.Title, chapter.Tokens);
             }
@@ -64,11 +64,13 @@ internal sealed partial class EpubConverter(
                 Path.GetFileName(sourcePath),
                 sha256);
             var manifest = new BookManifest(metadata, BookFormat.Epub, $"pandoc {await PandocVersionAsync(pandoc, cancellationToken).ConfigureAwait(false)}", DateTimeOffset.UtcNow, chapters);
-            BookManifestFile.Write(bookDirectory, manifest);
+            BookManifestFile.Write(output, manifest);
+            BookOutput.Commit(output, bookDirectory);
             return new ConversionResult(manifest, bookDirectory);
         }
         finally
         {
+            BookOutput.Discard(output);
             try
             {
                 scratch.Delete(recursive: true);

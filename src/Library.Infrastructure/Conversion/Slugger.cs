@@ -56,7 +56,9 @@ public static partial class Slugger
                 return candidate;
             }
 
-            if (File.Exists(manifestPath) && BookManifestFile.TryRead(manifestPath)?.Book.SourceSha256 == sourceSha256)
+            // No readable manifest means an orphan of a failed run, not another book: the conversion replaces it.
+            var manifest = File.Exists(manifestPath) ? BookManifestFile.TryRead(manifestPath) : null;
+            if (manifest is null || manifest.Book.SourceSha256 == sourceSha256)
             {
                 return candidate;
             }

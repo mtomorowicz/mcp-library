@@ -45,9 +45,15 @@ internal static class IndexCommand
         Console.WriteLine($"{"slug",-40} {"chapters",8} {"chunks",7} {"embedded",8} {"unchanged",9} {"removed",7}  seconds");
         foreach (var r in reports)
         {
+            if (r.Error is not null)
+            {
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-40} FAILED: {1}", r.Slug, r.Error));
+                continue;
+            }
+
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-40} {1,8} {2,7} {3,8} {4,9} {5,7}  {6,6:F1}", r.Slug, r.Chapters, r.Chunks, r.Embedded, r.Unchanged, r.Removed, r.Elapsed.TotalSeconds));
         }
 
-        return 0;
+        return reports.Any(r => r.Error is not null) ? 1 : 0;
     }
 }

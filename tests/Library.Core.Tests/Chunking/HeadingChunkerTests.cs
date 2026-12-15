@@ -67,18 +67,43 @@ public sealed class HeadingChunkerTests
     }
 
     [Fact]
-    public void Code_fences_are_never_cut_when_splitting()
+    public void Code_fences_within_the_cap_are_never_cut_when_splitting()
     {
-        var code = "```python\n" + string.Join('\n', Enumerable.Range(0, 400).Select(i => $"value_{i} = compute_something({i}, {i * 2})")) + "\n```";
+        var code = "```python\n" + string.Join('\n', Enumerable.Range(0, 50).Select(i => $"value_{i} = compute_something({i}, {i * 2})")) + "\n```";
         var para = string.Join(' ', Enumerable.Repeat("Prose sentence about the listing above and what it does.", 20));
         var markdown = $"# C\n\n{para}\n\n{code}\n\n{para}\n\n{para}\n";
 
         var chunks = Chunker.Chunk("book", 1, MarkdownSections.Parse("B", "C", markdown));
 
         chunks.Count.ShouldBeGreaterThan(1);
-        var withCode = chunks.Single(c => c.Content.Contains("value_399", StringComparison.Ordinal));
+        var withCode = chunks.Single(c => c.Content.Contains("value_49", StringComparison.Ordinal));
         withCode.Content.ShouldContain("```python\nvalue_0 =");
         withCode.Content.Split("```").Length.ShouldBe(3);
+    }
+
+    [Fact]
+    public void A_fence_or_table_larger_than_the_cap_is_cut_by_lines_and_every_piece_stays_valid_markdown()
+    {
+        var listing = Enumerable.Range(0, 400).Select(i => $"value_{i} = compute_something({i}, {i * 2})").ToList();
+        var code = "```python\n" + string.Join('\n', listing) + "\n```";
+        var rows = Enumerable.Range(0, 300).Select(i => $"| row {i} | some cell text number {i} | {i * 3} |").ToList();
+        var table = "| id | text | n |\n|---|---|---|\n" + string.Join('\n', rows);
+        var markdown = $"# C\n\n## Listing\n\n{code}\n\n## Table\n\n{table}\n";
+
+        var chunks = Chunker.Chunk("book", 1, MarkdownSections.Parse("B", "C", markdown));
+
+        chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
+        var codeChunks = chunks.Where(c => c.Content.Contains("```python", StringComparison.Ordinal)).ToList();
+        codeChunks.Count.ShouldBeGreaterThan(3);
+        codeChunks.ShouldAllBe(c => c.Content.Split("```").Length == 3);
+        string.Join('\n', codeChunks.SelectMany(c => c.Content.Split('\n').Where(l => l.StartsWith("value_", StringComparison.Ordinal)))).ShouldBe(string.Join('\n', listing));
+
+        var tableChunks = chunks.Where(c => c.Content.Contains("| row ", StringComparison.Ordinal)).ToList();
+        tableChunks.Count.ShouldBeGreaterThan(3);
+        tableChunks.ShouldAllBe(c => c.Content.Contains("| id | text | n |\n|---|---|---|", StringComparison.Ordinal));
+        tableChunks.Sum(c => c.Content.Split('\n').Count(l => l.StartsWith("| row ", StringComparison.Ordinal))).ShouldBe(300);
+        // Continuation pieces of a listing carry no overlap: a fence is never used as context.
+        codeChunks.Skip(1).ShouldAllBe(c => !c.EmbedText.Contains("```\n\n```", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -98,8 +123,8 @@ public sealed class HeadingChunkerTests
         first.Single().ContentSha256.ShouldBe(again.Single().ContentSha256);
         edited.Single().Id.ShouldBe(first.Single().Id);
         edited.Single().ContentSha256.ShouldNotBe(first.Single().ContentSha256);
-        HeadingChunker.ChunkId("slug", 2, 0, 1).ShouldBe(first.Single().Id);
-        HeadingChunker.ChunkId("slug", 2, 0, 2).ShouldNotBe(first.Single().Id);
+        HeadingChunker.ChunkId("slug", 2, 0, Chunker.Version).ShouldBe(first.Single().Id);
+        HeadingChunker.ChunkId("slug", 2, 0, Chunker.Version + 1).ShouldNotBe(first.Single().Id);
     }
 
     [Fact]

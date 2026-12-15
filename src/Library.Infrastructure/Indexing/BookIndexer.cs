@@ -11,7 +11,8 @@ namespace Library.Infrastructure.Indexing;
 
 /// <param name="Embedded">Chunks sent to the embedding server in this run.</param>
 /// <param name="Unchanged">Chunks whose id and content hash already matched.</param>
-public sealed record IndexReport(string Slug, int Chapters, int Chunks, int Embedded, int Unchanged, int Removed, TimeSpan Elapsed);
+/// <param name="Error">Set when the book could not be indexed; the other books in the run are unaffected.</param>
+public sealed record IndexReport(string Slug, int Chapters, int Chunks, int Embedded, int Unchanged, int Removed, TimeSpan Elapsed, string? Error = null);
 
 /// <summary>
 /// Drives <c>index</c>: chapter Markdown → heading tree → chunks → diff against the store by id and content hash →
@@ -36,7 +37,17 @@ public sealed partial class BookIndexer(
                 continue;
             }
 
-            reports.Add(await IndexBookAsync(directory, manifest, force, cancellationToken).ConfigureAwait(false));
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                reports.Add(await IndexBookAsync(directory, manifest, force, cancellationToken).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A missing chapter file, a rejected embedding batch or a bad manifest fails this book only.
+                Log.BookFailed(logger, ex, manifest.Book.Slug);
+                reports.Add(new IndexReport(manifest.Book.Slug, 0, 0, 0, 0, 0, System.Diagnostics.Stopwatch.GetElapsedTime(started), $"{ex.GetType().Name}: {ex.Message}"));
+            }
         }
 
         return reports;
@@ -127,5 +138,8 @@ public sealed partial class BookIndexer(
 
         [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: {Chunks} chunks, {Embedded} embedded in {Seconds:F1} s")]
         public static partial void BookIndexed(ILogger logger, string slug, int chunks, int embedded, double seconds);
+
+        [LoggerMessage(Level = LogLevel.Error, Message = "{Slug}: indexing failed; continuing with the next book")]
+        public static partial void BookFailed(ILogger logger, Exception exception, string slug);
     }
 }

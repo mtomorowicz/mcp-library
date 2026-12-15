@@ -82,6 +82,24 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         (await store.GetBookAsync("flatland", CancellationToken.None))!.EmbedModel.ShouldBe("other/model");
     }
 
+    [Fact]
+    public async Task A_book_with_a_missing_chapter_file_fails_alone_and_the_others_are_still_indexed()
+    {
+        var broken = Path.Combine(dataRoot, "md", "broken");
+        CopyDirectory(Path.Combine(dataRoot, "md", "flatland"), broken);
+        var manifestPath = Path.Combine(broken, "book.json");
+        await File.WriteAllTextAsync(manifestPath, (await File.ReadAllTextAsync(manifestPath)).Replace("\"slug\": \"flatland\"", "\"slug\": \"broken\"", StringComparison.Ordinal));
+        File.Delete(Directory.GetFiles(broken, "02-*.md").Single());
+
+        var reports = await Indexer("bge-m3").IndexAsync(null, force: false, CancellationToken.None);
+
+        var failed = reports.Single(r => r.Slug == "broken");
+        failed.Error.ShouldNotBeNull();
+        failed.Error.ShouldContain("FileNotFoundException");
+        reports.Where(r => r.Slug != "broken").ShouldAllBe(r => r.Error == null && r.Chunks > 0);
+        (await store.GetBookAsync("flatland", CancellationToken.None))!.IndexedAt.ShouldNotBeNull();
+    }
+
     private BookIndexer Indexer(string model)
     {
         var tokens = new BgeM3TokenCounter();

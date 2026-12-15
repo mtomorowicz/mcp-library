@@ -7,16 +7,18 @@ using Library.Core.Model;
 namespace Library.Core.Chunking;
 
 /// <summary>
-/// Chunker version 1. Every section down to level three is a unit; units below the minimum merge into the next
+/// Chunker version 2. Every section down to level three is a unit; units below the minimum merge into the next
 /// sibling (or the previous one when last); units above the maximum split on block boundaries into balanced
-/// pieces, never inside a fence or table. Stored content carries no overlap; the embedded text of a continuation
-/// piece is prefixed with the tail of the piece before it, so the vector keeps context while read-back stays clean.
+/// pieces, never inside a fence or table unless that block alone exceeds the maximum (then it is cut by lines and
+/// re-fenced). Stored content carries no overlap; the embedded text of a continuation piece is prefixed with the
+/// tail of the piece before it, so the vector keeps context while read-back stays clean.
+/// Version history: 1 kept oversize fences and tables whole.
 /// </summary>
 public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens) : IChunker
 {
     public const string PathSeparator = " › ";
 
-    public int Version => 1;
+    public int Version => 2;
 
     public IReadOnlyList<Chunk> Chunk(string bookSlug, int chapterOrdinal, ChapterDocument chapter)
     {
@@ -98,7 +100,7 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
                 continue;
             }
 
-            var blocks = MarkdownSections.Blocks(unit.Content).Select(b => (Text: b, Tokens: tokens.Count(b))).ToList();
+            var blocks = MarkdownSections.Blocks(unit.Content).Select(b => (Text: b, Tokens: tokens.Count(b))).SelectMany(Bounded).ToList();
             var count = (int)Math.Ceiling(unit.Tokens / (double)options.TargetTokens);
             var ideal = (int)Math.Ceiling(unit.Tokens / (double)count);
             var current = new List<(string Text, int Tokens)>();
@@ -125,6 +127,61 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
         }
 
         return pieces;
+    }
+
+    /// <summary>
+    /// A block above the maximum (a long listing or table, which Blocks() keeps whole) could not be embedded at all, so
+    /// it is cut by lines; every cut of a fence is closed and reopened with the same info string, and every cut of a
+    /// table repeats the header rows, so each piece is still valid Markdown. A single line above the budget stays whole.
+    /// </summary>
+    private IEnumerable<(string Text, int Tokens)> Bounded((string Text, int Tokens) block)
+    {
+        if (block.Tokens <= options.MaxTokens)
+        {
+            yield return block;
+            yield break;
+        }
+
+        var lines = block.Text.Split('\n');
+        string[] head = [];
+        string[] tail = [];
+        if (lines.Length > 2 && MarkdownSections.IsFence(lines[0]) && MarkdownSections.IsFence(lines[^1]))
+        {
+            (head, tail, lines) = ([lines[0]], [lines[^1]], lines[1..^1]);
+        }
+        else if (lines.Length > 2 && lines[0].StartsWith('|') && lines[1].StartsWith('|') && lines[1].Contains("---", StringComparison.Ordinal))
+        {
+            (head, lines) = (lines[..2], lines[2..]);
+        }
+
+        var overhead = tokens.Count(string.Join('\n', [.. head, .. tail]));
+        var budget = Math.Max(options.MaxTokens - overhead, options.MinTokens);
+        var current = new List<string>();
+        var used = 0;
+        foreach (var line in lines)
+        {
+            var count = tokens.Count(line);
+            if (current.Count > 0 && used + count > budget)
+            {
+                yield return Wrap(current);
+                current = [];
+                used = 0;
+            }
+
+            current.Add(line);
+            used += count;
+        }
+
+        if (current.Count > 0)
+        {
+            yield return Wrap(current);
+        }
+
+        (string Text, int Tokens) Wrap(List<string> body)
+        {
+            var text = string.Join('\n', [.. head, .. body, .. tail]);
+            return (text, tokens.Count(text));
+        }
     }
 
     private Piece MakePiece(string[] path, List<(string Text, int Tokens)> blocks, int pieceTokens, List<(string Text, int Tokens)>? previous)

@@ -15,7 +15,9 @@ RUN apt-get update \
 RUN pip install --no-cache-dir "marker-pdf==${MARKER_VERSION}"
 
 # marker downloads its layout and OCR models on first use; mount a volume here to keep them.
+# Conversion__MarkerVersion is recorded in every PDF book manifest; the pinned pip version is the source of truth.
 ENV TORCH_DEVICE=cuda \
-    HF_HOME=/models/hf
+    HF_HOME=/models/hf \
+    Conversion__MarkerVersion=${MARKER_VERSION}
 
 VOLUME ["/models"]

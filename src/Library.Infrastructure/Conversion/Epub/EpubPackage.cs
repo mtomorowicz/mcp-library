@@ -128,11 +128,48 @@ public sealed class EpubPackage
             return [];
         }
 
-        return list.Elements(Xhtml + "li")
-            .Select(li => li.Element(Xhtml + "a"))
-            .Where(a => a?.Attribute("href") is not null)
-            .Select(a => NavEntry.From(string.Concat(a!.DescendantNodes().OfType<XText>().Select(t => t.Value)).Trim(), a.Attribute("href")!.Value, navDirectory))
-            .ToList();
+        return Flatten(ReadNavList(list, navDirectory));
+    }
+
+    private static List<NavNode> ReadNavList(XElement list, string navDirectory)
+    {
+        var nodes = new List<NavNode>();
+        foreach (var li in list.Elements(Xhtml + "li"))
+        {
+            var a = li.Element(Xhtml + "a");
+            var nested = li.Element(Xhtml + "ol");
+            var children = nested is null ? [] : ReadNavList(nested, navDirectory);
+            if (a?.Attribute("href") is null)
+            {
+                // A <span> heading with no link only groups its children.
+                nodes.AddRange(children);
+                continue;
+            }
+
+            var title = string.Concat(a.DescendantNodes().OfType<XText>().Select(t => t.Value)).Trim();
+            nodes.Add(new NavNode(NavEntry.From(title, a.Attribute("href")!.Value, navDirectory), children));
+        }
+
+        return nodes;
+    }
+
+    /// <summary>
+    /// Top-level entries, except that a part divider contributes its own entry and then its children: a book whose
+    /// table of contents nests chapters under parts would otherwise collapse into one chapter per part.
+    /// </summary>
+    internal static List<NavEntry> Flatten(IReadOnlyList<NavNode> nodes)
+    {
+        var entries = new List<NavEntry>();
+        foreach (var node in nodes)
+        {
+            entries.Add(node.Entry);
+            if (node.Children.Count > 0 && ChapterPlanner.IsDivider(node.Entry.Title))
+            {
+                entries.AddRange(Flatten(node.Children));
+            }
+        }
+
+        return entries;
     }
 
     private static List<NavEntry> ReadNcx(XDocument ncx, string ncxDirectory)
@@ -143,11 +180,27 @@ public sealed class EpubPackage
             return [];
         }
 
-        return navMap.Elements(Ncx + "navPoint")
-            .Select(p => (Label: p.Element(Ncx + "navLabel")?.Element(Ncx + "text")?.Value.Trim() ?? "", Src: p.Element(Ncx + "content")?.Attribute("src")?.Value))
-            .Where(p => p.Src is not null)
-            .Select(p => NavEntry.From(p.Label, p.Src!, ncxDirectory))
-            .ToList();
+        return Flatten(ReadNavPoints(navMap, ncxDirectory));
+    }
+
+    private static List<NavNode> ReadNavPoints(XElement parent, string ncxDirectory)
+    {
+        var nodes = new List<NavNode>();
+        foreach (var point in parent.Elements(Ncx + "navPoint"))
+        {
+            var src = point.Element(Ncx + "content")?.Attribute("src")?.Value;
+            var children = ReadNavPoints(point, ncxDirectory);
+            if (src is null)
+            {
+                nodes.AddRange(children);
+                continue;
+            }
+
+            var label = point.Element(Ncx + "navLabel")?.Element(Ncx + "text")?.Value.Trim() ?? "";
+            nodes.Add(new NavNode(NavEntry.From(label, src, ncxDirectory), children));
+        }
+
+        return nodes;
     }
 
     private static XDocument LoadXml(ZipArchive zip, string entryName)
@@ -220,6 +273,9 @@ public sealed class EpubPackage
 
 /// <summary>Metadata as declared by the publisher; empty fields stay empty for manual completion, never guessed.</summary>
 public sealed record EpubMetadata(string Title, IReadOnlyList<string> Creators, int? Year, string Language, string? Isbn, string? Publisher);
+
+/// <summary>A table-of-contents entry with its nested entries, before flattening.</summary>
+public sealed record NavNode(NavEntry Entry, IReadOnlyList<NavNode> Children);
 
 /// <param name="Href">Zip entry name of the content document.</param>
 /// <param name="Fragment">Element id inside the document when the entry points into the middle of a file.</param>
