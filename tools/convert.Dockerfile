@@ -1,6 +1,6 @@
 # Conversion base image: pandoc for EPUB, marker for PDF, CUDA runtime for marker's models.
 # Library.Ingest/Dockerfile layers the .NET runtime and the CLI on top of this image.
-FROM pytorch/pytorch:2.9.1-cuda12.8-cudnn9-runtime
+FROM pytorch/pytorch:2.11.0-cuda12.8-cudnn9-runtime
 
 ARG PANDOC_VERSION=3.14
 ARG MARKER_VERSION=2.2.1
