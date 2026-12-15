@@ -2,9 +2,8 @@
 
 A .NET 10 service that ingests a personal collection of technical books (EPUB and PDF), stores them as section-level chunks with embeddings in PostgreSQL + pgvector, and exposes hybrid search and full-section reading to agents over MCP (Streamable HTTP).
 
-- Design: [`mcp-library — design plan.md`](<mcp-library — design plan.md>)
-- Build order and status: [`EXECUTION-PLAN.md`](EXECUTION-PLAN.md)
 - Conventions for coding sessions: [`CLAUDE.md`](CLAUDE.md)
+- The design plan and execution plan are kept outside the repository.
 
 ## Layout
 
