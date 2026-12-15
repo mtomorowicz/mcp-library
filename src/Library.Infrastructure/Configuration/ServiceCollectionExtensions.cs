@@ -7,6 +7,7 @@ using Library.Infrastructure.Conversion.Pdf;
 using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Postgres;
+using Library.Infrastructure.Search;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -43,6 +44,7 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(SearchOptions.Section))
             .ValidateDataAnnotations()
             .Validate(o => o.RerankLimit <= o.DenseLimit + o.LexicalLimit, "Search:RerankLimit cannot exceed the candidate pool")
+            .Validate(o => o.HnswEfSearch >= o.DenseLimit, "Search:HnswEfSearch must be at least Search:DenseLimit")
             .ValidateOnStart();
 
         services.AddOptions<ConversionOptions>()
@@ -87,6 +89,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IChunker>(sp => new HeadingChunker(sp.GetRequiredService<IOptions<ChunkingOptions>>().Value, sp.GetRequiredService<ITokenCounter>()));
         services.AddSingleton<BatchEmbedder>();
         services.AddSingleton<BookIndexer>();
+        services.AddSingleton<ISearchBackend, PostgresSearchBackend>();
+        services.AddSingleton<SearchService>();
+        services.AddSingleton<SectionReader>();
         DapperTypeHandlers.Register();
         return services;
     }
@@ -107,6 +112,14 @@ public static class ServiceCollectionExtensions
                 var options = sp.GetRequiredService<IOptions<ModelsOptions>>().Value;
                 client.BaseAddress = options.EmbedUrl;
                 client.Timeout = TimeSpan.FromMinutes(2);
+            })
+            .AddStandardResilienceHandler();
+
+        services.AddHttpClient<IRerankClient, TeiRerankClient>((sp, client) =>
+            {
+                var options = sp.GetRequiredService<IOptions<ModelsOptions>>().Value;
+                client.BaseAddress = options.RerankUrl;
+                client.Timeout = TimeSpan.FromMinutes(1);
             })
             .AddStandardResilienceHandler();
 

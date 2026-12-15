@@ -1,0 +1,150 @@
+using Dapper;
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Infrastructure.Configuration;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Library.Infrastructure.Postgres;
+
+/// <summary>
+/// Dense (HNSW, cosine) and lexical (GIN, websearch syntax) candidate lists from one command inside one transaction,
+/// so the per-session HNSW settings apply to exactly this query and never leak into the pool.
+/// </summary>
+internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOptions<SearchOptions> options) : ISearchBackend
+{
+    // The book filter is applied inside the index scan; iterative_scan keeps fetching neighbours until the limit
+    // is met, otherwise a narrow filter returns far fewer than DenseLimit rows.
+    private const string DenseSql = """
+        SELECT c.id
+        FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id
+        WHERE (NOT @filter OR ch.book_id = ANY(@bookIds))
+        ORDER BY c.embedding <=> @q
+        LIMIT @denseLimit
+        """;
+
+    // websearch syntax ANDs every term, which returns nothing for most natural-language questions. Chunks matching every
+    // term come first; the rest of the list is filled by partial matches, ranked by cover density of the OR form of the
+    // same query. The OR form is only built for plain word queries: a textual rewrite would turn "a -b" into "a OR not b".
+    private const string LexicalSql = """
+        WITH q AS (
+          SELECT websearch_to_tsquery('english', @text) AS all_terms,
+                 CASE WHEN @fallback THEN replace(websearch_to_tsquery('english', @text)::text, '&', '|')::tsquery
+                      ELSE websearch_to_tsquery('english', @text) END AS any_term
+        )
+        SELECT c.id
+        FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id, q
+        WHERE c.tsv @@ q.any_term AND (NOT @filter OR ch.book_id = ANY(@bookIds))
+        ORDER BY (c.tsv @@ q.all_terms) DESC, ts_rank_cd(c.tsv, q.any_term) DESC, c.id
+        LIMIT @lexicalLimit
+        """;
+
+    public async Task<CandidateLists> FindCandidatesAsync(
+        ReadOnlyMemory<float> queryEmbedding,
+        string queryText,
+        IReadOnlyList<int>? bookIds,
+        SearchMode mode,
+        CancellationToken cancellationToken)
+    {
+        var search = options.Value;
+        var dense = mode != SearchMode.Lexical;
+        var lexical = mode != SearchMode.Dense;
+        if (dense && queryEmbedding.IsEmpty)
+        {
+            throw new ArgumentException("A query embedding is required for dense and hybrid search", nameof(queryEmbedding));
+        }
+
+        var parameters = new
+        {
+            q = dense ? HalfVectors.FromFloats(queryEmbedding) : null,
+            text = queryText,
+            fallback = !UsesOperators(queryText),
+            filter = bookIds is { Count: > 0 },
+            bookIds = bookIds?.ToArray() ?? [],
+            denseLimit = search.DenseLimit,
+            lexicalLimit = search.LexicalLimit,
+        };
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // SET cannot take parameters; both values come from validated options.
+        await connection.ExecuteAsync(new CommandDefinition(
+            FormattableString.Invariant($"SET LOCAL hnsw.ef_search = {search.HnswEfSearch}; SET LOCAL hnsw.iterative_scan = relaxed_order"),
+            transaction: transaction,
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        var sql = (dense, lexical) switch
+        {
+            (true, true) => DenseSql + ";\n" + LexicalSql,
+            (true, false) => DenseSql,
+            _ => LexicalSql,
+        };
+
+        List<string> denseIds = [];
+        List<string> lexicalIds = [];
+        using (var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false))
+        {
+            if (dense)
+            {
+                denseIds = (await grid.ReadAsync<string>().ConfigureAwait(false)).ToList();
+            }
+
+            if (lexical)
+            {
+                lexicalIds = (await grid.ReadAsync<string>().ConfigureAwait(false)).ToList();
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new CandidateLists(denseIds, lexicalIds);
+    }
+
+    /// <summary>Quotes, a leading minus or an OR mean the caller is being precise; partial matches would only add noise.</summary>
+    internal static bool UsesOperators(string query) =>
+        query.Contains('"') || query.StartsWith('-') || query.Contains(" -", StringComparison.Ordinal) || query.Contains(" OR ", StringComparison.Ordinal);
+
+    public async Task<IReadOnlyList<ChunkRecord>> LoadChunksAsync(IReadOnlyList<string> chunkIds, CancellationToken cancellationToken)
+    {
+        if (chunkIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<ChunkRow>(new CommandDefinition(
+            """
+            SELECT c.id AS Id, b.slug AS Book, b.title AS BookTitle, ch.ordinal AS Chapter, c.ordinal AS Ordinal,
+                   c.heading_path AS HeadingPath, c.content AS Content, c.tokens AS Tokens
+            FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id JOIN book b ON b.id = ch.book_id
+            WHERE c.id = ANY(@ids)
+            """,
+            new { ids = chunkIds.ToArray() },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        // Return in the caller's order; ids that vanished between the two queries are simply absent.
+        var byId = rows.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        var result = new List<ChunkRecord>(chunkIds.Count);
+        foreach (var id in chunkIds)
+        {
+            if (byId.TryGetValue(id, out var r))
+            {
+                result.Add(new ChunkRecord(r.Id, r.Book, r.BookTitle, r.Chapter, r.Ordinal, r.HeadingPath, r.Content, r.Tokens));
+            }
+        }
+
+        return result;
+    }
+
+    private sealed class ChunkRow
+    {
+        public string Id { get; set; } = "";
+        public string Book { get; set; } = "";
+        public string BookTitle { get; set; } = "";
+        public int Chapter { get; set; }
+        public int Ordinal { get; set; }
+        public string HeadingPath { get; set; } = "";
+        public string Content { get; set; } = "";
+        public int Tokens { get; set; }
+    }
+}

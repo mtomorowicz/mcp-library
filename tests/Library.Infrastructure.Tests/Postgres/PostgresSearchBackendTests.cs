@@ -1,0 +1,120 @@
+using Library.Core.Chunking;
+using Library.Core.Model;
+using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Postgres;
+using Library.Infrastructure.Tests.Indexing;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Library.Infrastructure.Tests.Postgres;
+
+[Collection(SharedPostgres.Name)]
+public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private NpgsqlDataSource dataSource = null!;
+    private PostgresLibraryStore store = null!;
+    private PostgresSearchBackend backend = null!;
+    private int alphaId;
+    private int betaId;
+
+    public async Task InitializeAsync()
+    {
+        DapperTypeHandlers.Register();
+        var builder = new NpgsqlDataSourceBuilder(postgres.ConnectionString);
+        builder.UseVector();
+        dataSource = builder.Build();
+        new MigrationRunner(Options.Create(new LibraryOptions { ConnectionString = postgres.ConnectionString }), NullLogger<MigrationRunner>.Instance).Run();
+        store = new PostgresLibraryStore(dataSource);
+        backend = new PostgresSearchBackend(dataSource, Options.Create(new SearchOptions { DenseLimit = 5, LexicalLimit = 5, HnswEfSearch = 40 }));
+
+        alphaId = await Seed("search-alpha", "Alpha", ["The zebra crossing was painted overnight.", "Pelicans nest on the harbour wall.", "A quiet paragraph about nothing in particular."]);
+        betaId = await Seed("search-beta", "Beta", ["Zebra stripes confuse predators.", "Harbour tides follow the moon.", "Another filler paragraph with ordinary words."]);
+    }
+
+    public async Task DisposeAsync() => await dataSource.DisposeAsync();
+
+    [Fact]
+    public async Task Dense_returns_the_chunk_whose_vector_matches_first_and_honours_the_book_filter()
+    {
+        var target = Embed("search-alpha", 1, 1, "Pelicans nest on the harbour wall.");
+
+        var all = await backend.FindCandidatesAsync(target.Embedding, "ignored", null, SearchMode.Dense, CancellationToken.None);
+        all.Dense[0].ShouldBe(target.Chunk.Id);
+        all.Dense.Count.ShouldBe(5);
+        all.Lexical.ShouldBeEmpty();
+
+        var betaOnly = await backend.FindCandidatesAsync(target.Embedding, "ignored", [betaId], SearchMode.Dense, CancellationToken.None);
+        betaOnly.Dense.Count.ShouldBe(3);
+        var loaded = await backend.LoadChunksAsync(betaOnly.Dense, CancellationToken.None);
+        loaded.ShouldAllBe(c => c.Book == "search-beta");
+    }
+
+    [Fact]
+    public async Task Lexical_uses_websearch_syntax_ranks_heading_matches_and_honours_the_filter()
+    {
+        // The container is shared with the indexer tests, which load two public-domain books, so every count is scoped to the seeded books.
+        int[] seeded = [alphaId, betaId];
+        var hits = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra", seeded, SearchMode.Lexical, CancellationToken.None);
+        hits.Dense.ShouldBeEmpty();
+        var loaded = await backend.LoadChunksAsync(hits.Lexical, CancellationToken.None);
+        loaded.Count.ShouldBe(2);
+        loaded.ShouldAllBe(c => c.Content.Contains("ebra", StringComparison.Ordinal));
+
+        var alphaOnly = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra OR harbour", [alphaId], SearchMode.Lexical, CancellationToken.None);
+        var alphaChunks = await backend.LoadChunksAsync(alphaOnly.Lexical, CancellationToken.None);
+        alphaChunks.Select(c => c.Ordinal).Order().ShouldBe([0, 1]);
+
+        var negated = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra -stripes", seeded, SearchMode.Lexical, CancellationToken.None);
+        negated.Lexical.Count.ShouldBe(1);
+
+        // Full matches first, then partial matches: "harbour wall" matches one chunk fully and two chunks on "harbour" alone.
+        var partial = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "harbour wall", seeded, SearchMode.Lexical, CancellationToken.None);
+        var partialChunks = await backend.LoadChunksAsync(partial.Lexical, CancellationToken.None);
+        partialChunks.Count.ShouldBe(2);
+        partialChunks[0].Content.ShouldContain("harbour wall");
+
+        // Operators switch the fallback off: a quoted phrase plus an absent word is a precise query with no answer.
+        var phrase = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\"", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(phrase.Lexical, CancellationToken.None)).Single().Content.ShouldContain("painted overnight");
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\" nothing", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+        PostgresSearchBackend.UsesOperators("zebra -stripes").ShouldBeTrue();
+        PostgresSearchBackend.UsesOperators("zebra-striped horse").ShouldBeFalse();
+
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "the", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Hybrid_returns_both_lists_from_one_call_and_loads_chunks_in_the_requested_order()
+    {
+        var target = Embed("search-beta", 1, 0, "Zebra stripes confuse predators.");
+        var both = await backend.FindCandidatesAsync(target.Embedding, "pelicans", null, SearchMode.Hybrid, CancellationToken.None);
+        both.Dense[0].ShouldBe(target.Chunk.Id);
+        both.Lexical.Count.ShouldBe(1);
+
+        var ids = new[] { both.Lexical[0], both.Dense[0], "missing-id" };
+        var loaded = await backend.LoadChunksAsync(ids, CancellationToken.None);
+        loaded.Select(c => c.Id).ShouldBe([both.Lexical[0], both.Dense[0]]);
+        loaded[0].Content.ShouldContain("Pelicans");
+        loaded[0].BookTitle.ShouldBe("Alpha");
+
+        (await backend.LoadChunksAsync([], CancellationToken.None)).ShouldBeEmpty();
+        await Should.ThrowAsync<ArgumentException>(() => backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "q", null, SearchMode.Hybrid, CancellationToken.None));
+    }
+
+    private async Task<int> Seed(string slug, string title, string[] texts)
+    {
+        var bookId = await store.UpsertBookAsync(new BookMetadata(slug, title, ["Someone"], 2024, "en", null, slug + ".epub", "sha-" + slug), CancellationToken.None);
+        var chunks = texts.Select((text, i) => Embed(slug, 1, i, text)).ToList();
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1 Only chapter", slug + "/01.md", 300, false), chunks, CancellationToken.None);
+        return bookId;
+    }
+
+    private static EmbeddedChunk Embed(string slug, int chapter, int ordinal, string text)
+    {
+        var headingPath = $"{slug} › 1 Only chapter";
+        var embedText = headingPath + "\n\n" + text;
+        var chunk = new Chunk(HeadingChunker.ChunkId(slug, chapter, ordinal, 1), ordinal, headingPath, text, embedText, 12, HeadingChunker.Sha256(embedText));
+        return new EmbeddedChunk(chunk, FakeEmbeddingClient.Embed(embedText));
+    }
+}

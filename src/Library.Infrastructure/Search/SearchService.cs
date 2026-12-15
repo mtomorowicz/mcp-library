@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Core.Search;
+using Library.Infrastructure.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Library.Infrastructure.Search;
+
+/// <summary>Embed the query → one SQL round trip for both candidate lists → RRF in Core → cross-encoder rerank → top-k with excerpts.</summary>
+public sealed partial class SearchService(
+    ILibraryStore store,
+    IEmbeddingClient embeddings,
+    ISearchBackend backend,
+    IRerankClient reranker,
+    IOptions<SearchOptions> options,
+    ILogger<SearchService> logger)
+{
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(SearchRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Query);
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.TopK, 1);
+        var search = options.Value;
+        var started = Stopwatch.GetTimestamp();
+
+        var bookIds = await ResolveBooksAsync(request.Books, cancellationToken).ConfigureAwait(false);
+        var embedding = request.Mode == SearchMode.Lexical
+            ? ReadOnlyMemory<float>.Empty
+            : (await embeddings.EmbedAsync([request.Query], cancellationToken).ConfigureAwait(false))[0];
+
+        var candidates = await backend.FindCandidatesAsync(embedding, request.Query, bookIds, request.Mode, cancellationToken).ConfigureAwait(false);
+        var fused = Rrf.Fuse([candidates.Dense, candidates.Lexical], search.RrfK);
+        var pool = fused.Take(request.Rerank ? search.RerankLimit : request.TopK).ToList();
+        var chunks = await backend.LoadChunksAsync(pool.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false);
+
+        IEnumerable<(ChunkRecord Chunk, double Score)> ranked;
+        if (request.Rerank && chunks.Count > 0)
+        {
+            // The reranker sees what the embedder saw: heading path plus content.
+            var documents = chunks.Select(c => c.HeadingPath + "\n\n" + c.Content).ToList();
+            var scores = await reranker.RerankAsync(request.Query, documents, cancellationToken).ConfigureAwait(false);
+            ranked = scores.Select(s => (chunks[s.Index], s.Score));
+        }
+        else
+        {
+            var byId = chunks.ToDictionary(c => c.Id, StringComparer.Ordinal);
+            ranked = pool.Where(p => byId.ContainsKey(p.Id)).Select(p => (byId[p.Id], p.Score));
+        }
+
+        var hits = ranked
+            .Take(request.TopK)
+            .Select(h => new SearchHit(h.Chunk.Book, h.Chunk.BookTitle, h.Chunk.Chapter, h.Chunk.HeadingPath, h.Chunk.Ordinal, h.Score, Excerpt.Of(h.Chunk.Content, search.ExcerptChars)))
+            .ToList();
+
+        var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        Log.Searched(logger, request.Mode, request.Rerank, candidates.Dense.Count, candidates.Lexical.Count, fused.Count, hits.Count, elapsedMs);
+        return hits;
+    }
+
+    private async Task<IReadOnlyList<int>?> ResolveBooksAsync(IReadOnlyList<string>? slugs, CancellationToken cancellationToken)
+    {
+        if (slugs is null || slugs.Count == 0)
+        {
+            return null;
+        }
+
+        var ids = new List<int>(slugs.Count);
+        foreach (var slug in slugs)
+        {
+            ids.Add((await BookLookup.RequireAsync(store, slug, cancellationToken).ConfigureAwait(false)).Id);
+        }
+
+        return ids;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "Search {Mode} rerank={Rerank}: dense {Dense}, lexical {Lexical}, fused {Fused}, hits {Hits} in {ElapsedMs:F0} ms")]
+        public static partial void Searched(ILogger logger, SearchMode mode, bool rerank, int dense, int lexical, int fused, int hits, double elapsedMs);
+    }
+}

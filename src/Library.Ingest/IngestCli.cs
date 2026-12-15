@@ -12,6 +12,7 @@ public static class IngestCli
         root.Add(IndexCommand.Create(services));
         root.Add(IndexCommand.CreateReindex(services));
         root.Add(StatusCommand.Create(services));
+        root.Add(SearchCommand.Create(services));
         return root;
     }
 }

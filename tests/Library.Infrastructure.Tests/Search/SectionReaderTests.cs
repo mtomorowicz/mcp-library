@@ -1,0 +1,103 @@
+using Library.Core.Chunking;
+using Library.Core.Model;
+using Library.Core.Search;
+using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Postgres;
+using Library.Infrastructure.Search;
+using Library.Infrastructure.Tests.Indexing;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Library.Infrastructure.Tests.Search;
+
+[Collection(Postgres.SharedPostgres.Name)]
+public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsyncLifetime
+{
+    private const string Slug = "reader-book";
+    private NpgsqlDataSource dataSource = null!;
+    private SectionReader reader = null!;
+
+    public async Task InitializeAsync()
+    {
+        DapperTypeHandlers.Register();
+        var builder = new NpgsqlDataSourceBuilder(postgres.ConnectionString);
+        builder.UseVector();
+        dataSource = builder.Build();
+        new MigrationRunner(Options.Create(new LibraryOptions { ConnectionString = postgres.ConnectionString }), NullLogger<MigrationRunner>.Instance).Run();
+        var store = new PostgresLibraryStore(dataSource);
+        reader = new SectionReader(store);
+
+        var bookId = await store.UpsertBookAsync(new BookMetadata(Slug, "Reader Book", ["R. Author"], 2024, "en", null, "r.epub", "sha-r"), CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 0, "Front matter", Slug + "/00.md", 50, true), [], CancellationToken.None);
+        var chunks = new[]
+        {
+            ("Reader Book › 2 Two", "Opening paragraph of chapter two.", 100),
+            ("Reader Book › 2 Two › 2.1 First", "## 2.1 First\n\nFirst section text.", 200),
+            ("Reader Book › 2 Two › 2.1 First", "More of the first section.", 150),
+            ("Reader Book › 2 Two › 2.2 Second", "## 2.2 Second\n\nSecond section text.", 300),
+        }.Select((c, i) => Make(i, c.Item1, c.Item2, c.Item3)).ToList();
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 2, "2 Two", Slug + "/02-two.md", 750, false), chunks, CancellationToken.None);
+    }
+
+    public async Task DisposeAsync() => await dataSource.DisposeAsync();
+
+    [Fact]
+    public async Task Whole_chapter_concatenates_every_chunk_once_with_a_header_comment_each()
+    {
+        var section = await reader.ReadAsync(Slug, 2, null, null, null, 6000, CancellationToken.None);
+
+        section.BookTitle.ShouldBe("Reader Book");
+        section.ChapterTitle.ShouldBe("2 Two");
+        (section.FromChunk, section.ToChunk, section.Tokens, section.TruncatedAtChunk).ShouldBe((0, 3, 750, null));
+        section.Markdown.ShouldStartWith("<!-- chunk 0 · Reader Book › 2 Two -->\nOpening paragraph");
+        section.Markdown.Split("<!-- chunk ").Length.ShouldBe(5);
+        section.Markdown.ShouldContain("<!-- chunk 3 · Reader Book › 2 Two › 2.2 Second -->\n## 2.2 Second");
+        section.Markdown.ShouldNotEndWith("\n");
+    }
+
+    [Fact]
+    public async Task Ranges_and_the_token_cap_cut_at_chunk_boundaries_and_report_where()
+    {
+        var range = await reader.ReadAsync(Slug, 2, 1, 2, null, 6000, CancellationToken.None);
+        (range.FromChunk, range.ToChunk, range.Tokens).ShouldBe((1, 2, 350));
+        range.Markdown.ShouldNotContain("Opening paragraph");
+
+        var capped = await reader.ReadAsync(Slug, 2, null, null, null, 320, CancellationToken.None);
+        (capped.FromChunk, capped.ToChunk, capped.Tokens, capped.TruncatedAtChunk).ShouldBe((0, 1, 300, 2));
+
+        // A single chunk above the cap is still returned, so a reader can never be starved.
+        var tiny = await reader.ReadAsync(Slug, 2, 3, 3, null, 10, CancellationToken.None);
+        (tiny.FromChunk, tiny.ToChunk, tiny.Tokens, tiny.TruncatedAtChunk).ShouldBe((3, 3, 300, null));
+    }
+
+    [Fact]
+    public async Task Heading_path_selects_the_contiguous_run_under_that_heading()
+    {
+        var first = await reader.ReadAsync(Slug, 2, null, null, "2.1 first", 6000, CancellationToken.None);
+        (first.FromChunk, first.ToChunk, first.Tokens).ShouldBe((1, 2, 350));
+
+        var none = await reader.ReadAsync(Slug, 2, null, null, "2.9 Missing", 6000, CancellationToken.None);
+        (none.FromChunk, none.ToChunk, none.Tokens, none.Markdown).ShouldBe((null, null, 0, ""));
+    }
+
+    [Fact]
+    public async Task Unknown_book_or_chapter_fail_with_helpful_messages_and_a_skipped_chapter_is_empty()
+    {
+        var book = await Should.ThrowAsync<UnknownBookException>(() => reader.ReadAsync("reader-bok", 2, null, null, null, 100, CancellationToken.None));
+        book.Suggestions.ShouldContain(Slug);
+
+        var chapter = await Should.ThrowAsync<UnknownChapterException>(() => reader.ReadAsync(Slug, 9, null, null, null, 100, CancellationToken.None));
+        chapter.Message.ShouldContain("from 0 to 2");
+
+        var front = await reader.ReadAsync(Slug, 0, null, null, null, 100, CancellationToken.None);
+        (front.ChapterTitle, front.FromChunk, front.Markdown).ShouldBe(("Front matter", null, ""));
+    }
+
+    private static EmbeddedChunk Make(int ordinal, string headingPath, string content, int tokens)
+    {
+        var embedText = headingPath + "\n\n" + content;
+        var chunk = new Chunk(HeadingChunker.ChunkId(Slug, 2, ordinal, 1), ordinal, headingPath, content, embedText, tokens, HeadingChunker.Sha256(embedText));
+        return new EmbeddedChunk(chunk, FakeEmbeddingClient.Embed(embedText));
+    }
+}

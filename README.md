@@ -48,4 +48,25 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest status
 ```
 
+## Searching
+
+`search` runs the same retrieval the MCP tool will use: the query is embedded, one SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work), the two lists are fused by reciprocal rank fusion, the top 20 go through the bge-reranker-v2-m3 cross-encoder, and the best `--top` hits come back with an excerpt. `--mode dense|lexical` and `--no-rerank` isolate one channel for comparison.
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest search "how does reciprocal rank fusion combine result lists" --book my-book --top 5
+```
+
+### Measuring retrieval quality
+
+`dotnet test --filter Category=Eval` scores every mode over a query set that lives outside the repository at `<data root>/eval/queries.json` (it names the books on your shelf). Each entry is a query with the book slug and the chapter, or a list of acceptable chapters, that should come first:
+
+```json
+[
+  { "query": "what is reciprocal rank fusion", "book": "my-book", "chapter": 10 },
+  { "query": "which model should I pick", "book": "my-book", "chapters": [1, 17] }
+]
+```
+
+The test prints the top-3 chapter hit rate, MRR and p50/p95 latency per mode, lists every query that some mode did not rank first, writes the same report to `<data root>/eval/last-report.txt`, and fails when hybrid with rerank hits fewer than 85 % of queries, loses to dense-only on MRR, or exceeds 400 ms at p95. It needs the live stack: `PG_CONNECTION`, `Library__DataRoot`, `Models__EmbedUrl` and `Models__RerankUrl`.
+
 Book content never enters this repository.

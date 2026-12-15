@@ -95,7 +95,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             "SELECT id AS Id, embedding AS Embedding FROM chunk WHERE id = ANY(@ids)",
             new { ids = ids.ToArray() },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return rows.ToDictionary(r => r.Id, r => (ReadOnlyMemory<float>)ToFloats(r.Embedding), StringComparer.Ordinal);
+        return rows.ToDictionary(r => r.Id, r => (ReadOnlyMemory<float>)HalfVectors.ToFloats(r.Embedding), StringComparer.Ordinal);
     }
 
     public async Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken)
@@ -135,7 +135,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
                 command.Parameters.Add(new NpgsqlParameter { Value = chunk.Content });
                 command.Parameters.Add(new NpgsqlParameter { Value = chunk.Tokens });
                 command.Parameters.Add(new NpgsqlParameter { Value = chunk.ContentSha256 });
-                command.Parameters.Add(new NpgsqlParameter { Value = ToHalfVector(embedding) });
+                command.Parameters.Add(new NpgsqlParameter { Value = HalfVectors.FromFloats(embedding) });
                 batch.BatchCommands.Add(command);
             }
 
@@ -209,30 +209,6 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             """,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
         return rows.Select(r => new BookIndexStatus(r.Slug, (int)r.Chapters, (int)r.IndexableChapters, (int)r.Chunks, (int)r.ChaptersWithoutChunks, r.EmbedModel, r.ChunkerVersion, r.IndexedAt)).ToList();
-    }
-
-    private static HalfVector ToHalfVector(ReadOnlyMemory<float> embedding)
-    {
-        var halves = new Half[embedding.Length];
-        var span = embedding.Span;
-        for (var i = 0; i < halves.Length; i++)
-        {
-            halves[i] = (Half)span[i];
-        }
-
-        return new HalfVector(halves);
-    }
-
-    private static float[] ToFloats(HalfVector vector)
-    {
-        var halves = vector.Memory.Span;
-        var floats = new float[halves.Length];
-        for (var i = 0; i < floats.Length; i++)
-        {
-            floats[i] = (float)halves[i];
-        }
-
-        return floats;
     }
 
     private sealed class BookRow

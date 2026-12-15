@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Library.Core.Abstractions;
+using Library.Core.Model;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Postgres;
 using Microsoft.Extensions.Configuration;
@@ -41,6 +42,8 @@ public sealed class IngestCliFixture : IAsyncLifetime
         services.AddLibraryInfrastructure(configuration);
         services.RemoveAll<IEmbeddingClient>();
         services.AddSingleton<IEmbeddingClient, SeededEmbeddingClient>();
+        services.RemoveAll<IRerankClient>();
+        services.AddSingleton<IRerankClient, OverlapRerankClient>();
         Services = services.BuildServiceProvider();
         Services.GetRequiredService<MigrationRunner>().Run();
     }
@@ -97,6 +100,21 @@ public sealed class IngestCliFixture : IAsyncLifetime
         foreach (var directory in Directory.GetDirectories(source))
         {
             CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
+        }
+    }
+
+    /// <summary>Scores a document by how many query words it contains, so the rerank step is deterministic and needs no GPU.</summary>
+    private sealed class OverlapRerankClient : IRerankClient
+    {
+        public Task<IReadOnlyList<RerankScore>> RerankAsync(string query, IReadOnlyList<string> documents, CancellationToken cancellationToken)
+        {
+            var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var scores = documents
+                .Select((d, i) => new RerankScore(i, words.Count(w => d.Contains(w, StringComparison.OrdinalIgnoreCase)) / (double)Math.Max(1, words.Length)))
+                .OrderByDescending(s => s.Score)
+                .ThenBy(s => s.Index)
+                .ToList();
+            return Task.FromResult<IReadOnlyList<RerankScore>>(scores);
         }
     }
 

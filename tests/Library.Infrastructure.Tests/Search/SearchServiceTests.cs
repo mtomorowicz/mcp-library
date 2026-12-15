@@ -1,0 +1,135 @@
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Core.Search;
+using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Search;
+using Library.Infrastructure.Tests.Indexing;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace Library.Infrastructure.Tests.Search;
+
+public sealed class SearchServiceTests
+{
+    private static readonly Book Alpha = new(1, "alpha", "Alpha", [], null, "en", "sha", "bge-m3", 1, null);
+    private static readonly Book Beta = new(2, "beta", "Beta", [], null, "en", "sha", "bge-m3", 1, null);
+
+    [Fact]
+    public async Task Hybrid_fuses_both_lists_reranks_the_pool_and_returns_top_k_with_excerpts()
+    {
+        var backend = new FakeBackend(dense: ["c1", "c2", "c3"], lexical: ["c3", "c4"]);
+        var reranker = new FakeReranker(doc => doc.Contains("c4", StringComparison.Ordinal) ? 0.9 : doc.Contains("c1", StringComparison.Ordinal) ? 0.8 : 0.1);
+        var service = Build(backend, reranker, out var embedder, new SearchOptions { RerankLimit = 3, ExcerptChars = 100 });
+
+        var hits = await service.SearchAsync(new SearchRequest("what is c4", TopK: 2), CancellationToken.None);
+
+        embedder.Calls.ShouldBe(1);
+        backend.LastMode.ShouldBe(SearchMode.Hybrid);
+        backend.LastBookIds.ShouldBeNull();
+        // Fused order is c3 (both lists), c1, c2, c4 → pool of 3 = c3, c1, c2; c4 never reaches the reranker.
+        reranker.LastDocuments.Count.ShouldBe(3);
+        hits.Select(h => h.ChunkOrdinal).ShouldBe([1, 3]);
+        hits[0].Score.ShouldBe(0.8);
+        hits[0].Title.ShouldBe("Alpha");
+        hits[0].Excerpt.Length.ShouldBeLessThanOrEqualTo(100);
+        hits[0].Excerpt.ShouldEndWith(Excerpt.Ellipsis);
+    }
+
+    [Fact]
+    public async Task Without_rerank_the_fused_order_is_returned_with_rrf_scores()
+    {
+        var backend = new FakeBackend(dense: ["c1", "c2"], lexical: ["c2", "c3"]);
+        var reranker = new FakeReranker(_ => throw new InvalidOperationException("must not be called"));
+        var service = Build(backend, reranker, out _, new SearchOptions { RrfK = 60 });
+
+        var hits = await service.SearchAsync(new SearchRequest("q", TopK: 5, Rerank: false), CancellationToken.None);
+
+        hits.Select(h => h.ChunkOrdinal).ShouldBe([2, 1, 3]);
+        hits[0].Score.ShouldBe(1.0 / 62 + 1.0 / 61, 1e-12);
+    }
+
+    [Fact]
+    public async Task Lexical_mode_skips_the_embedder_and_book_slugs_resolve_to_ids_or_fail_with_suggestions()
+    {
+        var backend = new FakeBackend(dense: [], lexical: ["c2"]);
+        var service = Build(backend, new FakeReranker(_ => 1), out var embedder);
+
+        var hits = await service.SearchAsync(new SearchRequest("q", Books: ["beta", "alpha"], Mode: SearchMode.Lexical), CancellationToken.None);
+
+        embedder.Calls.ShouldBe(0);
+        backend.LastBookIds.ShouldBe([2, 1]);
+        backend.LastEmbedding.IsEmpty.ShouldBeTrue();
+        hits.Single().Book.ShouldBe("alpha");
+
+        var ex = await Should.ThrowAsync<UnknownBookException>(() => service.SearchAsync(new SearchRequest("q", Books: ["alfa"]), CancellationToken.None));
+        ex.Suggestions.ShouldBe(["alpha", "beta"]);
+        ex.Message.ShouldContain("alpha");
+    }
+
+    [Fact]
+    public async Task No_candidates_means_no_hits_and_no_rerank_call()
+    {
+        var reranker = new FakeReranker(_ => throw new InvalidOperationException("must not be called"));
+        var service = Build(new FakeBackend([], []), reranker, out _);
+
+        (await service.SearchAsync(new SearchRequest("nothing"), CancellationToken.None)).ShouldBeEmpty();
+        await Should.ThrowAsync<ArgumentException>(() => service.SearchAsync(new SearchRequest("  "), CancellationToken.None));
+    }
+
+    private static SearchService Build(FakeBackend backend, FakeReranker reranker, out FakeEmbeddingClient embedder, SearchOptions? options = null)
+    {
+        embedder = new FakeEmbeddingClient();
+        return new SearchService(new FakeStore(), embedder, backend, reranker, Options.Create(options ?? new SearchOptions()), NullLogger<SearchService>.Instance);
+    }
+
+    private sealed class FakeBackend(IReadOnlyList<string> dense, IReadOnlyList<string> lexical) : ISearchBackend
+    {
+        public SearchMode LastMode { get; private set; }
+        public IReadOnlyList<int>? LastBookIds { get; private set; }
+        public ReadOnlyMemory<float> LastEmbedding { get; private set; }
+
+        public Task<CandidateLists> FindCandidatesAsync(ReadOnlyMemory<float> queryEmbedding, string queryText, IReadOnlyList<int>? bookIds, SearchMode mode, CancellationToken cancellationToken)
+        {
+            (LastMode, LastBookIds, LastEmbedding) = (mode, bookIds, queryEmbedding);
+            return Task.FromResult(new CandidateLists(mode == SearchMode.Lexical ? [] : dense, mode == SearchMode.Dense ? [] : lexical));
+        }
+
+        public Task<IReadOnlyList<ChunkRecord>> LoadChunksAsync(IReadOnlyList<string> chunkIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ChunkRecord>>(chunkIds.Select(id =>
+            {
+                var ordinal = int.Parse(id[1..], System.Globalization.CultureInfo.InvariantCulture);
+                return new ChunkRecord(id, "alpha", "Alpha", 1, ordinal, $"Alpha › 1 › {id}", $"## {id}\n\n" + string.Join(' ', Enumerable.Repeat("text about " + id, 30)), 50);
+            }).ToList());
+    }
+
+    private sealed class FakeReranker(Func<string, double> score) : IRerankClient
+    {
+        public IReadOnlyList<string> LastDocuments { get; private set; } = [];
+
+        public Task<IReadOnlyList<RerankScore>> RerankAsync(string query, IReadOnlyList<string> documents, CancellationToken cancellationToken)
+        {
+            LastDocuments = documents;
+            return Task.FromResult<IReadOnlyList<RerankScore>>(documents.Select((d, i) => new RerankScore(i, score(d))).OrderByDescending(s => s.Score).ToList());
+        }
+    }
+
+    private sealed class FakeStore : ILibraryStore
+    {
+        public Task<Book?> GetBookAsync(string slug, CancellationToken cancellationToken) =>
+            Task.FromResult(new[] { Alpha, Beta }.FirstOrDefault(b => b.Slug == slug));
+
+        public Task<IReadOnlyList<Book>> ListBooksAsync(string? query, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Book>>([Alpha, Beta]);
+
+        public Task<IReadOnlyList<TocEntry>> GetTocAsync(string slug, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<int> UpsertBookAsync(BookMetadata book, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ChunkHash>> GetChunkHashesAsync(int bookId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetEmbeddingsAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteChaptersExceptAsync(int bookId, IReadOnlyList<int> ordinals, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteChunksAsync(int bookId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task MarkIndexedAsync(int bookId, string embedModel, int chunkerVersion, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(string slug, int chapter, int? fromOrdinal, int? toOrdinal, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

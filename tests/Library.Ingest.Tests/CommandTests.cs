@@ -47,6 +47,29 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     }
 
     [Fact]
+    public async Task Search_prints_ranked_hits_and_rejects_unknown_books_with_suggestions()
+    {
+        (await cli.RunAsync("index")).ExitCode.ShouldBe(0);
+
+        // Fake embeddings are random, so only the lexical channel is meaningful; the fake reranker scores by word overlap.
+        var (exit, output) = await cli.RunAsync("search", "rabbit hole", "--mode", "lexical", "--book", "alice-s-adventures-in-wonderland", "--top", "3");
+        exit.ShouldBe(0);
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines[0].ShouldStartWith(" #    score");
+        var hits = lines.Where(l => l.TrimStart().StartsWith('1') || l.TrimStart().StartsWith('2') || l.TrimStart().StartsWith('3')).Where(l => l.Contains("alice-s-adventures-in-wonderland", StringComparison.Ordinal)).ToList();
+        hits.Count.ShouldBeInRange(1, 3);
+        hits[0].ShouldContain("  1 ");
+        output.ShouldContain("Rabbit", Case.Insensitive);
+
+        (exit, output) = await cli.RunAsync("search", "zzzz qqqqq", "--mode", "lexical", "--no-rerank");
+        exit.ShouldBe(0);
+        output.ShouldContain("No hits");
+
+        (exit, _) = await cli.RunAsync("search", "x", "--book", "alice-in-wonderland");
+        exit.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Convert_reports_unsupported_files_and_missing_paths()
     {
         var raw = Path.Combine(cli.DataRoot, "raw-cmd");

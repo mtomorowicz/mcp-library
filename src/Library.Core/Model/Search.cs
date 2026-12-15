@@ -7,11 +7,13 @@ public enum SearchMode
     Lexical,
 }
 
+/// <param name="Rerank">False skips the cross-encoder and returns the fused order; used for evaluation, not by the MCP tool.</param>
 public sealed record SearchRequest(
     string Query,
     int TopK = 8,
     IReadOnlyList<string>? Books = null,
-    SearchMode Mode = SearchMode.Hybrid);
+    SearchMode Mode = SearchMode.Hybrid,
+    bool Rerank = true);
 
 public sealed record SearchHit(
     string Book,
@@ -25,4 +27,20 @@ public sealed record SearchHit(
 /// <summary>Ranked chunk ids per retrieval channel, best first. A channel not used by the mode is empty.</summary>
 public sealed record CandidateLists(IReadOnlyList<string> Dense, IReadOnlyList<string> Lexical);
 
+public sealed record FusedCandidate(string Id, double Score);
+
 public readonly record struct RerankScore(int Index, double Score);
+
+/// <summary>A contiguous run of chunks from one chapter, rendered as Markdown with no overlap between chunks.</summary>
+/// <param name="FromChunk">Null when the chapter (or the requested range) has no chunks.</param>
+/// <param name="TruncatedAtChunk">Ordinal of the first chunk left out because of the token cap; null when nothing was cut.</param>
+public sealed record Section(
+    string Book,
+    string BookTitle,
+    int Chapter,
+    string ChapterTitle,
+    int? FromChunk,
+    int? ToChunk,
+    int Tokens,
+    int? TruncatedAtChunk,
+    string Markdown);

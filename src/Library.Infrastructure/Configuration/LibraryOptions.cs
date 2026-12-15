@@ -47,4 +47,12 @@ public sealed record SearchOptions
 
     [Range(1, 1000)]
     public int RrfK { get; init; } = 60;
+
+    /// <summary>Set per query with <c>SET LOCAL</c>; must be at least the dense limit or HNSW returns fewer rows.</summary>
+    [Range(10, 1000)]
+    public int HnswEfSearch { get; init; } = 100;
+
+    /// <summary>Search hits carry an excerpt of this many characters; <c>read_section</c> is the way to get full text.</summary>
+    [Range(100, 10000)]
+    public int ExcerptChars { get; init; } = 1200;
 }
