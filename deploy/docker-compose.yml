@@ -93,6 +93,9 @@ services:
     build:
       context: ..
       dockerfile: src/Library.Ingest/Dockerfile
+      args:
+        # tools/convert.Dockerfile, built separately: docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools
+        CONVERT_IMAGE: ${CONVERT_IMAGE:-mcp-library/convert:local}
     env_file: .env
     environment:
       PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
@@ -101,6 +104,7 @@ services:
       Library__DataRoot: /data/library
     volumes:
       - /data/library:/data/library
+      - marker-models:/models
     deploy:
       resources:
         reservations:
@@ -113,3 +117,8 @@ services:
         condition: service_healthy
       tei-embed:
         condition: service_healthy
+
+volumes:
+  marker-models:
+    # marker's layout and OCR models (~3 GB), downloaded on first run; the name is fixed so a manual run shares it.
+    name: marker-models

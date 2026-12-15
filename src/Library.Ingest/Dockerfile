@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Ingest CLI: the .NET runtime and library-ingest on top of the conversion image (pandoc + marker + CUDA).
+# Build context is the repository root:  docker build -f src/Library.Ingest/Dockerfile .
+ARG CONVERT_IMAGE=mcp-library/convert:local
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
+COPY src/Library.Core/Library.Core.csproj src/Library.Core/packages.lock.json src/Library.Core/
+COPY src/Library.Infrastructure/Library.Infrastructure.csproj src/Library.Infrastructure/packages.lock.json src/Library.Infrastructure/
+COPY src/Library.Ingest/Library.Ingest.csproj src/Library.Ingest/packages.lock.json src/Library.Ingest/
+RUN dotnet restore src/Library.Ingest --locked-mode
+COPY src/ src/
+RUN dotnet publish src/Library.Ingest -c Release --no-restore -o /app
+
+FROM ${CONVERT_IMAGE}
+ARG DOTNET_CHANNEL=10.0
+# The conversion image is Ubuntu; dotnet-install keeps us on the LTS channel's latest runtime patch.
+RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
+ && bash /tmp/dotnet-install.sh --channel "${DOTNET_CHANNEL}" --runtime dotnet --install-dir /usr/share/dotnet \
+ && ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet \
+ && rm -f /tmp/dotnet-install.sh
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_gcServer=0 \
+    Conversion__PandocPath=/usr/bin/pandoc \
+    Conversion__MarkerPath=/opt/conda/bin/marker_single
+COPY --from=build /app /app
+WORKDIR /data/library
+ENTRYPOINT ["dotnet", "/app/library-ingest.dll"]

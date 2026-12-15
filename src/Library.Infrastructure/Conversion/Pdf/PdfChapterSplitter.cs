@@ -1,0 +1,472 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Library.Infrastructure.Conversion.Epub;
+
+namespace Library.Infrastructure.Conversion.Pdf;
+
+/// <param name="Markdown">Chapter body with the chapter heading as its only level-one heading.</param>
+/// <param name="SourcePages">"first-last" 1-based pages of the original.</param>
+public sealed record PdfChapter(int Ordinal, string Title, string Markdown, bool SkipIndex, string SourcePages);
+
+/// <summary>
+/// Cuts marker's single Markdown stream into chapters, with the same front-matter, numbering and part-divider
+/// rules as the EPUB planner. A PDF gives weaker signals than a table of contents: heading levels are unreliable
+/// (marker often emits every heading as level two), chapter numbers are often typeset as artwork and lost, and
+/// section numbers get split from their titles. So titles decide, split headings are stitched back together, a
+/// heading followed by "This chapter covers" opens a chapter, and a chapter without a number takes it from its
+/// first numbered section.
+/// </summary>
+public static partial class PdfChapterSplitter
+{
+    private sealed record HeadingInfo(string Title, int Level, int Line);
+
+    private sealed record Start(HeadingInfo Heading, int? Number, string? Appendix, bool Explicit);
+
+    public static IReadOnlyList<PdfChapter> Split(IReadOnlyList<PagedLine> input)
+    {
+        var lines = StitchHeadings(input);
+        var headings = FindHeadings(lines);
+        var starts = FindStarts(lines, headings);
+        AddStartsForUnnamedUnits(headings, starts);
+        if (starts.Count == 0)
+        {
+            starts = TopLevelHeadings(headings).Select(h => new Start(h, null, null, false)).ToList();
+        }
+
+        var blocks = new List<(string Title, int? Number, int From, int To, int? HeadingLine)>();
+        if (starts.Count == 0 || starts[0].Heading.Line > 0)
+        {
+            var to = starts.Count == 0 ? lines.Count : starts[0].Heading.Line;
+            if (!IsBlank(lines, 0, to))
+            {
+                blocks.Add(("Front matter", null, 0, to, null));
+            }
+        }
+
+        for (var i = 0; i < starts.Count; i++)
+        {
+            var start = starts[i];
+            var to = i + 1 < starts.Count ? starts[i + 1].Heading.Line : lines.Count;
+            var number = start.Number ?? FirstSectionNumber(headings, start.Heading.Line, to);
+            blocks.Add((TitleFor(start, number), number, start.Heading.Line, to, start.Heading.Line));
+        }
+
+        for (var i = blocks.Count - 2; i >= 0; i--)
+        {
+            if (ChapterPlanner.IsDivider(blocks[i].Title))
+            {
+                blocks[i + 1] = (blocks[i + 1].Title, blocks[i + 1].Number, blocks[i].From, blocks[i + 1].To, blocks[i + 1].HeadingLine);
+                blocks.RemoveAt(i);
+            }
+        }
+
+        var result = new List<PdfChapter>();
+        var next = 1;
+        var firstNumbered = blocks.FindIndex(b => b.Number is not null);
+        if (firstNumbered > 0)
+        {
+            result.Add(Build(0, "Front matter", lines, blocks[0].From, blocks[firstNumbered - 1].To, skipIndex: true, headingLine: null));
+            blocks.RemoveRange(0, firstNumbered);
+        }
+
+        foreach (var (title, number, from, to, headingLine) in blocks)
+        {
+            var ordinal = number is not null && number >= next ? number.Value : next;
+            result.Add(Build(ordinal, title, lines, from, to, ChapterPlanner.IsSkippable(title), headingLine));
+            next = ordinal + 1;
+        }
+
+        return result;
+    }
+
+    /// <summary>The chapter title as the book numbers it, without the numeral or letter marker typeset beside it.</summary>
+    private static string TitleFor(Start start, int? number)
+    {
+        var title = start.Heading.Title;
+        var marker = start.Appendix ?? number?.ToString(CultureInfo.InvariantCulture);
+        if (marker is not null && title.Length > marker.Length + 1 && title.EndsWith(" " + marker, StringComparison.Ordinal))
+        {
+            title = title[..^(marker.Length + 1)].TrimEnd();
+        }
+
+        if (start.Appendix is not null && !Appendix().IsMatch(title))
+        {
+            return $"Appendix {start.Appendix} {title}";
+        }
+
+        if (number is not null && !start.Explicit && !StartsWithDigit(title))
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{number} {title}");
+        }
+
+        return title;
+    }
+
+    /// <summary>
+    /// Section numbering reveals chapters and appendices whose title heading carried no other signal (a chapter
+    /// numeral drawn as artwork, an appendix letter marker lost): the unit changes from B.x to C.1 and no start
+    /// was found in between, so the last plausible heading before C.1 becomes the start.
+    /// </summary>
+    private static void AddStartsForUnnamedUnits(List<HeadingInfo> headings, List<Start> starts)
+    {
+        var previousUnitEnd = 0;
+        string? currentUnit = null;
+        var known = starts.Select(s => s.Appendix ?? s.Number?.ToString(CultureInfo.InvariantCulture)).Where(u => u is not null).ToHashSet(StringComparer.Ordinal);
+        foreach (var heading in headings)
+        {
+            var section = Subsection().Match(heading.Title);
+            if (!section.Success)
+            {
+                continue;
+            }
+
+            var unit = section.Groups["chapter"].Value;
+            if (unit == currentUnit)
+            {
+                previousUnitEnd = heading.Line;
+                continue;
+            }
+
+            var hasStart = starts.Any(s => s.Heading.Line > previousUnitEnd && s.Heading.Line < heading.Line);
+            if (!hasStart && !known.Contains(unit))
+            {
+                var candidate = headings.LastOrDefault(h =>
+                    h.Line > previousUnitEnd && h.Line < heading.Line
+                    && !Subsection().IsMatch(h.Title)
+                    && !ChapterOpening().IsMatch(h.Title)
+                    && !Boilerplate().IsMatch(h.Title)
+                    && h.Title.Contains(' ', StringComparison.Ordinal));
+                if (candidate is not null)
+                {
+                    var isLetter = !char.IsAsciiDigit(unit[0]);
+                    starts.Add(new Start(candidate, isLetter ? null : int.Parse(unit, CultureInfo.InvariantCulture), isLetter ? unit : null, false));
+                    known.Add(unit);
+                }
+            }
+
+            currentUnit = unit;
+            previousUnitEnd = heading.Line;
+        }
+
+        starts.Sort((x, y) => x.Heading.Line.CompareTo(y.Heading.Line));
+    }
+
+    internal static bool IsChapterTitle(string title)
+    {
+        var trimmed = title.Trim();
+        if (Subsection().IsMatch(trimmed))
+        {
+            return false;
+        }
+
+        return ChapterNumber(trimmed) is not null
+            || Appendix().IsMatch(trimmed)
+            || ChapterPlanner.IsDivider(trimmed)
+            || ChapterPlanner.IsSkippable(trimmed);
+    }
+
+    private static int? ChapterNumber(string title) =>
+        Subsection().IsMatch(title.Trim()) ? null : ChapterPlanner.ChapterNumber(title);
+
+    private static List<Start> FindStarts(List<PagedLine> lines, List<HeadingInfo> headings)
+    {
+        var starts = new List<Start>();
+        var last = 0;
+        var appendices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var inBackMatter = false;
+        foreach (var heading in headings)
+        {
+            var title = heading.Title;
+            if (Subsection().IsMatch(title))
+            {
+                continue;
+            }
+
+            var number = ChapterNumber(title);
+            if (number is not null)
+            {
+                // Books count forward one chapter at a time; "Chapter 2" under the references, or a garbled
+                // "15 0 2 G Google it", is not a chapter opening.
+                if (number > last && number <= last + 2 && !inBackMatter)
+                {
+                    starts.Add(new Start(heading, number, null, true));
+                    last = number.Value;
+                }
+
+                continue;
+            }
+
+            var appendix = Appendix().Match(title);
+            if (appendix.Success)
+            {
+                if (appendices.Add(appendix.Groups["letter"].Value) && !inBackMatter)
+                {
+                    starts.Add(new Start(heading, null, appendix.Groups["letter"].Value, false));
+                }
+
+                continue;
+            }
+
+            if (ChapterPlanner.IsDivider(title) || ChapterPlanner.IsSkippable(title))
+            {
+                starts.Add(new Start(heading, null, null, false));
+                inBackMatter = inBackMatter || (last > 0 && BackMatter().IsMatch(title));
+                continue;
+            }
+
+            // The boilerplate heading itself ("This chapter covers") is never the chapter title.
+            if (!inBackMatter && !ChapterOpening().IsMatch(title) && OpensChapter(lines, heading.Line))
+            {
+                starts.Add(new Start(heading, null, null, false));
+                var inferred = FirstSectionNumber(headings, heading.Line, int.MaxValue);
+                if (inferred > last)
+                {
+                    last = inferred.Value;
+                }
+            }
+        }
+
+        return starts;
+    }
+
+    /// <summary>A heading directly followed by chapter-opening boilerplate such as "This chapter covers".</summary>
+    private static bool OpensChapter(List<PagedLine> lines, int headingLine)
+    {
+        var seen = 0;
+        for (var i = headingLine + 1; i < lines.Count && seen < 3; i++)
+        {
+            var text = lines[i].Text.Trim();
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            if (ChapterOpening().IsMatch(text))
+            {
+                return true;
+            }
+
+            // Another heading first: whatever follows belongs to it, not to the candidate.
+            if (Heading().IsMatch(text))
+            {
+                return false;
+            }
+
+            seen++;
+        }
+
+        return false;
+    }
+
+    private static int? FirstSectionNumber(List<HeadingInfo> headings, int from, int to)
+    {
+        foreach (var heading in headings)
+        {
+            if (heading.Line <= from || heading.Line >= to)
+            {
+                continue;
+            }
+
+            var match = Subsection().Match(heading.Title);
+            if (match.Success && int.TryParse(match.Groups["chapter"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            {
+                return number;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Rejoins headings marker broke apart: a bare "1.1" followed by its title, and a title wrapped over two
+    /// heading lines ("AI mastery:" / "Essential techniques," / "Part 1").
+    /// </summary>
+    private static List<PagedLine> StitchHeadings(IReadOnlyList<PagedLine> input)
+    {
+        var lines = input.ToList();
+        var inFence = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var text = lines[i].Text;
+            if (Fence().IsMatch(text))
+            {
+                inFence = !inFence;
+                continue;
+            }
+
+            var heading = inFence ? Match.Empty : Heading().Match(text);
+            if (!heading.Success)
+            {
+                continue;
+            }
+
+            var title = heading.Groups["title"].Value.Trim();
+            var hashes = heading.Groups["hashes"].Value;
+            var merged = false;
+            while (NumberOnly().IsMatch(title) || title.EndsWith(':') || title.EndsWith(','))
+            {
+                var nextIndex = NextContentLine(lines, i);
+                if (nextIndex < 0)
+                {
+                    break;
+                }
+
+                var nextText = lines[nextIndex].Text.Trim();
+                var nextHeading = Heading().Match(nextText);
+                if (nextHeading.Success)
+                {
+                    title = title + " " + nextHeading.Groups["title"].Value.Trim();
+                }
+                else if (!NumberOnly().IsMatch(title) && nextText.Length <= 40 && !nextText.Contains(". ", StringComparison.Ordinal) && !nextText.StartsWith('<'))
+                {
+                    title = title + " " + nextText;
+                }
+                else
+                {
+                    break;
+                }
+
+                lines.RemoveRange(i + 1, nextIndex - i);
+                merged = true;
+            }
+
+            if (merged)
+            {
+                lines[i] = new PagedLine(hashes + " " + title.TrimEnd(',', ':'), lines[i].Page);
+            }
+        }
+
+        return lines;
+    }
+
+    private static int NextContentLine(List<PagedLine> lines, int after)
+    {
+        for (var i = after + 1; i < lines.Count && i <= after + 4; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[i].Text))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static List<HeadingInfo> FindHeadings(List<PagedLine> lines)
+    {
+        var headings = new List<HeadingInfo>();
+        var inFence = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var text = lines[i].Text;
+            if (Fence().IsMatch(text))
+            {
+                inFence = !inFence;
+                continue;
+            }
+
+            if (inFence)
+            {
+                continue;
+            }
+
+            var match = Heading().Match(text);
+            if (match.Success)
+            {
+                headings.Add(new HeadingInfo(match.Groups["title"].Value.Trim(), match.Groups["hashes"].Length, i));
+            }
+        }
+
+        return headings;
+    }
+
+    private static List<HeadingInfo> TopLevelHeadings(List<HeadingInfo> headings)
+    {
+        if (headings.Count == 0)
+        {
+            return [];
+        }
+
+        var top = headings.Min(h => h.Level);
+        return headings.Where(h => h.Level == top).ToList();
+    }
+
+    private static bool IsBlank(List<PagedLine> lines, int from, int to)
+    {
+        for (var i = from; i < to; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[i].Text))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool StartsWithDigit(string title) => title.Length > 0 && char.IsAsciiDigit(title[0]);
+
+    private static PdfChapter Build(int ordinal, string title, List<PagedLine> lines, int from, int to, bool skipIndex, int? headingLine)
+    {
+        var builder = new StringBuilder();
+        var firstPage = 0;
+        var lastPage = 0;
+        var inFence = false;
+        for (var i = from; i < to; i++)
+        {
+            var (text, page) = lines[i];
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                firstPage = firstPage == 0 ? page : firstPage;
+                lastPage = page;
+            }
+
+            if (Fence().IsMatch(text))
+            {
+                inFence = !inFence;
+            }
+            else if (!inFence)
+            {
+                var heading = Heading().Match(text);
+                if (heading.Success)
+                {
+                    text = i == headingLine
+                        ? "# " + title
+                        : new string('#', Math.Clamp(heading.Groups["hashes"].Length, 2, 6)) + " " + heading.Groups["title"].Value.Trim();
+                }
+            }
+
+            builder.Append(text).Append('\n');
+        }
+
+        var pages = firstPage == 0 ? "" : firstPage == lastPage
+            ? firstPage.ToString(CultureInfo.InvariantCulture)
+            : string.Create(CultureInfo.InvariantCulture, $"{firstPage}-{lastPage}");
+        return new PdfChapter(ordinal, title, builder.ToString(), skipIndex, pages);
+    }
+
+    [GeneratedRegex(@"^(?<hashes>#{1,6})\s+(?<title>.+?)\s*#*\s*$")]
+    private static partial Regex Heading();
+
+    [GeneratedRegex(@"^\s{0,3}(```|~~~)")]
+    private static partial Regex Fence();
+
+    [GeneratedRegex(@"^(?<chapter>\d{1,3}|[A-Z])\.\d")]
+    private static partial Regex Subsection();
+
+    [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3})+\.?$")]
+    private static partial Regex NumberOnly();
+
+    [GeneratedRegex(@"^appendix\s+(?<letter>[A-Z]|\d{1,2})\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Appendix();
+
+    [GeneratedRegex(@"^(?:#{1,6}\s+)?(?:this chapter covers|in this chapter|what this chapter covers|chapter objectives|learning objectives|in this chapter,? (?:you|we))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ChapterOpening();
+
+    [GeneratedRegex(@"^(?:references|notes|endnotes|bibliography|index|glossary)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex BackMatter();
+
+    [GeneratedRegex(@"^(?:summary|figure|table|listing|note|tip|warning|exercise|key takeaways|conclusion)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Boilerplate();
+}

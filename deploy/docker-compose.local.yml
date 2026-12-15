@@ -46,6 +46,7 @@ services:
       CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID}
     volumes: !override
       - ${LIBRARY_DATA_ROOT}:/data/library
+      - marker-models:/models
     deploy: !override
       resources:
         reservations:
