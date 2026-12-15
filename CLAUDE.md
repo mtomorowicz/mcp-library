@@ -1,0 +1,36 @@
+# mcp-library — conventions for Claude Code
+
+A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and exposes hybrid search to agents over MCP. The design is in `mcp-library — design plan.md`; the step-by-step build order is in `EXECUTION-PLAN.md`. When a decision in the design plan turns out wrong, change the plan document first, then the code.
+
+## Code
+
+- .NET 10, C# 14, `Nullable` and `TreatWarningsAsErrors` on; file-scoped namespaces; `record` for DTOs and options.
+- Dependency rule: `Library.Core` references nothing in the solution. `Library.Infrastructure` references `Core`. `Library.Ingest` and `Library.Mcp` reference both and own only composition and I/O wiring. Nothing references `Ingest` or `Mcp`.
+- Data access is Dapper + hand-written SQL via Npgsql; no EF Core, no repository-over-repository layers. Schema changes are DbUp migrations embedded in `Library.Infrastructure`.
+- One public abstraction per concern (`IEmbeddingClient`, `IRerankClient`, `ISearchBackend`, `ILibraryStore`, `IConverter`, `ITokenCounter`); implementations are `internal sealed`.
+- Configuration through `IOptions<T>` with `ValidateOnStart`; no static config access. Secrets only from environment variables; `.env` is git-ignored, `.env.example` is not.
+- Logging via `ILogger` with structured properties; traces and metrics via OpenTelemetry with the OTLP exporter.
+- Comments only where they carry information the code cannot: a non-obvious constraint, a reason, a reference. No comments that restate the code, no XML doc on internal members.
+
+## Packages
+
+- Central Package Management: versions live in `Directory.Packages.props` only. Add packages with `dotnet add <project> package <name>`, never by editing XML by hand.
+- `ModelContextProtocol*` is pre-1.0: pinned exactly, bumped deliberately.
+
+## Tests
+
+- Every MCP tool and CLI command has an integration test before it is considered done.
+- `Library.Core.Tests`: pure, no I/O. `Library.Infrastructure.Tests`: real Postgres via Testcontainers (`pgvector/pgvector:pg17`). `Library.Mcp.Tests`: in-process MCP client over `WebApplicationFactory`.
+- Test categories: `Converter` (needs `pandoc` or `marker_single` on PATH), `Live` (needs the TEI stack), `Eval` (retrieval quality, needs indexed books). CI runs everything except these three.
+- Fixtures under `tests/fixtures/` are public-domain only. Commercial book content never enters the repository.
+
+## Running locally (node A, Windows)
+
+- Stack: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d`. The local override pins the GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
+- Data root is `C:\data\library` locally and `/data/library` in containers; paths stored in the database are relative with forward slashes.
+- Ingest runs inside the `library-ingest` container (`docker compose run --rm library-ingest <command>`), which bundles `pandoc` and `marker`.
+
+## Git
+
+- Commit per phase step with a message naming the step. No commit touches `/data/library`.
+- Commit messages contain only the message: no trailers, signatures or generated-by footers.
