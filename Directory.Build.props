@@ -1,0 +1,39 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- IDE0005 (unused usings) only runs on build when documentation generation is on; CS1591 is then noise -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IsPackable>false</IsPackable>
+    <Authors>Michal Tomorowicz</Authors>
+    <Product>mcp-library</Product>
+    <RepositoryUrl>https://github.com/mtomorowicz/mcp-library</RepositoryUrl>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsTestProject>true</IsTestProject>
+    <!-- Analyzer rules that fight test naming and xunit patterns -->
+    <NoWarn>$(NoWarn);CA1707;CA2007;CA1861;CA1515</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <InternalsVisibleTo Include="$(MSBuildProjectName).Tests" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(MSBuildProjectName) == 'Library.Core' Or $(MSBuildProjectName) == 'Library.Infrastructure'">
+    <InternalsVisibleTo Include="Library.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="Library.Mcp.Tests" />
+    <InternalsVisibleTo Include="Library.Mcp" />
+    <InternalsVisibleTo Include="Library.Ingest" />
+  </ItemGroup>
+
+</Project>
