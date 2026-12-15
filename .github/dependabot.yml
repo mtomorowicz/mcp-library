@@ -14,6 +14,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # The project targets .NET 10 LTS; 11.x Microsoft packages drop net10.0 targets.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
     groups:
       microsoft:
         patterns: ["Microsoft.*", "System.*"]
@@ -22,13 +26,16 @@ updates:
       testing:
         patterns: ["xunit*", "Shouldly", "coverlet.*", "Testcontainers.*"]
 
-  # global.json SDK pin.
+  # global.json SDK pin; stays on the 10.0.x LTS band, a major bump is a deliberate change.
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "dotnet-sdk"
+        update-types: ["version-update:semver-major"]
 
   # Image tags in deploy/docker-compose.yml (pgvector, text-embeddings-inference).
   - package-ecosystem: docker-compose
@@ -38,14 +45,9 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      # TEI tags encode the GPU build (86-x.y); a major bump of the base image is a deliberate change.
+      # TEI tags encode the GPU build (86-x.y for compute 8.6); Dependabot reads the prefix as a major version and
+      # proposed 121-1.10.1 (Blackwell), so the image is bumped by hand with the GPU in mind.
       - dependency-name: "ghcr.io/huggingface/text-embeddings-inference"
-        update-types: ["version-update:semver-major"]
+      - dependency-name: "huggingface/text-embeddings-inference"
 
-  # Dockerfiles for Library.Mcp and Library.Ingest arrive in phases 2 and 5.
-  - package-ecosystem: docker
-    directories: ["/src/Library.Mcp", "/src/Library.Ingest", "/tools"]
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
+  # A `docker` entry for the Dockerfiles is added with them in phases 2 and 5; Dependabot fails on directories that do not exist yet.
