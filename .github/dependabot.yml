@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Keeps the SHA pins in .github/workflows current; the version comment is rewritten with them.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -20,3 +21,31 @@ updates:
         patterns: ["OpenTelemetry.*", "Npgsql.OpenTelemetry"]
       testing:
         patterns: ["xunit*", "Shouldly", "coverlet.*", "Testcontainers.*"]
+
+  # global.json SDK pin.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  # Image tags in deploy/docker-compose.yml (pgvector, text-embeddings-inference).
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # TEI tags encode the GPU build (86-x.y); a major bump of the base image is a deliberate change.
+      - dependency-name: "ghcr.io/huggingface/text-embeddings-inference"
+        update-types: ["version-update:semver-major"]
+
+  # Dockerfiles for Library.Mcp and Library.Ingest arrive in phases 2 and 5.
+  - package-ecosystem: docker
+    directories: ["/src/Library.Mcp", "/src/Library.Ingest", "/tools"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
