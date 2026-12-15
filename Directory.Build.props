@@ -14,6 +14,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <IsPackable>false</IsPackable>
+    <!-- packages.lock.json per project; CI restores in locked mode so a resolved graph cannot drift silently -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Authors>Michal Tomorowicz</Authors>
     <Product>mcp-library</Product>
     <RepositoryUrl>https://github.com/mtomorowicz/mcp-library</RepositoryUrl>
