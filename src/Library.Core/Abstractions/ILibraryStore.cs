@@ -13,22 +13,37 @@ public interface ILibraryStore
     /// <summary>Inserts or updates the book row by slug and returns its id.</summary>
     Task<int> UpsertBookAsync(BookMetadata book, CancellationToken cancellationToken);
 
-    /// <summary>Existing chunk ids for a book mapped to their content hash, for the index diff.</summary>
-    Task<IReadOnlyDictionary<string, string>> GetChunkHashesAsync(int bookId, CancellationToken cancellationToken);
+    /// <summary>Existing chunks of a book with their content hashes, for the index diff.</summary>
+    Task<IReadOnlyList<ChunkHash>> GetChunkHashesAsync(int bookId, CancellationToken cancellationToken);
+
+    /// <summary>Stored vectors for the given chunk ids, so unchanged text is never embedded twice.</summary>
+    Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetEmbeddingsAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken);
 
     /// <summary>Replaces one chapter and its chunks in a single transaction, so a crash never leaves a half chapter.</summary>
-    Task ReplaceChapterAsync(
-        int bookId,
-        Chapter chapter,
-        IReadOnlyList<EmbeddedChunk> chunks,
-        CancellationToken cancellationToken);
+    Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken);
+
+    /// <summary>Removes chapters (and their chunks) that the book no longer has.</summary>
+    Task DeleteChaptersExceptAsync(int bookId, IReadOnlyList<int> ordinals, CancellationToken cancellationToken);
+
+    /// <summary>Drops every chunk of a book and clears its index stamp; the next index run rebuilds from scratch.</summary>
+    Task DeleteChunksAsync(int bookId, CancellationToken cancellationToken);
 
     Task MarkIndexedAsync(int bookId, string embedModel, int chunkerVersion, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(
-        string slug,
-        int chapter,
-        int? fromOrdinal,
-        int? toOrdinal,
-        CancellationToken cancellationToken);
+    Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(string slug, int chapter, int? fromOrdinal, int? toOrdinal, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken);
 }
+
+public sealed record ChunkHash(string Id, int Chapter, string ContentSha256);
+
+/// <param name="ChaptersWithoutChunks">Indexable chapters that have no chunks yet: the "missing embeddings" count.</param>
+public sealed record BookIndexStatus(
+    string Slug,
+    int Chapters,
+    int IndexableChapters,
+    int Chunks,
+    int ChaptersWithoutChunks,
+    string? EmbedModel,
+    int? ChunkerVersion,
+    DateTimeOffset? IndexedAt);

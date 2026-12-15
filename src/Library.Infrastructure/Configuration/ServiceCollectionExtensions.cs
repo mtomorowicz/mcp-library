@@ -4,6 +4,7 @@ using Library.Core.Tokenization;
 using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Conversion.Pdf;
+using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Postgres;
 using Microsoft.Extensions.Configuration;
@@ -82,6 +83,10 @@ public static class ServiceCollectionExtensions
             return builder.Build();
         });
         services.AddSingleton<MigrationRunner>();
+        services.AddSingleton<ILibraryStore, PostgresLibraryStore>();
+        services.AddSingleton<IChunker>(sp => new HeadingChunker(sp.GetRequiredService<IOptions<ChunkingOptions>>().Value, sp.GetRequiredService<ITokenCounter>()));
+        services.AddSingleton<BatchEmbedder>();
+        services.AddSingleton<BookIndexer>();
         DapperTypeHandlers.Register();
         return services;
     }

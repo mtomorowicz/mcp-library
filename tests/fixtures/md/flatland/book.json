@@ -1,0 +1,39 @@
+{
+  "book": {
+    "slug": "flatland",
+    "title": "Flatland: A Romance of Many Dimensions",
+    "authors": [
+      "Edwin Abbott Abbott"
+    ],
+    "year": 1995,
+    "language": "en",
+    "source_file": "flatland.epub",
+    "source_sha256": "8806768a50239526903bf5a7cee16174c558a1f0e025f002f63641b0ecb0f403"
+  },
+  "format": "epub",
+  "converter": "pandoc 3.14",
+  "converted_at": "2026-12-15T10:30:19.1491339+00:00",
+  "chapters": [
+    {
+      "ordinal": 1,
+      "title": "Front matter",
+      "relative_path": "01-front-matter.md",
+      "tokens": 26,
+      "skip_index": true
+    },
+    {
+      "ordinal": 2,
+      "title": "Flatland: A Romance of Many Dimensions",
+      "relative_path": "02-flatland.md",
+      "tokens": 16582,
+      "skip_index": false
+    },
+    {
+      "ordinal": 3,
+      "title": "THE FULL PROJECT GUTENBERG\u2122 LICENSE",
+      "relative_path": "03-the-full-project-gutenberg-license.md",
+      "tokens": 36831,
+      "skip_index": false
+    }
+  ]
+}

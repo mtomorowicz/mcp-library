@@ -8,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Library.Core.Tests/Library.Core.Tests.csproj" />
     <Project Path="tests/Library.Infrastructure.Tests/Library.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Library.Ingest.Tests/Library.Ingest.Tests.csproj" />
     <Project Path="tests/Library.Mcp.Tests/Library.Mcp.Tests.csproj" />
   </Folder>
 </Solution>

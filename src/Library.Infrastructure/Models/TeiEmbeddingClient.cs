@@ -29,10 +29,33 @@ internal sealed class TeiEmbeddingClient(HttpClient http, IOptions<ModelsOptions
         var result = new ReadOnlyMemory<float>[texts.Count];
         foreach (var item in body.Data)
         {
-            result[item.Index] = item.Embedding;
+            result[item.Index] = Normalised(item.Embedding);
         }
 
         return result;
+    }
+
+    /// <summary>TEI normalises bge-m3 output by default; this guards a server started without it.</summary>
+    private static float[] Normalised(float[] vector)
+    {
+        double sum = 0;
+        foreach (var v in vector)
+        {
+            sum += (double)v * v;
+        }
+
+        var norm = Math.Sqrt(sum);
+        if (norm == 0 || Math.Abs(norm - 1) < 1e-3)
+        {
+            return vector;
+        }
+
+        for (var i = 0; i < vector.Length; i++)
+        {
+            vector[i] = (float)(vector[i] / norm);
+        }
+
+        return vector;
     }
 
     private sealed record EmbeddingsRequest(

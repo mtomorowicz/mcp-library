@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using Library.Core.Abstractions;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Conversion;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,35 +12,54 @@ internal static class StatusCommand
 {
     public static Command Create(IServiceProvider services)
     {
-        var command = new Command("status", "List converted books with chapter and token counts. Index state is added in phase 3.");
-        command.SetAction(parseResult =>
+        var command = new Command("status", "Converted books with chapter and token counts, and what the index holds for each.");
+        command.SetAction(async (parseResult, cancellationToken) =>
         {
             var options = services.GetRequiredService<IOptions<LibraryOptions>>().Value;
             var markdownRoot = Path.Combine(options.DataRoot, "md");
             var books = BookManifestFile.Enumerate(markdownRoot).ToList();
-            if (books.Count == 0)
+            var index = (await services.GetRequiredService<ILibraryStore>().GetIndexStatusAsync(cancellationToken))
+                .ToDictionary(s => s.Slug, StringComparer.OrdinalIgnoreCase);
+            if (books.Count == 0 && index.Count == 0)
             {
-                Console.WriteLine($"No converted books under {markdownRoot}");
+                Console.WriteLine($"No converted books under {markdownRoot} and nothing indexed");
                 return 0;
             }
 
-            Console.WriteLine($"{"slug",-40} {"format",-6} {"chapters",8} {"indexable",9} {"tokens",9}  converted");
-            foreach (var (_, manifest) in books)
+            Console.WriteLine($"{"slug",-40} {"fmt",-4} {"chapters",8} {"tokens",9} {"chunks",7} {"missing",7} {"chunker",7}  {"model",-14} indexed");
+            foreach (var slug in books.Select(b => b.Manifest.Book.Slug).Union(index.Keys, StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal))
             {
-                var indexable = manifest.Chapters.Where(c => !c.SkipIndex).ToList();
+                var manifest = books.FirstOrDefault(b => string.Equals(b.Manifest.Book.Slug, slug, StringComparison.OrdinalIgnoreCase)).Manifest;
+                index.TryGetValue(slug, out var status);
+                var indexable = manifest?.Chapters.Where(c => !c.SkipIndex).ToList();
                 Console.WriteLine(string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0,-40} {1,-6} {2,8} {3,9} {4,9:N0}  {5:yyyy-MM-dd HH:mm}",
-                    manifest.Book.Slug,
-                    manifest.Format.ToString().ToLowerInvariant(),
-                    manifest.Chapters.Count,
-                    indexable.Count,
-                    indexable.Sum(c => c.Tokens),
-                    manifest.ConvertedAt.ToLocalTime()));
+                    "{0,-40} {1,-4} {2,8} {3,9} {4,7} {5,7} {6,7}  {7,-14} {8}",
+                    slug,
+                    manifest is null ? "-" : manifest.Format.ToString().ToLowerInvariant(),
+                    manifest is null ? "-" : FormattableString.Invariant($"{indexable!.Count}/{manifest.Chapters.Count}"),
+                    indexable is null ? "-" : indexable.Sum(c => c.Tokens).ToString("N0", CultureInfo.InvariantCulture),
+                    status?.Chunks.ToString(CultureInfo.InvariantCulture) ?? "-",
+                    status is null ? "-" : status.ChaptersWithoutChunks.ToString(CultureInfo.InvariantCulture),
+                    status?.ChunkerVersion?.ToString(CultureInfo.InvariantCulture) ?? "-",
+                    Shorten(status?.EmbedModel),
+                    status?.IndexedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "not indexed"));
             }
 
             return 0;
         });
         return command;
+    }
+
+    private static string Shorten(string? model)
+    {
+        if (model is null)
+        {
+            return "-";
+        }
+
+        var slash = model.LastIndexOf('/');
+        var name = slash >= 0 ? model[(slash + 1)..] : model;
+        return name.Length > 14 ? name[..14] : name;
     }
 }

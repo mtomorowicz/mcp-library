@@ -1,0 +1,110 @@
+using Library.Core.Chunking;
+using Library.Core.Tokenization;
+using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Indexing;
+using Library.Infrastructure.Postgres;
+using Library.Infrastructure.Tests.Conversion;
+using Library.Infrastructure.Tests.Postgres;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Library.Infrastructure.Tests.Indexing;
+
+[Collection(SharedPostgres.Name)]
+public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private readonly string dataRoot = Directory.CreateTempSubdirectory("index-test-").FullName;
+    private NpgsqlDataSource dataSource = null!;
+    private PostgresLibraryStore store = null!;
+    private FakeEmbeddingClient embedder = null!;
+
+    public Task InitializeAsync()
+    {
+        var builder = new NpgsqlDataSourceBuilder(postgres.ConnectionString);
+        builder.UseVector();
+        dataSource = builder.Build();
+        new MigrationRunner(Options.Create(new LibraryOptions { ConnectionString = postgres.ConnectionString }), NullLogger<MigrationRunner>.Instance).Run();
+        store = new PostgresLibraryStore(dataSource);
+        embedder = new FakeEmbeddingClient();
+        CopyDirectory(Path.Combine(Fixtures.Root, "md"), Path.Combine(dataRoot, "md"));
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync()
+    {
+        await dataSource.DisposeAsync();
+        Directory.Delete(dataRoot, recursive: true);
+    }
+
+    [Fact]
+    public async Task Indexes_fixture_books_then_embeds_nothing_on_rerun_and_only_the_edited_chapter_after_a_change()
+    {
+        var indexer = Indexer("BAAI/bge-m3");
+
+        var first = await indexer.IndexAsync(null, force: false, CancellationToken.None);
+        first.Select(r => r.Slug).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
+        var alice = first[0];
+        alice.Chapters.ShouldBe(13);
+        alice.Chunks.ShouldBeGreaterThan(30);
+        alice.Embedded.ShouldBe(alice.Chunks);
+        alice.Unchanged.ShouldBe(0);
+        embedder.TextsEmbedded.ShouldBe(first.Sum(r => r.Embedded));
+        embedder.Calls.ShouldBeGreaterThanOrEqualTo((int)Math.Ceiling(alice.Chunks / 32.0));
+
+        var toc = await store.GetTocAsync("alice-s-adventures-in-wonderland", CancellationToken.None);
+        toc.Count.ShouldBe(13);
+        toc[0].Skip.ShouldBeTrue();
+        toc[0].ChunkCount.ShouldBe(0);
+        toc.Skip(1).ShouldAllBe(t => t.ChunkCount > 0);
+        var status = (await store.GetIndexStatusAsync(CancellationToken.None)).Single(s => s.Slug == "alice-s-adventures-in-wonderland");
+        status.ChaptersWithoutChunks.ShouldBe(0);
+        status.EmbedModel.ShouldBe("BAAI/bge-m3");
+
+        var before = embedder.TextsEmbedded;
+        var second = await indexer.IndexAsync(null, force: false, CancellationToken.None);
+        second.Sum(r => r.Embedded).ShouldBe(0);
+        second[0].Unchanged.ShouldBe(alice.Chunks);
+        embedder.TextsEmbedded.ShouldBe(before);
+
+        // Edit one paragraph of chapter 2: only the chunks whose text changed are embedded again, ids stay.
+        var chapterTwo = Path.Combine(dataRoot, "md", "alice-s-adventures-in-wonderland", "02-chapter-ii-the-pool-of-tears.md");
+        var text = await File.ReadAllTextAsync(chapterTwo);
+        await File.WriteAllTextAsync(chapterTwo, text.Replace("Alice", "Alicia", StringComparison.Ordinal));
+        var third = await indexer.IndexAsync("alice-s-adventures-in-wonderland", force: false, CancellationToken.None);
+        third.Single().Embedded.ShouldBeGreaterThan(0);
+        third.Single().Embedded.ShouldBeLessThan(alice.Chunks);
+        third.Single().Chunks.ShouldBe(alice.Chunks);
+
+        // A different embedding model invalidates every vector even though ids and hashes match.
+        var fourth = await Indexer("other/model").IndexAsync("flatland", force: false, CancellationToken.None);
+        fourth.Single().Embedded.ShouldBe(fourth.Single().Chunks);
+        (await store.GetBookAsync("flatland", CancellationToken.None))!.EmbedModel.ShouldBe("other/model");
+    }
+
+    private BookIndexer Indexer(string model)
+    {
+        var tokens = new BgeM3TokenCounter();
+        return new BookIndexer(
+            store,
+            new HeadingChunker(new ChunkingOptions(), tokens),
+            new BatchEmbedder(embedder),
+            Options.Create(new LibraryOptions { DataRoot = dataRoot, ConnectionString = postgres.ConnectionString }),
+            Options.Create(new ModelsOptions { EmbedModel = model, EmbedUrl = new Uri("http://localhost:1"), RerankUrl = new Uri("http://localhost:2") }),
+            NullLogger<BookIndexer>.Instance);
+    }
+
+    private static void CopyDirectory(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
+
+        foreach (var directory in Directory.GetDirectories(source))
+        {
+            CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
+        }
+    }
+}

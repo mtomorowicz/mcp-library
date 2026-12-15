@@ -1,0 +1,217 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Library.Core.Abstractions;
+using Library.Core.Model;
+
+namespace Library.Core.Chunking;
+
+/// <summary>
+/// Chunker version 1. Every section down to level three is a unit; units below the minimum merge into the next
+/// sibling (or the previous one when last); units above the maximum split on block boundaries into balanced
+/// pieces, never inside a fence or table. Stored content carries no overlap; the embedded text of a continuation
+/// piece is prefixed with the tail of the piece before it, so the vector keeps context while read-back stays clean.
+/// </summary>
+public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens) : IChunker
+{
+    public const string PathSeparator = " › ";
+
+    public int Version => 1;
+
+    public IReadOnlyList<Chunk> Chunk(string bookSlug, int chapterOrdinal, ChapterDocument chapter)
+    {
+        var units = new List<Unit>();
+        var rootPath = new[] { chapter.BookTitle, chapter.ChapterTitle };
+        foreach (var section in chapter.Sections)
+        {
+            Collect(section, rootPath, isRoot: true, chapter.ChapterTitle, units);
+        }
+
+        if (units.Count == 0)
+        {
+            return [];
+        }
+
+        // Split before merging: a tiny trailing section then joins the last piece of its big neighbour instead of
+        // pulling the whole neighbour under a shorter heading path.
+        var pieces = SplitLarge(units);
+        MergeSmall(pieces);
+        return Finish(bookSlug, chapterOrdinal, pieces);
+    }
+
+    private void Collect(Section section, string[] parentPath, bool isRoot, string chapterTitle, List<Unit> units)
+    {
+        // The chapter heading repeats the chapter title; it adds nothing to the path.
+        var isTitle = isRoot && string.Equals(Squash(section.Heading), Squash(chapterTitle), StringComparison.Ordinal);
+        var path = isTitle ? parentPath : [.. parentPath, section.Heading];
+        var headingLine = isTitle ? "" : new string('#', section.Level) + " " + section.Heading;
+        var body = section.Body.Trim();
+        var hasBody = body.Length > 0;
+        if (hasBody || section.Children.Count == 0)
+        {
+            var content = headingLine.Length == 0 ? body : hasBody ? headingLine + "\n\n" + body : headingLine;
+            units.Add(new Unit(path, content, tokens.Count(content)));
+        }
+
+        foreach (var child in section.Children)
+        {
+            Collect(child, path, isRoot: false, chapterTitle, units);
+        }
+    }
+
+    private void MergeSmall(List<Piece> pieces)
+    {
+        while (pieces.Count > 1)
+        {
+            var i = pieces.FindIndex(p => p.Tokens < options.MinTokens);
+            if (i < 0)
+            {
+                return;
+            }
+
+            var piece = pieces[i];
+            var next = i + 1 < pieces.Count ? pieces[i + 1] : null;
+            var previous = i > 0 ? pieces[i - 1] : null;
+            var forwardAllowed = next is not null && (SameParent(piece, next) || IsChildOf(next, piece));
+            var forwardFits = next is not null && piece.Tokens + next.Tokens <= options.MaxTokens;
+            var backwardFits = previous is not null && piece.Tokens + previous.Tokens <= options.MaxTokens;
+            var forward = previous is null || (forwardAllowed && (forwardFits || !backwardFits));
+
+            var at = forward ? i : i - 1;
+            var (first, second) = forward ? (piece, next!) : (previous!, piece);
+            var content = first.Content + "\n\n" + second.Content;
+            var path = SamePath(first, second) ? first.Path : CommonPrefix(first.Path, second.Path);
+            // The joined text starts where the first piece started, so only the first piece's overlap applies.
+            pieces[at] = new Piece(path, content, tokens.Count(content), first.Overlap);
+            pieces.RemoveAt(at + 1);
+        }
+    }
+
+    private List<Piece> SplitLarge(List<Unit> units)
+    {
+        var pieces = new List<Piece>();
+        foreach (var unit in units)
+        {
+            if (unit.Tokens <= options.MaxTokens)
+            {
+                pieces.Add(new Piece(unit.Path, unit.Content, unit.Tokens, Overlap: null));
+                continue;
+            }
+
+            var blocks = MarkdownSections.Blocks(unit.Content).Select(b => (Text: b, Tokens: tokens.Count(b))).ToList();
+            var count = (int)Math.Ceiling(unit.Tokens / (double)options.TargetTokens);
+            var ideal = (int)Math.Ceiling(unit.Tokens / (double)count);
+            var current = new List<(string Text, int Tokens)>();
+            var currentTokens = 0;
+            List<(string Text, int Tokens)>? previous = null;
+            foreach (var block in blocks)
+            {
+                if (current.Count > 0 && (currentTokens + block.Tokens > options.MaxTokens || currentTokens >= ideal))
+                {
+                    pieces.Add(MakePiece(unit.Path, current, currentTokens, previous));
+                    previous = current;
+                    current = [];
+                    currentTokens = 0;
+                }
+
+                current.Add(block);
+                currentTokens += block.Tokens;
+            }
+
+            if (current.Count > 0)
+            {
+                pieces.Add(MakePiece(unit.Path, current, currentTokens, previous));
+            }
+        }
+
+        return pieces;
+    }
+
+    private Piece MakePiece(string[] path, List<(string Text, int Tokens)> blocks, int pieceTokens, List<(string Text, int Tokens)>? previous)
+    {
+        var content = string.Join("\n\n", blocks.Select(b => b.Text));
+        if (previous is null)
+        {
+            return new Piece(path, content, pieceTokens, Overlap: null);
+        }
+
+        // Trailing blocks of the previous piece, up to the overlap budget. Prose paragraphs often exceed the budget on
+        // their own, so the last one is taken anyway unless it is far over or is code or a table.
+        var budget = options.TargetTokens * options.OverlapPercent / 100;
+        var taken = new List<string>();
+        var used = 0;
+        for (var i = previous.Count - 1; i >= 0; i--)
+        {
+            if (used + previous[i].Tokens > budget)
+            {
+                break;
+            }
+
+            taken.Insert(0, previous[i].Text);
+            used += previous[i].Tokens;
+        }
+
+        var last = previous[^1];
+        if (taken.Count == 0 && last.Tokens <= 3 * budget && !MarkdownSections.IsFence(last.Text) && !last.Text.StartsWith('|'))
+        {
+            taken.Add(last.Text);
+        }
+
+        return new Piece(path, content, pieceTokens, taken.Count == 0 ? null : string.Join("\n\n", taken));
+    }
+
+    private List<Chunk> Finish(string bookSlug, int chapterOrdinal, List<Piece> pieces)
+    {
+        var chunks = new List<Chunk>(pieces.Count);
+        for (var ordinal = 0; ordinal < pieces.Count; ordinal++)
+        {
+            var piece = pieces[ordinal];
+            var headingPath = string.Join(PathSeparator, piece.Path);
+            var embedText = piece.Overlap is null
+                ? headingPath + "\n\n" + piece.Content
+                : headingPath + "\n\n" + piece.Overlap + "\n\n" + piece.Content;
+            chunks.Add(new Chunk(
+                ChunkId(bookSlug, chapterOrdinal, ordinal, Version),
+                ordinal,
+                headingPath,
+                piece.Content,
+                embedText,
+                piece.Tokens,
+                Sha256(embedText)));
+        }
+
+        return chunks;
+    }
+
+    /// <summary>Stable address of a chunk: the same book, chapter, position and chunker version always give the same id.</summary>
+    public static string ChunkId(string bookSlug, int chapterOrdinal, int ordinal, int version) =>
+        Sha256(string.Create(CultureInfo.InvariantCulture, $"{bookSlug}|{chapterOrdinal}|{ordinal}|{version}"));
+
+    public static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    private static string Squash(string text) => string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static bool SamePath(Piece a, Piece b) => a.Path.AsSpan().SequenceEqual(b.Path);
+
+    private static bool SameParent(Piece a, Piece b) =>
+        a.Path.Length == b.Path.Length && a.Path.AsSpan(0, a.Path.Length - 1).SequenceEqual(b.Path.AsSpan(0, b.Path.Length - 1));
+
+    private static bool IsChildOf(Piece child, Piece parent) =>
+        child.Path.Length == parent.Path.Length + 1 && child.Path.AsSpan(0, parent.Path.Length).SequenceEqual(parent.Path);
+
+    private static string[] CommonPrefix(string[] a, string[] b)
+    {
+        var n = 0;
+        while (n < a.Length && n < b.Length && string.Equals(a[n], b[n], StringComparison.Ordinal))
+        {
+            n++;
+        }
+
+        // Never shorter than book and chapter.
+        return a[..Math.Max(n, Math.Min(2, a.Length))];
+    }
+
+    private sealed record Unit(string[] Path, string Content, int Tokens);
+
+    private sealed record Piece(string[] Path, string Content, int Tokens, string? Overlap);
+}

@@ -39,4 +39,13 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 dotnet run --project src/Library.Ingest -- convert C:/data/library/raw
 ```
 
+## Indexing
+
+`index` cuts every converted chapter into section-level chunks (600 tokens target, 1,000 maximum, never inside a code block), embeds them with bge-m3 through TEI and upserts them into Postgres. Chunks are addressed by book, chapter and position, and compared by content hash, so a re-run embeds only text that changed. `reindex --reason chunker|model` drops everything and rebuilds. `status` shows, per book, what has been converted and what the index holds.
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest index
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest status
+```
+
 Book content never enters this repository.

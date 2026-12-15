@@ -1,0 +1,109 @@
+{
+  "book": {
+    "slug": "alice-s-adventures-in-wonderland",
+    "title": "Alice\u0027s Adventures in Wonderland",
+    "authors": [
+      "Lewis Carroll"
+    ],
+    "year": 2008,
+    "language": "en",
+    "source_file": "alice-in-wonderland.epub",
+    "source_sha256": "625ab7b2388bfdc2252f4154a03469258788c77caa62aeb9727e08d4c55800fa"
+  },
+  "format": "epub",
+  "converter": "pandoc 3.14",
+  "converted_at": "2026-12-15T10:30:18.5335097+00:00",
+  "chapters": [
+    {
+      "ordinal": 0,
+      "title": "Front matter",
+      "relative_path": "00-front-matter.md",
+      "tokens": 836,
+      "skip_index": true
+    },
+    {
+      "ordinal": 1,
+      "title": "CHAPTER I. Down the Rabbit-Hole",
+      "relative_path": "01-chapter-i-down-the-rabbit-hole.md",
+      "tokens": 3053,
+      "skip_index": false
+    },
+    {
+      "ordinal": 2,
+      "title": "CHAPTER II. The Pool of Tears",
+      "relative_path": "02-chapter-ii-the-pool-of-tears.md",
+      "tokens": 3029,
+      "skip_index": false
+    },
+    {
+      "ordinal": 3,
+      "title": "CHAPTER III. A Caucus-Race and a Long Tale",
+      "relative_path": "03-chapter-iii-a-caucus-race-and-a-long-tal.md",
+      "tokens": 2595,
+      "skip_index": false
+    },
+    {
+      "ordinal": 4,
+      "title": "CHAPTER IV. The Rabbit Sends in a Little Bill",
+      "relative_path": "04-chapter-iv-the-rabbit-sends-in-a-little.md",
+      "tokens": 3811,
+      "skip_index": false
+    },
+    {
+      "ordinal": 5,
+      "title": "CHAPTER V. Advice from a Caterpillar",
+      "relative_path": "05-chapter-v-advice-from-a-caterpillar.md",
+      "tokens": 3402,
+      "skip_index": false
+    },
+    {
+      "ordinal": 6,
+      "title": "CHAPTER VI. Pig and Pepper",
+      "relative_path": "06-chapter-vi-pig-and-pepper.md",
+      "tokens": 3775,
+      "skip_index": false
+    },
+    {
+      "ordinal": 7,
+      "title": "CHAPTER VII. A Mad Tea-Party",
+      "relative_path": "07-chapter-vii-a-mad-tea-party.md",
+      "tokens": 3629,
+      "skip_index": false
+    },
+    {
+      "ordinal": 8,
+      "title": "CHAPTER VIII. The Queen\u2019s Croquet-Ground",
+      "relative_path": "08-chapter-viii-the-queen-s-croquet-ground.md",
+      "tokens": 3653,
+      "skip_index": false
+    },
+    {
+      "ordinal": 9,
+      "title": "CHAPTER IX. The Mock Turtle\u2019s Story",
+      "relative_path": "09-chapter-ix-the-mock-turtle-s-story.md",
+      "tokens": 3592,
+      "skip_index": false
+    },
+    {
+      "ordinal": 10,
+      "title": "CHAPTER X. The Lobster Quadrille",
+      "relative_path": "10-chapter-x-the-lobster-quadrille.md",
+      "tokens": 3381,
+      "skip_index": false
+    },
+    {
+      "ordinal": 11,
+      "title": "CHAPTER XI. Who Stole the Tarts?",
+      "relative_path": "11-chapter-xi-who-stole-the-tarts.md",
+      "tokens": 2935,
+      "skip_index": false
+    },
+    {
+      "ordinal": 12,
+      "title": "CHAPTER XII. Alice\u2019s Evidence",
+      "relative_path": "12-chapter-xii-alice-s-evidence.md",
+      "tokens": 7351,
+      "skip_index": false
+    }
+  ]
+}
