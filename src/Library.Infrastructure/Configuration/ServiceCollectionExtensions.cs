@@ -1,0 +1,93 @@
+using Library.Core.Abstractions;
+using Library.Core.Chunking;
+using Library.Core.Tokenization;
+using Library.Infrastructure.Models;
+using Library.Infrastructure.Postgres;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Library.Infrastructure.Configuration;
+
+public static class ServiceCollectionExtensions
+{
+    public static IServiceCollection AddLibraryInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddLibraryOptions(configuration);
+        services.AddSingleton<ITokenCounter, BgeM3TokenCounter>();
+        services.AddLibraryPostgres();
+        services.AddTeiClients();
+        return services;
+    }
+
+    public static IServiceCollection AddLibraryOptions(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<LibraryOptions>()
+            .Bind(configuration.GetSection(LibraryOptions.Section))
+            .ValidateDataAnnotations()
+            .Validate(IsParseableConnectionString, "Library:ConnectionString is not a valid Npgsql connection string")
+            .ValidateOnStart();
+
+        services.AddOptions<ModelsOptions>()
+            .Bind(configuration.GetSection(ModelsOptions.Section))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<SearchOptions>()
+            .Bind(configuration.GetSection(SearchOptions.Section))
+            .ValidateDataAnnotations()
+            .Validate(o => o.RerankLimit <= o.DenseLimit + o.LexicalLimit, "Search:RerankLimit cannot exceed the candidate pool")
+            .ValidateOnStart();
+
+        services.AddOptions<ChunkingOptions>()
+            .Bind(configuration.GetSection(ChunkingOptions.Section))
+            .ValidateDataAnnotations()
+            .Validate(o => o.MinTokens < o.TargetTokens && o.TargetTokens <= o.MaxTokens, "Chunking token bounds must satisfy Min < Target <= Max")
+            .ValidateOnStart();
+
+        return services;
+    }
+
+    private static bool IsParseableConnectionString(LibraryOptions options)
+    {
+        try
+        {
+            _ = new NpgsqlConnectionStringBuilder(options.ConnectionString);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static IServiceCollection AddLibraryPostgres(this IServiceCollection services)
+    {
+        services.AddSingleton(sp =>
+        {
+            var options = sp.GetRequiredService<IOptions<LibraryOptions>>().Value;
+            var builder = new NpgsqlDataSourceBuilder(options.ConnectionString);
+            builder.UseVector();
+            builder.UseLoggerFactory(sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
+            return builder.Build();
+        });
+        services.AddSingleton<MigrationRunner>();
+        DapperTypeHandlers.Register();
+        return services;
+    }
+
+    private static IServiceCollection AddTeiClients(this IServiceCollection services)
+    {
+        services.AddHttpClient<IEmbeddingClient, TeiEmbeddingClient>((sp, client) =>
+            {
+                var options = sp.GetRequiredService<IOptions<ModelsOptions>>().Value;
+                client.BaseAddress = options.EmbedUrl;
+                client.Timeout = TimeSpan.FromMinutes(2);
+            })
+            .AddStandardResilienceHandler();
+
+        services.AddHostedService<EmbeddingDimensionCheck>();
+        return services;
+    }
+}
