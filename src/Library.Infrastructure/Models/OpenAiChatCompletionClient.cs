@@ -5,11 +5,11 @@ using Library.Core.Abstractions;
 namespace Library.Infrastructure.Models;
 
 /// <summary>POSTs <c>chat/completions</c> in the OpenAI shape, which LiteLLM, vLLM and Ollama all serve.</summary>
-internal sealed class OpenAiChatCompletionClient(HttpClient http, string model) : IChatCompletionClient
+internal sealed class OpenAiChatCompletionClient(HttpClient http, string model, int maxOutputTokens) : IChatCompletionClient
 {
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken)
     {
-        var request = new ChatRequest(model, [new("system", systemPrompt), new("user", userPrompt)], Temperature: 0.2, MaxTokens: 200);
+        var request = new ChatRequest(model, [new("system", systemPrompt), new("user", userPrompt)], Temperature: 0.2, MaxTokens: maxOutputTokens);
         using var response = await http.PostAsJsonAsync("chat/completions", request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {

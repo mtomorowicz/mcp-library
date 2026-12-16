@@ -148,7 +148,11 @@ public static class ServiceCollectionExtensions
                     client.DefaultRequestHeaders.Authorization = new("Bearer", options.ApiKey);
                 }
             })
-            .AddTypedClient<IChatCompletionClient>((http, sp) => new OpenAiChatCompletionClient(http, sp.GetRequiredService<IOptions<SummaryOptions>>().Value.Model));
+            .AddTypedClient<IChatCompletionClient>((http, sp) =>
+            {
+                var options = sp.GetRequiredService<IOptions<SummaryOptions>>().Value;
+                return new OpenAiChatCompletionClient(http, options.Model, options.MaxOutputTokens);
+            });
         services.AddSingleton<IndexGenerator>();
         return services;
     }

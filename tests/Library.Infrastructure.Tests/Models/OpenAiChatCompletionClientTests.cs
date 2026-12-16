@@ -22,7 +22,7 @@ public sealed class OpenAiChatCompletionClientTests
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://litellm:4000/v1/") };
         http.DefaultRequestHeaders.Authorization = new("Bearer", "sk-test");
-        var client = new OpenAiChatCompletionClient(http, "local-model");
+        var client = new OpenAiChatCompletionClient(http, "local-model", 777);
 
         var reply = await client.CompleteAsync("be brief", "summarise this", CancellationToken.None);
 
@@ -31,6 +31,7 @@ public sealed class OpenAiChatCompletionClientTests
         sent.Headers.Authorization!.Parameter.ShouldBe("sk-test");
         using var json = JsonDocument.Parse(requestBody!);
         json.RootElement.GetProperty("model").GetString().ShouldBe("local-model");
+        json.RootElement.GetProperty("max_tokens").GetInt32().ShouldBe(777);
         var messages = json.RootElement.GetProperty("messages").EnumerateArray().ToList();
         messages.Count.ShouldBe(2);
         messages[0].GetProperty("role").GetString().ShouldBe("system");
@@ -43,13 +44,13 @@ public sealed class OpenAiChatCompletionClientTests
         var empty = new OpenAiChatCompletionClient(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("""{"choices":[{"message":{"role":"assistant","content":""}}]}"""),
-        })) { BaseAddress = new Uri("http://x/") }, "m");
+        })) { BaseAddress = new Uri("http://x/") }, "m", 100);
         await Should.ThrowAsync<InvalidOperationException>(() => empty.CompleteAsync("s", "u", CancellationToken.None));
 
         var failing = new OpenAiChatCompletionClient(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway)
         {
             Content = new StringContent("""{"error":"model not loaded"}"""),
-        })) { BaseAddress = new Uri("http://x/") }, "m");
+        })) { BaseAddress = new Uri("http://x/") }, "m", 100);
         var ex = await Should.ThrowAsync<HttpRequestException>(() => failing.CompleteAsync("s", "u", CancellationToken.None));
         ex.Message.ShouldContain("502");
         ex.Message.ShouldContain("model not loaded");

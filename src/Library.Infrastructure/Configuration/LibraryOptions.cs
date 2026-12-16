@@ -75,6 +75,10 @@ public sealed record SummaryOptions
     [Range(1000, 200000)]
     public int MaxInputTokens { get; init; } = 12000;
 
+    /// <summary>Completion cap. Reasoning models spend most of it thinking before the one-line answer, so keep it well above the answer length.</summary>
+    [Range(100, 32000)]
+    public int MaxOutputTokens { get; init; } = 2048;
+
     [Range(1, 16)]
     public int Concurrency { get; init; } = 2;
 
