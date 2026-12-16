@@ -23,6 +23,8 @@ builder.Services.AddOptions<McpOptions>()
     .ValidateOnStart();
 
 builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<UsageRecorder>();
 builder.Services.AddSingleton<ShelfInstructions>();
 builder.Services.AddSingleton<IndexStatisticsRefresher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IndexStatisticsRefresher>());
@@ -37,7 +39,8 @@ builder.Services.AddMcpServer(options =>
             options.ServerInstructions = await context.RequestServices.GetRequiredService<ShelfInstructions>().GetAsync(cancellationToken);
     })
     .WithTools<LibraryTools>(JsonSerializerOptions.Web)
-    .WithResources<LibraryResources>();
+    .WithResources<LibraryResources>()
+    .WithRequestFilters(f => f.AddCallToolFilter(next => (context, ct) => context.Services!.GetRequiredService<UsageRecorder>().WrapCallTool(next)(context, ct)));
 
 builder.Services.AddHealthChecks()
     .AddNpgSql(sp => sp.GetRequiredService<NpgsqlDataSource>(), name: "postgres")
@@ -75,6 +78,7 @@ var app = builder.Build();
 app.Services.GetRequiredService<MigrationRunner>().Run();
 
 app.UseMiddleware<BearerTokenMiddleware>();
+app.UseMiddleware<InitializeLogMiddleware>();
 app.MapHealthz();
 app.MapMcp("/mcp");
 

@@ -1,0 +1,57 @@
+using Library.Core.Model;
+using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Postgres;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Library.Infrastructure.Tests.Postgres;
+
+[Collection(SharedPostgres.Name)]
+public sealed class PostgresUsageLogTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private NpgsqlDataSource dataSource = null!;
+    private PostgresUsageLog log = null!;
+
+    public Task InitializeAsync()
+    {
+        dataSource = new NpgsqlDataSourceBuilder(postgres.ConnectionString).Build();
+        new MigrationRunner(Options.Create(new LibraryOptions { ConnectionString = postgres.ConnectionString }), NullLogger<MigrationRunner>.Instance).Run();
+        log = new PostgresUsageLog(dataSource);
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync() => await dataSource.DisposeAsync();
+
+    [Fact]
+    public async Task Report_counts_calls_per_day_top_queries_searches_followed_by_a_read_and_silent_sessions()
+    {
+        var t0 = new DateTimeOffset(2031, 3, 10, 9, 0, 0, TimeSpan.Zero);
+        var a = "client:usage-a-" + Guid.NewGuid().ToString("N")[..6];
+        var b = "client:usage-b-" + Guid.NewGuid().ToString("N")[..6];
+        await Record(t0, a, ToolCall.Initialize, "{}");
+        await Record(t0.AddMinutes(1), a, "search_library", """{"query": "What is RRF?", "topK": 8}""", books: """[{"slug":"flatland","bestScore":0.9}]""");
+        await Record(t0.AddMinutes(2), a, "read_section", """{"book": "flatland", "chapter": 2}""");
+        await Record(t0.AddMinutes(30), a, "search_library", """{"query": "what is rrf?"}""");
+        await Record(t0.AddMinutes(50), a, "read_section", """{"book": "flatland", "chapter": 3}""");
+        await Record(t0.AddDays(1), b, ToolCall.Initialize, "{}");
+        await Record(t0.AddDays(1).AddHours(2), b, ToolCall.Initialize, "{}");
+        await Record(t0.AddDays(1).AddHours(2).AddMinutes(1), b, "list_books", "{}");
+
+        var report = await log.ReportAsync(t0, TimeSpan.FromMinutes(10), CancellationToken.None);
+
+        report.Sessions.ShouldBe(3);
+        report.SessionsWithoutCalls.ShouldBe(1);
+        report.Searches.ShouldBe(2);
+        report.SearchesFollowedByRead.ShouldBe(1);
+        report.Calls.ShouldBeGreaterThanOrEqualTo(5);
+        report.TopQueries.ShouldContain(q => q.Query == "what is rrf?" && q.Calls == 2);
+        report.PerDay.ShouldContain(r => r.Day == new DateOnly(2031, 3, 10) && r.Tool == "search_library" && r.Calls == 2);
+        report.PerDay.ShouldContain(r => r.Day == new DateOnly(2031, 3, 11) && r.Tool == "list_books" && r.Calls == 1);
+
+        (await log.ReportAsync(t0.AddYears(1), TimeSpan.FromMinutes(10), CancellationToken.None)).Calls.ShouldBe(0);
+    }
+
+    private Task Record(DateTimeOffset at, string session, string tool, string arguments, string? books = null) =>
+        log.RecordAsync(new ToolCall(at, session, "test", "1", tool, arguments, tool == ToolCall.Initialize ? null : 100, books, 12, false), CancellationToken.None);
+}

@@ -96,6 +96,7 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<MigrationRunner>();
         services.AddSingleton<ILibraryStore, PostgresLibraryStore>();
+        services.AddSingleton<IUsageLog, PostgresUsageLog>();
         services.AddSingleton<IChunker>(sp => new HeadingChunker(sp.GetRequiredService<IOptions<ChunkingOptions>>().Value, sp.GetRequiredService<ITokenCounter>()));
         services.AddSingleton<BatchEmbedder>();
         services.AddSingleton<BookIndexer>();

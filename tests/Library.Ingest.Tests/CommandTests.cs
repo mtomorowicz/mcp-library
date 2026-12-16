@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Library.Core.Abstractions;
+using Library.Core.Model;
 using Library.Infrastructure.Conversion;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,6 +9,30 @@ namespace Library.Ingest.Tests;
 [Collection(SharedIngestCli.Name)]
 public sealed partial class CommandTests(IngestCliFixture cli)
 {
+    [Fact]
+    public async Task Usage_report_shows_calls_per_day_top_queries_and_the_two_shares()
+    {
+        var log = cli.Services.GetRequiredService<IUsageLog>();
+        var t0 = new DateTimeOffset(2032, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        var key = "client:cli-usage-" + Guid.NewGuid().ToString("N")[..6];
+        await log.RecordAsync(new ToolCall(t0, key, "claude-code", "2.0", ToolCall.Initialize, "{}", null, null, 0, false), CancellationToken.None);
+        await log.RecordAsync(new ToolCall(t0.AddMinutes(1), key, null, null, "search_library", """{"query": "Flatland dimensions"}""", 900, null, 150, false), CancellationToken.None);
+        await log.RecordAsync(new ToolCall(t0.AddMinutes(3), key, null, null, "read_section", """{"book": "flatland", "chapter": 2}""", 5000, null, 20, false), CancellationToken.None);
+
+        var (exit, output) = await cli.RunAsync("usage", "--since", "2032-05-01");
+
+        exit.ShouldBe(0, output);
+        output.ShouldContain("2 tool calls, 1 sessions");
+        output.ShouldContain("2032-05-01  search_library       1");
+        output.ShouldContain("flatland dimensions");
+        output.ShouldContain("search_library followed by read_section within 10 min in the same session: 1 of 1 (100");
+        output.ShouldContain("sessions with no library call: 0 of 1 (0");
+
+        (exit, output) = await cli.RunAsync("usage", "--since", "2040-01-01");
+        exit.ShouldBe(0);
+        output.ShouldContain("0 tool calls, 0 sessions");
+    }
+
     [Fact]
     public async Task Index_then_status_then_rerun_then_reindex()
     {

@@ -47,6 +47,8 @@ dotnet run --project src/Library.Ingest -- convert C:/data/library/raw
 
 `index` cuts every converted chapter into section-level chunks (600 tokens target, 1,000 maximum, never inside a code block or table unless that block alone is over the maximum, in which case it is cut by lines and re-fenced), embeds them with bge-m3 through TEI and upserts them into Postgres. Chunks are addressed by book, chapter and position, and compared by content hash, so a re-run embeds only text that changed. `reindex --reason chunker|model` drops everything and rebuilds. `status` shows, per book, what has been converted and what the index holds.
 
+The MCP server records every tool call and every initialize handshake in the `tool_call` table (time, client key, tool, arguments, result size, the books a search matched with their best score, latency), so usage survives restarts and can be queried. `usage --since <date>` prints calls per tool per day, the top queries, the share of searches followed by a `read_section` in the same session within ten minutes, and the share of sessions that never called a tool. The transport is stateless, so a session is approximated as the calls from one client address and user agent between two initialize handshakes; clients on the 2026-07-28 protocol revision open no handshake, so their calls count but never start a session. After a week of real use the logged queries are the material for the next evaluation set.
+
 ```bash
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest index
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest status
