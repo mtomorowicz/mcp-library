@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Ingest CLI: the .NET runtime and library-ingest on top of the conversion image (pandoc + marker + CUDA).
+# Ingest CLI: the .NET runtime and library-ingest on top of the conversion image (pandoc + marker + pdftotext).
 # Build context is the repository root:  docker build -f src/Library.Ingest/Dockerfile .
 ARG CONVERT_IMAGE=mcp-library/convert:local
 
@@ -15,7 +15,7 @@ RUN dotnet publish src/Library.Ingest -c Release --no-restore -o /app
 
 FROM ${CONVERT_IMAGE}
 ARG DOTNET_CHANNEL=10.0
-# The conversion image is Ubuntu; dotnet-install keeps us on the LTS channel's latest runtime patch.
+# The conversion image is Debian slim; dotnet-install keeps us on the LTS channel's latest runtime patch.
 RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
  && bash /tmp/dotnet-install.sh --channel "${DOTNET_CHANNEL}" --runtime dotnet --install-dir /usr/share/dotnet \
  && ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet \
@@ -23,7 +23,7 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_gcServer=0 \
     Conversion__PandocPath=/usr/bin/pandoc \
-    Conversion__MarkerPath=/opt/conda/bin/marker_single
+    Conversion__MarkerPath=/usr/local/bin/marker_single
 COPY --from=build /app /app
 WORKDIR /data/library
 ENTRYPOINT ["dotnet", "/app/library-ingest.dll"]

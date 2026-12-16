@@ -7,7 +7,7 @@ It runs on your own hardware: the embedding and reranking models run on a local 
 ## Quick start
 
 1. Configure: `cp deploy/.env.example deploy/.env`, then set `PG_PASSWORD` and `LIBRARY_TOKEN`. On a workstation also set `TEI_GPU_UUID`, `LIBRARY_DATA_ROOT` and `COMPOSE_OVERRIDES=docker-compose.local.yml`.
-2. Build the images: `scripts/build-images.sh`. The first run also builds the conversion base image, about 14 GB, once.
+2. Build the images: `scripts/build-images.sh`. The first run also builds the conversion base image, about 1.7 GB, once.
 3. Start the stack: `scripts/stack.sh up`, then `scripts/stack.sh status`.
 4. Add books: copy EPUB or PDF files into `<data root>/raw` and run `scripts/add-books.sh`.
 5. Connect a client: `scripts/register-claude.sh <server>` registers the library in Claude Code.
@@ -50,7 +50,7 @@ Every request carries `Authorization: Bearer <LIBRARY_TOKEN>`; `GET /healthz` is
 | Reranking | `BAAI/bge-reranker-v2-m3` | TEI, same GPU |
 | Summaries and tags | any chat model behind an OpenAI-compatible endpoint, normally LiteLLM in front of a local model | `generate-index` only |
 
-Conversion uses pandoc for EPUB, marker (GPU) for PDF and poppler's `pdftotext` for identity. On the current shelf, hybrid search with reranking answers 99 % of the audited questions in its top three at a p95 under 300 ms. How the models are configured and swapped is in [docs/operations.md](docs/operations.md); how the client side was built and tested is in [docs/mcp-server.md](docs/mcp-server.md).
+Conversion uses pandoc for EPUB, marker for PDF (ONNX models on the CPU) and poppler's `pdftotext` for identity. On the current shelf, hybrid search with reranking answers 99 % of the audited questions in its top three at a p95 under 300 ms. How the models are configured and swapped is in [docs/operations.md](docs/operations.md); how the client side was built and tested is in [docs/mcp-server.md](docs/mcp-server.md).
 
 ## Documentation
 

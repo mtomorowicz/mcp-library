@@ -20,7 +20,7 @@ A fresh server starts from a backup rather than from re-indexing:
 ```bash
 git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
 cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
-scripts/build-images.sh                  # builds the conversion base image when missing (about 14 GB), then the application images
+scripts/build-images.sh                  # builds the conversion base image when missing (about 1.7 GB), then the application images
 scripts/stack.sh up postgres
 docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
 scripts/stack.sh up
@@ -38,9 +38,9 @@ The local override (`docker-compose.local.yml`) is for a Windows or Linux workst
 | Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort |
 | Summaries and tags | any chat model behind an OpenAI-compatible endpoint | `generate-index` only, never at query time | `LITELLM_URL`, `LITELLM_MODEL`, `LITELLM_API_KEY` |
 
-Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker (GPU) for PDF, poppler's `pdftotext` for the identity probe. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
+Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker for PDF, poppler's `pdftotext` for the identity probe. marker 2.x runs its layout and OCR models through onnxruntime on the CPU and never loads torch, so the image carries no CUDA libraries; the GPU is for the two TEI servers only. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
 
-Development and the Testcontainers suites run on a Windows workstation with a consumer GPU; production runs on a Linux server with two 24 GB GPUs, TEI on one and marker sharing it when a PDF is converted. bge-m3 and the reranker together take a few gigabytes; marker needs several more while it runs.
+Development and the Testcontainers suites run on a Windows workstation with a consumer GPU; production runs on a Linux server with two 24 GB GPUs, TEI on one. bge-m3 and the reranker together take a few gigabytes of GPU memory; marker uses CPU cores and a few gigabytes of RAM while a PDF converts.
 
 ### Switching the embedding model
 

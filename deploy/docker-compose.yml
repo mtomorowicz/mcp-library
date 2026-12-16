@@ -111,13 +111,7 @@ services:
     volumes:
       - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library
       - marker-models:/models
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              device_ids: ["${TEI_GPU:-0}"]
-              capabilities: [gpu]
+    # No GPU: marker 2.x runs its ONNX models on the CPU (see tools/convert.Dockerfile).
     depends_on:
       postgres:
         condition: service_healthy
@@ -143,5 +137,5 @@ services:
 
 volumes:
   marker-models:
-    # marker's layout and OCR models (~3 GB), downloaded on first run; the name is fixed so a manual run shares it.
+    # marker's layout and OCR models, downloaded on first run; the name is fixed so a manual run shares it.
     name: marker-models

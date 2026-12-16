@@ -47,18 +47,9 @@ services:
       - ${LIBRARY_DATA_ROOT}/backups:/backups
 
   library-ingest:
-    environment:
-      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID}
     volumes: !override
       - ${LIBRARY_DATA_ROOT}:/data/library
       - marker-models:/models
-    deploy: !override
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
 
 volumes:
   pgdata:

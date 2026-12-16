@@ -39,7 +39,7 @@ Before anything is converted, every file is hashed and probed:
 - A PDF with neither an Info title nor an ISBN is `NeedsMetadata` and skipped (see below).
 - A file that fails is reported with its reason; the rest of the batch continues.
 
-Then EPUBs convert `Conversion:Parallelism` (8) at a time, and PDFs one by one through marker on the GPU at minutes per book. Prefer EPUB where a book exists in both formats.
+Then EPUBs convert `Conversion:Parallelism` (8) at a time, and PDFs one by one through marker, whose OCR and layout models run on the CPU, at minutes per book. Prefer EPUB where a book exists in both formats.
 
 | Option | Effect |
 |---|---|
