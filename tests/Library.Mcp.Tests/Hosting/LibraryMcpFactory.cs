@@ -37,10 +37,15 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
     }
 
     /// <summary>A fixed-dimension vector derived from the text, so equal texts are near and the dense channel is deterministic.</summary>
-    private sealed class HashedEmbeddingClient(int dimensions) : IEmbeddingClient
+    internal sealed class HashedEmbeddingClient(int dimensions) : IEmbeddingClient
     {
+        /// <summary>A query carrying this marker simulates an unreachable embedding server.</summary>
+        public const string Outage = "[[embed-outage]]";
+
         public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList());
+            texts.Any(t => t.Contains(Outage, StringComparison.Ordinal))
+                ? Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new HttpRequestException("connection refused"))
+                : Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList());
 
         private ReadOnlyMemory<float> Embed(string text)
         {

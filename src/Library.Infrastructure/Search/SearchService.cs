@@ -36,15 +36,24 @@ public sealed partial class SearchService(
         var pool = fused.Take(request.Rerank ? search.RerankLimit : request.TopK).ToList();
         var chunks = await backend.LoadChunksAsync(pool.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false);
 
-        IEnumerable<(ChunkRecord Chunk, double Score)> ranked;
+        IEnumerable<(ChunkRecord Chunk, double Score)>? ranked = null;
         if (request.Rerank && chunks.Count > 0)
         {
             // The reranker sees what the embedder saw: heading path plus content.
             var documents = chunks.Select(c => c.HeadingPath + "\n\n" + c.Content).ToList();
-            var scores = await reranker.RerankAsync(request.Query, documents, cancellationToken).ConfigureAwait(false);
-            ranked = scores.Select(s => (chunks[s.Index], s.Score));
+            try
+            {
+                var scores = await reranker.RerankAsync(request.Query, documents, cancellationToken).ConfigureAwait(false);
+                ranked = scores.Select(s => (chunks[s.Index], s.Score));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                // A restarting reranker must not turn retrieved candidates into an error; the fused order is a usable answer.
+                Log.RerankUnavailable(logger, ex);
+            }
         }
-        else
+
+        if (ranked is null)
         {
             var byId = chunks.ToDictionary(c => c.Id, StringComparer.Ordinal);
             ranked = pool.Where(p => byId.ContainsKey(p.Id)).Select(p => (byId[p.Id], p.Score));
@@ -79,6 +88,9 @@ public sealed partial class SearchService(
 
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Reranker unavailable; returning the fused order")]
+        public static partial void RerankUnavailable(ILogger logger, Exception exception);
+
         [LoggerMessage(Level = LogLevel.Information, Message = "Search {Mode} rerank={Rerank}: dense {Dense}, lexical {Lexical}, fused {Fused}, hits {Hits} in {ElapsedMs:F0} ms")]
         public static partial void Searched(ILogger logger, SearchMode mode, bool rerank, int dense, int lexical, int fused, int hits, double elapsedMs);
     }

@@ -49,6 +49,19 @@ public sealed class SearchServiceTests
     }
 
     [Fact]
+    public async Task A_failing_reranker_degrades_to_the_fused_order_instead_of_failing_the_search()
+    {
+        var backend = new FakeBackend(dense: ["c1", "c2"], lexical: ["c2", "c3"]);
+        var reranker = new FakeReranker(_ => throw new HttpRequestException("connection refused"));
+        var service = Build(backend, reranker, out _, new SearchOptions { RrfK = 60 });
+
+        var hits = await service.SearchAsync(new SearchRequest("q", TopK: 5), CancellationToken.None);
+
+        hits.Select(h => h.ChunkOrdinal).ShouldBe([2, 1, 3]);
+        hits[0].Score.ShouldBe(1.0 / 62 + 1.0 / 61, 1e-12);
+    }
+
+    [Fact]
     public async Task Lexical_mode_skips_the_embedder_and_book_slugs_resolve_to_ids_or_fail_with_suggestions()
     {
         var backend = new FakeBackend(dense: [], lexical: ["c2"]);

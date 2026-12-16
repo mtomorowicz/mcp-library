@@ -43,7 +43,17 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
             throw new McpException("mode must be hybrid, dense or lexical");
         }
 
-        var hits = await Domain(() => search.SearchAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
+        IReadOnlyList<SearchHit> hits;
+        try
+        {
+            hits = await Domain(() => search.SearchAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (parsed != SearchMode.Lexical && (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)))
+        {
+            // Only the embedding call is left to fail this way: the reranker already falls back inside SearchService.
+            throw new McpException("The embedding server is unavailable, so dense and hybrid search cannot run right now. Retry with mode = \"lexical\", which needs no model.", ex);
+        }
+
         return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), hits);
     }
 

@@ -53,6 +53,20 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         text.ShouldContain(Alice);
     }
 
+    [Fact]
+    public async Task Search_explains_an_embedding_outage_and_points_at_lexical_mode_which_still_works()
+    {
+        var query = "rabbit hole " + LibraryMcpFactory.HashedEmbeddingClient.Outage;
+
+        var hybrid = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query });
+        hybrid.IsError.ShouldBe(true);
+        Text(hybrid).ShouldContain("embedding server is unavailable");
+        Text(hybrid).ShouldContain("lexical");
+
+        var lexical = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["mode"] = "lexical" });
+        lexical.IsError.ShouldNotBe(true);
+    }
+
     [Theory]
     [InlineData("topK", 0)]
     [InlineData("topK", 21)]
