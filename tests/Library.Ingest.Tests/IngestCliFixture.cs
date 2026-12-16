@@ -62,9 +62,11 @@ public sealed class IngestCliFixture : IAsyncLifetime
     /// <summary>Runs one CLI invocation and captures what it printed.</summary>
     public async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
-        var original = Console.Out;
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
         var writer = new StringWriter();
         Console.SetOut(writer);
+        Console.SetError(writer);
         try
         {
             var exit = await IngestCli.Build(Services).Parse(args).InvokeAsync();
@@ -72,7 +74,8 @@ public sealed class IngestCliFixture : IAsyncLifetime
         }
         finally
         {
-            Console.SetOut(original);
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
         }
     }
 

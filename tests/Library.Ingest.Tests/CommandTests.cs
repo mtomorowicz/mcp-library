@@ -97,6 +97,40 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     }
 
     [Fact]
+    public async Task Eval_scores_every_mode_over_the_query_set_and_writes_the_audit_report()
+    {
+        (await cli.RunAsync("index")).ExitCode.ShouldBe(0);
+        var evalDir = Path.Combine(cli.DataRoot, "eval");
+        Directory.CreateDirectory(evalDir);
+        var queries = Path.Combine(evalDir, "queries.json");
+        await File.WriteAllTextAsync(queries, """
+            [
+              { "id": "q001", "query": "Down the Rabbit-Hole", "accept": [ { "book": "alice-s-adventures-in-wonderland", "chapter": 1 } ], "tags": ["alice"] },
+              { "id": "q002", "query": "Advice from a Caterpillar", "books": ["alice-s-adventures-in-wonderland"], "accept": [ { "book": "alice-s-adventures-in-wonderland", "chapter": 5 } ] },
+              { "id": "q003", "query": "A Mad Tea-Party", "accept": [ { "book": "alice-s-adventures-in-wonderland", "chapter": 7 } ] }
+            ]
+            """);
+
+        var report = Path.Combine(evalDir, "reports", "test.md");
+        var (exit, output) = await cli.RunAsync("eval", "--report", report, "--top", "5");
+
+        exit.ShouldBe(0, output);
+        output.ShouldContain("3 queries over 2 books");
+        output.ShouldContain("hybrid+rerank    3/3");
+        output.ShouldContain("Gate: PASS");
+        var markdown = await File.ReadAllTextAsync(report);
+        markdown.ShouldContain("## Summary");
+        markdown.ShouldContain("### q002 — Advice from a Caterpillar");
+        markdown.ShouldContain("books: alice-s-adventures-in-wonderland");
+        markdown.ShouldContain("**alice-s-adventures-in-wonderland**: #1 ch 5");
+
+        await File.WriteAllTextAsync(queries, """[ { "id": "q001", "query": "x" } ]""");
+        (exit, output) = await cli.RunAsync("eval", "--report", report);
+        exit.ShouldBe(2);
+        output.ShouldContain("needs books or accept");
+    }
+
+    [Fact]
     public async Task Remove_drops_a_book_from_the_index_and_optionally_its_markdown()
     {
         var spare = Path.Combine(cli.DataRoot, "md", "flatland-copy");

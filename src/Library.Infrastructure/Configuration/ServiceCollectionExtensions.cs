@@ -4,6 +4,7 @@ using Library.Core.Tokenization;
 using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Conversion.Pdf;
+using Library.Infrastructure.Eval;
 using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Postgres;
@@ -11,6 +12,7 @@ using Library.Infrastructure.Search;
 using Library.Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -100,6 +102,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISearchBackend, PostgresSearchBackend>();
         services.AddSingleton<SearchService>();
         services.AddSingleton<SectionReader>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<EvalRunner>();
         services.AddSingleton<IndexStatistics>();
         DapperTypeHandlers.Register();
         return services;

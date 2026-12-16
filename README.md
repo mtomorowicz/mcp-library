@@ -10,7 +10,7 @@ A .NET 10 service that ingests a personal collection of technical books (EPUB an
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
-src/Library.Ingest          CLI: convert | index | reindex | status | search | generate-index | remove
+src/Library.Ingest          CLI: convert | index | reindex | status | search | eval | generate-index | remove
 src/Library.Mcp             MCP server (ASP.NET Core, Streamable HTTP)
 tests/                      unit, integration (Testcontainers) and MCP contract tests
 deploy/                     compose files, backup script, collector/Prometheus/Grafana configs and the dashboard
@@ -60,16 +60,24 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 
 ### Measuring retrieval quality
 
-`dotnet test --filter Category=Eval` scores every mode over a query set that lives outside the repository at `<data root>/eval/queries.json` (it names the books on your shelf). Each entry is a query with the book slug and the chapter, or a list of acceptable chapters, that should come first:
+`eval` scores every retrieval mode over a query set that lives outside the repository at `<data root>/eval/queries.json` (it names the books on your shelf) and writes an audit report. Each entry is a question with the chapters that count as an answer, anywhere on the shelf; `books` restricts the search when the question is about one book, and an entry with `books` and an empty `accept` counts any chapter of those books:
 
 ```json
 [
-  { "query": "what is reciprocal rank fusion", "book": "my-book", "chapter": 10 },
-  { "query": "which model should I pick", "book": "my-book", "chapters": [1, 17] }
+  { "id": "q001", "query": "what is reciprocal rank fusion", "books": null,
+    "accept": [ { "book": "my-book", "chapter": 10 }, { "book": "other-book", "chapter": 15 } ], "tags": ["rag"] },
+  { "id": "q002", "query": "hyperautomation", "books": ["my-book"], "accept": [], "tags": ["strategy"] }
 ]
 ```
 
-The test prints the top-3 chapter hit rate, MRR and p50/p95 latency per mode, lists every query that some mode did not rank first, writes the same report to `<data root>/eval/last-report.txt`, and fails when hybrid with rerank hits fewer than 85 % of queries, loses to dense-only on MRR, or exceeds 400 ms at p95. It needs the live stack: `PG_CONNECTION`, `Library__DataRoot`, `Models__EmbedUrl` and `Models__RerankUrl`.
+```bash
+dotnet run --project src/Library.Ingest -c Release -- eval            # report at <data root>/eval/reports/<date>.md
+dotnet run --project src/Library.Ingest -c Release -- eval --report path.md --top 10 --all-modes
+```
+
+Per mode the command prints hit@3 (an accepted chapter among the top 3 hits the agent receives), MRR, how often an accepted book is among the first three books, how often the accepted chapter is among the first three chapters of its book, and p50/p95 latency. The gate is hit@3 ≥ 85 % and p95 ≤ 400 ms on `hybrid+rerank`; everything else is diagnostic. The exit code is 1 when the gate fails. The Markdown report lists the misses and, for every query, the top hits grouped by book with heading path, score and a tick on accepted chapters, so expectations can be re-audited in minutes after a batch of books lands: a query whose "expected" chapter is no longer the only good answer gets more `accept` entries, not a lower score.
+
+`dotnet test --filter Category=Eval` runs the same gate from the test host; both need the live stack through `PG_CONNECTION`, `Library__DataRoot`, `Models__EmbedUrl` and `Models__RerankUrl`.
 
 Book content never enters this repository.
 
@@ -187,7 +195,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 
 On a host that already has Prometheus and Grafana, use `deploy/docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
 
-**Retrieval evaluation from a workstation.** The `Eval` test category runs against whichever stack the environment points at, so a workstation can score the server (`PG_BIND_ADDRESS` must then be the LAN interface):
+**Retrieval evaluation from a workstation.** `eval` (or the `Eval` test category) runs against whichever stack the environment points at, so a workstation can score the server (`PG_BIND_ADDRESS` must then be the LAN interface):
 
 ```bash
 PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" \
