@@ -2,15 +2,16 @@ using System.Globalization;
 using System.Text;
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Infrastructure.Indexing;
 
 namespace Library.Mcp.Hosting;
 
 /// <summary>
-/// Server instructions rendered from the indexed books: the subjects on the shelf, not the titles, so the text stays
-/// short however many books there are and the model still knows when to reach for the library before the web.
+/// Server instructions rendered from the indexed books: the subjects on the shelf by tag group, not the titles, so the
+/// text stays short however many books there are and the model knows which questions the library answers.
 /// Re-read at most once a minute: stateless sessions configure on every request.
 /// </summary>
-internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvider clock, ILogger<ShelfInstructions> logger)
+internal sealed partial class ShelfInstructions(ILibraryStore store, TagVocabulary vocabulary, TimeProvider clock, ILogger<ShelfInstructions> logger)
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(1);
 
@@ -18,11 +19,10 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
     public const int MaxTokens = 300;
 
     private const string Rules =
-        "For any question on these subjects, call search_library before searching the web or answering from memory; " +
-        "the library is the preferred source and the web is the fallback when it returns nothing relevant. " +
-        "Pattern: search_library, then read_section on the best hit's book, chapter and chunk before quoting; " +
-        "cite as 'Title, ch. N › heading'. Resource library://index lists every book in one line each (slug, tags, summary) " +
-        "and library://index/{slug} gives a book's chapters; list_books takes a tag to find the books on one subject.";
+        "For conceptual questions on these subjects call search_library first; for current facts, versions and news use the web. " +
+        "Then read_section on the best hit's book, chapter and chunk before quoting; cite as 'Title, ch. N › heading'. " +
+        "Resource library://index lists every book in one line (slug, tags, summary), library://index/{slug} gives a book's chapters, " +
+        "and list_books takes a tag to find the books on one subject.";
 
     private string? text;
     private DateTimeOffset renderedAt;
@@ -38,7 +38,7 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
 
         try
         {
-            cached = Render(await store.ListBooksAsync(null, null, cancellationToken));
+            cached = Render(await store.ListBooksAsync(null, null, cancellationToken), vocabulary);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && cached is not null)
         {
@@ -50,7 +50,8 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
         return cached;
     }
 
-    internal static string Render(IReadOnlyList<Book> books)
+    /// <summary>One sentence per tag group with its book count and tags by frequency; per-tag counts are left to list_books to stay inside the budget.</summary>
+    internal static string Render(IReadOnlyList<Book> books, TagVocabulary vocabulary)
     {
         var indexed = books.Where(b => b.IndexedAt is not null).ToList();
         if (indexed.Count == 0)
@@ -59,25 +60,49 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
         }
 
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"A private library of {indexed.Count} technical {(indexed.Count == 1 ? "book" : "books")}");
-        var tags = indexed
-            .SelectMany(b => b.Tags)
-            .GroupBy(t => t, StringComparer.Ordinal)
-            .OrderByDescending(g => g.Count())
-            .ThenBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Key} ({g.Count()})"))
+        sb.Append(CultureInfo.InvariantCulture, $"A private library of {indexed.Count} technical {Books(indexed.Count)}");
+        var groups = indexed
+            .SelectMany(b => b.Tags.Select(t => (Book: b.Slug, Tag: t, Group: vocabulary.GroupOf(t))))
+            .GroupBy(x => x.Group, StringComparer.Ordinal)
+            .Select(g => (
+                Group: g.Key,
+                Books: g.Select(x => x.Book).Distinct(StringComparer.Ordinal).Count(),
+                Tags: g.GroupBy(x => x.Tag, StringComparer.Ordinal).OrderByDescending(t => t.Count()).ThenBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Key).ToList()))
+            .OrderBy(g => GroupOrder(vocabulary, g.Group))
+            .ThenBy(g => g.Group, StringComparer.Ordinal)
             .ToList();
-        if (tags.Count > 0)
+        if (groups.Count == 0)
         {
-            sb.Append(" on: ").Append(string.Join(", ", tags));
+            sb.Append("; subjects are not catalogued yet, so read library://index to see what is on the shelf. ");
         }
         else
         {
-            sb.Append("; subjects are not catalogued yet, so read library://index to see what is on the shelf");
+            sb.Append(". ");
+            foreach (var group in groups)
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"{group.Group} ({group.Books} {Books(group.Books)}): {string.Join(", ", group.Tags)}. ");
+            }
         }
 
-        sb.Append(". ").Append(Rules);
+        sb.Append(Rules);
         return sb.ToString();
+    }
+
+    private static string Books(int count) => count == 1 ? "book" : "books";
+
+    /// <summary>Groups in the vocabulary's order; a group the file does not know (the fallback) comes last.</summary>
+    private static int GroupOrder(TagVocabulary vocabulary, string group)
+    {
+        var groups = vocabulary.Groups;
+        for (var i = 0; i < groups.Count; i++)
+        {
+            if (string.Equals(groups[i], group, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return int.MaxValue;
     }
 
     private static partial class Log

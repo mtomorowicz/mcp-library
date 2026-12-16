@@ -4,7 +4,13 @@ using System.Text.Json.Serialization;
 namespace Library.Infrastructure.Indexing;
 
 /// <param name="About">What the tag covers; shown to the summary model so it picks consistently.</param>
-public sealed record TagDefinition(string Tag, string About);
+/// <param name="Group">The heading the tag sits under when the shelf is described ("AI", "Software"); tags without one go under "Other".</param>
+public sealed record TagDefinition(string Tag, string About, string? Group = null)
+{
+    public const string DefaultGroup = "Other";
+
+    public string GroupLabel => string.IsNullOrWhiteSpace(Group) ? DefaultGroup : Group.Trim();
+}
 
 /// <summary>The closed set of subject tags a book may carry; loaded from <c>Summaries:TagsFile</c>.</summary>
 public sealed class TagVocabulary
@@ -38,6 +44,12 @@ public sealed class TagVocabulary
     }
 
     public IReadOnlyList<TagDefinition> Tags { get; }
+
+    /// <summary>The group a tag belongs to, in the file's order of first appearance; unknown tags fall into the default group.</summary>
+    public string GroupOf(string tag) =>
+        byTag.TryGetValue(tag.Trim().ToLowerInvariant(), out var definition) ? definition.GroupLabel : TagDefinition.DefaultGroup;
+
+    public IReadOnlyList<string> Groups => Tags.Select(t => t.GroupLabel).Distinct(StringComparer.Ordinal).ToList();
 
     public static TagVocabulary Load(string path)
     {

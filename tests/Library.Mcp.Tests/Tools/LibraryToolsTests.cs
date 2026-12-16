@@ -34,7 +34,7 @@ public sealed class LibraryToolsTests(McpServerFixture server)
 
         instructions.ShouldStartWith("A private library of 2 technical books");
         instructions.ShouldNotContain("Alice's Adventures in Wonderland");
-        instructions.ShouldContain("before searching the web");
+        instructions.ShouldContain("call search_library first; for current facts, versions and news use the web");
         instructions.ShouldContain("library://index");
     }
 
