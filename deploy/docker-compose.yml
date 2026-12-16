@@ -125,7 +125,7 @@ services:
         condition: service_healthy
 
   backup:
-    # Nightly pg_dump; `docker compose run --rm backup once` dumps immediately. See README, Operations.
+    # Nightly pg_dump; `docker compose run --rm backup once` dumps immediately. See docs/operations.md.
     image: pgvector/pgvector:pg17
     entrypoint: ["/bin/sh", "/backup/backup.sh"]
     command: ["loop"]

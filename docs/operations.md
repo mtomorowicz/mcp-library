@@ -1,0 +1,105 @@
+# Operations
+
+When you need this: a fresh server, a backup or restore, a model switch, metrics, or a question about what sits in the data root.
+
+## Deploying to a server
+
+The base compose file is the server stack. Everything host-specific is in `deploy/.env`:
+
+| Setting | Meaning |
+|---|---|
+| `LIBRARY_DATA_ROOT`, `TEI_MODELS` | the data root and the model cache on the host |
+| `TEI_GPU` | the GPU as a UUID from `nvidia-smi -L` |
+| `BIND_ADDRESS` | the interface the MCP server and TEI listen on |
+| `PG_BIND_ADDRESS` | loopback unless a workstation runs the evaluation against the server |
+| `COMPOSE_OVERRIDES` | override compose files the scripts add: empty on a plain server, `docker-compose.local.yml` on a workstation, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics |
+| `EMBED_MODEL`, `Conversion__Parallelism`, `LITELLM_*` | model and ingest settings, see below |
+
+A fresh server starts from a backup rather than from re-indexing:
+
+```bash
+git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
+cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
+scripts/build-images.sh --with-convert   # conversion base image once (about 14 GB), then the application images
+scripts/stack.sh up postgres
+docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
+scripts/stack.sh up
+```
+
+The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`. Later updates are `git pull`, `scripts/build-images.sh` and `scripts/stack.sh up`.
+
+The local override (`docker-compose.local.yml`) is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID.
+
+## Models
+
+| Role | Model | Served by | Setting |
+|---|---|---|---|
+| Embeddings | `BAAI/bge-m3`, 1,024 dimensions stored as `halfvec`, 8,192-token input window | Hugging Face Text Embeddings Inference (`tei-embed`) on one GPU, pinned by UUID | `EMBED_MODEL` / `Models__EmbedModel`; a change means `reindex --reason model`, and start-up refuses a `Chunking:MaxTokens` larger than the model's window |
+| Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort |
+| Summaries and tags | any chat model behind an OpenAI-compatible endpoint | `generate-index` only, never at query time | `LITELLM_URL`, `LITELLM_MODEL`, `LITELLM_API_KEY` |
+
+Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker (GPU) for PDF, poppler's `pdftotext` for the identity probe. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
+
+Development and the Testcontainers suites run on a Windows workstation with a consumer GPU; production runs on a Linux server with two 24 GB GPUs, TEI on one and marker sharing it when a PDF is converted. bge-m3 and the reranker together take a few gigabytes; marker needs several more while it runs.
+
+### Switching the embedding model
+
+`EMBED_MODEL` in `deploy/.env` drives both the TEI container and the model name recorded on every book:
+
+```bash
+scripts/stack.sh up tei-embed              # recreates it with the new model
+scripts/ingest.sh reindex --reason model   # rebuilds every vector, including the book summaries
+scripts/stack.sh restart library-mcp
+```
+
+The schema column is `halfvec(1024)`, so the new model must produce 1,024 dimensions; the hosts refuse to start otherwise. Search results are wrong between the first and second step, so do it in a quiet moment.
+
+## Backups
+
+The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `<data root>/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14).
+
+```bash
+scripts/backup.sh    # dump right now, or before a risky change
+```
+
+Restore drill: restore into a scratch database first, compare counts with the live one, then swap only if they agree.
+
+```bash
+docker cp /data/library/backups/library-<stamp>.dump mcp-library-postgres-1:/tmp/restore.dump
+docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 sh -c '
+  psql -U library -d postgres -c "CREATE DATABASE library_restore" &&
+  pg_restore -U library -d library_restore --no-owner /tmp/restore.dump &&
+  psql -U library -d library_restore -c "select count(*) books from book" -c "select count(*) chunks from chunk"'
+```
+
+A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; for a shelf of this size that takes minutes, not hours. Afterwards `status` must show no missing chapters and `generate-index` reports every chapter as cached, because the chapter text did not change.
+
+## The data root
+
+`LIBRARY_DATA_ROOT` on the host is `/data/library` inside the containers; paths stored in the database are relative to it. A `README.md` in the data root names what each folder is for.
+
+| Folder | What | Backup |
+|---|---|---|
+| `raw/` | source EPUB and PDF files | host backup |
+| `md/` | one folder per book slug: chapter Markdown, `assets/`, `book.json` | host backup |
+| `index/` | `INDEX.md`, `books/<slug>.md`, `cache/` of model summaries | host backup |
+| `db/` | the Postgres data directory | through `backups/` |
+| `backups/` | nightly dumps | host backup |
+| `eval/` | `queries.json`, `reports/`, `candidates-<date>.md` | host backup |
+| `raw-pdf/` | PDF copies of books held as EPUBs; a regression check for the duplicate probe only, never converted | none |
+
+## Metrics and dashboards
+
+Add `docker-compose.observability.yml` to `COMPOSE_OVERRIDES` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then `scripts/stack.sh up`. The `mcp-library` dashboard is provisioned from `deploy/grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing.
+
+On a host that already has Prometheus and Grafana, use `docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
+
+## Evaluation from a workstation
+
+`scripts/eval-remote.sh <server>` runs `eval` from a workstation against the server's stack, reading `PG_PASSWORD` and `LIBRARY_DATA_ROOT` from the workstation's `deploy/.env`; `PG_BIND_ADDRESS` on the server must then be the LAN interface. The same works for the test host:
+
+```bash
+PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" \
+Library__DataRoot=<data root> Models__EmbedUrl=http://<server>:8081 Models__RerankUrl=http://<server>:8082 \
+dotnet test tests/Library.Infrastructure.Tests -c Release --filter "Category=Eval"
+```
