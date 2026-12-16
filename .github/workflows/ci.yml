@@ -81,11 +81,11 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
-      # Eval needs indexed books and live TEI, Live needs the TEI stack, Converter needs pandoc or marker on PATH.
+      # Eval needs indexed books and the TEI stack, Converter needs pandoc, pdftotext or marker on PATH.
       - name: Test
         run: >
           dotnet test --no-build --configuration Release
-          --filter "Category!=Eval&Category!=Live&Category!=Converter"
+          --filter "Category!=Eval&Category!=Converter"
           --logger "trx;LogFileName=results.trx"
           --results-directory TestResults
           --collect:"XPlat Code Coverage"

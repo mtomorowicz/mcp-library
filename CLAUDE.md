@@ -21,14 +21,14 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 
 - Every MCP tool and CLI command has an integration test before it is considered done.
 - `Library.Core.Tests`: pure, no I/O. `Library.Infrastructure.Tests`: real Postgres via Testcontainers (`pgvector/pgvector:pg17`). `Library.Mcp.Tests`: in-process MCP client over `WebApplicationFactory`.
-- Test categories: `Converter` (needs `pandoc` or `marker_single` on PATH), `Live` (needs the TEI stack), `Eval` (retrieval quality, needs indexed books). CI runs everything except these three.
+- Test categories: `Converter` (needs `pandoc`, `pdftotext` or `marker_single` on PATH; each test names the tool it needs and skips without it), `Eval` (retrieval quality, needs the running stack and indexed books). CI runs everything except these two.
 - Fixtures under `tests/fixtures/` are public-domain only. Commercial book content never enters the repository.
 
 ## Running locally (node A, Windows)
 
-- Stack: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d`. The local override pins the GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
+- Stack: `scripts/stack.ps1 up` (or `scripts/stack.sh up`), with `COMPOSE_OVERRIDES=docker-compose.local.yml` in `deploy/.env`. The local override pins the TEI GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
 - Data root is `C:\data\library` locally and `/data/library` in containers; paths stored in the database are relative with forward slashes.
-- Ingest runs inside the `library-ingest` container (`docker compose run --rm library-ingest <command>`), which bundles `pandoc` and `marker`.
+- Ingest runs inside the `library-ingest` container (`scripts/ingest.ps1 <command>`), which bundles `pandoc`, `marker` and `pdftotext`; marker's models run on the CPU, no GPU is attached. Node B (the Linux server) is reached by IP over ssh; ship commits there as a git bundle, never by pushing from node B.
 
 ## Git
 
