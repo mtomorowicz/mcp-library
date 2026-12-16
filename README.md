@@ -110,7 +110,7 @@ After an embedding-model switch, `reindex --reason model` also re-embeds the sto
 
 ```bash
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d library-mcp
-curl -s http://localhost:8321/healthz
+curl -s http://<server>:8321/healthz
 ```
 
 | Tool | Arguments | Returns |
@@ -122,10 +122,10 @@ curl -s http://localhost:8321/healthz
 
 Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, an unknown chapter gives the valid range, and an embedding-server outage says to retry in lexical mode. Reranking is best effort; if the reranker is down the fused order is returned.
 
-Register it in Claude Code (replace the token with the value from `deploy/.env`, and `localhost` with the server when it runs elsewhere):
+Register it in Claude Code with the token from `deploy/.env` and the host the stack is bound to (`BIND_ADDRESS` in `.env`):
 
 ```bash
-claude mcp add --transport http library http://localhost:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
+claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
 ```
 
 The server's instructions, sent to the client on every session, give the book count and the subjects on the shelf (the tags with how many books carry each), tell the model to search the library before the web for anything on those subjects, state the search-then-read pattern and the citation form, and point at the two resources. They never list titles, so they stay under 300 tokens however large the shelf grows (a test enforces it). They are re-read from the database at most once a minute, so a newly indexed or tagged book shows up without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
@@ -133,6 +133,22 @@ The server's instructions, sent to the client on every session, give the book co
 Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). Results come back as structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk and `truncatedAtChunk` when the token budget cut it short.
 
 Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records the `library.search.duration` and `library.rerank.duration` histograms and the `library.chunks` (per book) and `library.books` gauges.
+
+## Models and clients
+
+Three models do the work, each replaceable through configuration:
+
+| Role | Model | Served by | Setting |
+|---|---|---|---|
+| Embeddings | `BAAI/bge-m3`, 1,024 dimensions stored as `halfvec`, 8,192-token input window | Hugging Face Text Embeddings Inference (`tei-embed`) on one GPU, pinned by UUID | `EMBED_MODEL` / `Models__EmbedModel`; a change means `reindex --reason model`, and start-up refuses a `Chunking:MaxTokens` larger than the model's window |
+| Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort, the fused order is returned when it is down |
+| Book and chapter summaries, tags | any chat model behind an OpenAI-compatible endpoint; in our setup a local model behind LiteLLM | `generate-index` only, never at query time | `LITELLM_URL`, `LITELLM_MODEL`, `LITELLM_API_KEY`; output is capped at 2,048 tokens, so a reasoning model has to run with reasoning off or the thinking budget eats the answer |
+
+Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker (GPU) for PDF, poppler's `pdftotext` for the identity probe. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
+
+The client side is built and tested against Claude Code: Streamable HTTP with a bearer token, the `initialize` handshake of protocol revision 2025-06-18, server instructions and tool descriptions written for a Claude model that decides on its own when to call a tool. One lesson from that is baked in: without the "library before the web" rule in the instructions the model's first move on a technical question was a web search, so the instructions state the rule and `search_library`'s description repeats it. The in-process tests use the official C# SDK client, which speaks the 2026-07-28 revision without a handshake, so both styles of client are exercised. Retrieval quality is measured with these models in place (`eval`, section above): on the current shelf hybrid search with reranking answers 99 of 100 audited questions in its top three at a p95 under 300 ms on the server's GPU.
+
+Development and the Testcontainers suites run on a Windows workstation with a consumer GPU; production runs on a Linux server with two 24 GB GPUs, TEI on one and marker sharing it when a PDF is converted. Memory use is modest: bge-m3 and the reranker together take a few gigabytes; marker needs several more while it runs.
 
 ## Deploying to the server
 
