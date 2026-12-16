@@ -1,0 +1,115 @@
+using System.ComponentModel;
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Core.Search;
+using Library.Infrastructure.Search;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+
+namespace Library.Mcp.Tools;
+
+/// <summary>
+/// The four tools. Descriptions are written for the calling model: what the tool is for, what to pass, and what to do next.
+/// Domain errors become <see cref="McpException"/> so the model reads the reason and the suggestions instead of a generic failure.
+/// </summary>
+[McpServerToolType]
+internal sealed class LibraryTools(SearchService search, SectionReader reader, ILibraryStore store)
+{
+    public const int MaxTopK = 20;
+    public const int DefaultSectionTokens = 6_000;
+    public const int MaxSectionTokens = 30_000;
+
+    [McpServerTool(Name = "search_library", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
+    [Description("Search the book library and get the best-matching passages with their location. Use it first for any question about the books; then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite hits as 'Title, ch. N › heading'.")]
+    public async Task<SearchResponse> SearchLibrary(
+        [Description("The question or topic, in natural language. Quoted phrases and -word exclusions are honoured.")] string query,
+        [Description("Number of hits to return, 1 to 20. Default 8.")] int topK = 8,
+        [Description("Restrict to these book slugs (from list_books). Omit to search every book.")] string[]? books = null,
+        [Description("hybrid (default: dense + lexical, reranked), dense (meaning only) or lexical (exact words only).")] string mode = "hybrid",
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            throw new McpException("query must not be empty");
+        }
+
+        if (topK is < 1 or > MaxTopK)
+        {
+            throw new McpException($"topK must be between 1 and {MaxTopK}");
+        }
+
+        if (!Enum.TryParse<SearchMode>(mode, ignoreCase: true, out var parsed))
+        {
+            throw new McpException("mode must be hybrid, dense or lexical");
+        }
+
+        var hits = await Domain(() => search.SearchAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
+        return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), hits);
+    }
+
+    [McpServerTool(Name = "read_section", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
+    [Description("Read the Markdown text of a chapter, or of a chunk range inside it, from the library. Give book and chapter from a search hit or get_toc; add fromChunk/toChunk to read around a hit, or headingPath to read one section by its heading. Long chapters are cut at maxTokens and truncatedAtChunk tells where to continue.")]
+    public async Task<Section> ReadSection(
+        [Description("Book slug, as returned by search_library or list_books.")] string book,
+        [Description("Chapter ordinal from a search hit or get_toc.")] int chapter,
+        [Description("First chunk ordinal to include. Omit for the start of the chapter.")] int? fromChunk = null,
+        [Description("Last chunk ordinal to include. Omit for the end of the chapter.")] int? toChunk = null,
+        [Description("Read only the contiguous run of chunks whose heading path contains this text (case-insensitive).")] string? headingPath = null,
+        [Description("Token budget for the returned text, 1 to 30000. Default 6000.")] int maxTokens = DefaultSectionTokens,
+        CancellationToken cancellationToken = default)
+    {
+        if (maxTokens is < 1 or > MaxSectionTokens)
+        {
+            throw new McpException($"maxTokens must be between 1 and {MaxSectionTokens}");
+        }
+
+        return await Domain(() => reader.ReadAsync(book, chapter, fromChunk, toChunk, headingPath, maxTokens, cancellationToken)).ConfigureAwait(false);
+    }
+
+    [McpServerTool(Name = "get_toc", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
+    [Description("List the chapters of one book with ordinal, title, token count and chunk count. Use it to pick a chapter for read_section or to see how a book is organised; chapters marked skip (front matter, index) have no searchable text.")]
+    public async Task<TocResponse> GetToc(
+        [Description("Book slug, as returned by list_books.")] string book,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await Domain(() => BookLookup.RequireAsync(store, book, cancellationToken)).ConfigureAwait(false);
+        var toc = await store.GetTocAsync(found.Slug, cancellationToken).ConfigureAwait(false);
+        return new TocResponse(found.Slug, found.Title, toc);
+    }
+
+    [McpServerTool(Name = "list_books", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
+    [Description("List the books in the library with slug, title, authors, year and when each was indexed. Call it to learn the slugs that search_library, get_toc and read_section take, or to check whether a book is in the library at all.")]
+    public async Task<IReadOnlyList<BookSummary>> ListBooks(
+        [Description("Optional case-insensitive substring matched against title and authors.")] string? query = null,
+        CancellationToken cancellationToken = default)
+    {
+        var books = await store.ListBooksAsync(string.IsNullOrWhiteSpace(query) ? null : query, cancellationToken).ConfigureAwait(false);
+        var summaries = new List<BookSummary>(books.Count);
+        foreach (var b in books)
+        {
+            var toc = await store.GetTocAsync(b.Slug, cancellationToken).ConfigureAwait(false);
+            summaries.Add(new BookSummary(b.Slug, b.Title, b.Authors, b.Year, b.Language, toc.Count(c => !c.Skip), b.IndexedAt));
+        }
+
+        return summaries;
+    }
+
+    /// <summary>Unknown slug or chapter: the message already names the nearest slugs or the valid chapter range.</summary>
+    private static async Task<T> Domain<T>(Func<Task<T>> action)
+    {
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is UnknownBookException or UnknownChapterException or ArgumentException)
+        {
+            throw new McpException(ex.Message, ex);
+        }
+    }
+}
+
+public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits);
+
+public sealed record TocResponse(string Book, string Title, IReadOnlyList<TocEntry> Chapters);
+
+public sealed record BookSummary(string Slug, string Title, IReadOnlyList<string> Authors, int? Year, string Language, int Chapters, DateTimeOffset? IndexedAt);

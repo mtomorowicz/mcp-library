@@ -774,6 +774,7 @@
           "Library.Core": "[1.0.0, )",
           "Library.Infrastructure": "[1.0.0, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )",
+          "Npgsql.OpenTelemetry": "[11.0.0, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.22.0, )",
           "OpenTelemetry.Extensions.Hosting": "[1.22.0, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.21.0, )",

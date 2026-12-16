@@ -26,6 +26,16 @@
           "ModelContextProtocol": "[2.4.1]"
         }
       },
+      "Npgsql.OpenTelemetry": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "xbT0d/23D+HlJY0rICf8m83mf8G3ye/xD8rs28YHWlPgac+36C9pVHnEhWt2Wqixzdwaz/n6pJhioa2vgSgQag==",
+        "dependencies": {
+          "Npgsql": "11.0.0",
+          "OpenTelemetry.API": "1.20.1"
+        }
+      },
       "OpenTelemetry.Exporter.OpenTelemetryProtocol": {
         "type": "Direct",
         "requested": "[1.22.0, )",
@@ -310,16 +320,6 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
           "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
-        }
-      },
-      "Npgsql.OpenTelemetry": {
-        "type": "CentralTransitive",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "xbT0d/23D+HlJY0rICf8m83mf8G3ye/xD8rs28YHWlPgac+36C9pVHnEhWt2Wqixzdwaz/n6pJhioa2vgSgQag==",
-        "dependencies": {
-          "Npgsql": "11.0.0",
-          "OpenTelemetry.API": "1.20.1"
         }
       },
       "Pgvector": {

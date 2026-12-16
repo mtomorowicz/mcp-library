@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Infrastructure.Telemetry;
 
 namespace Library.Infrastructure.Models;
 
@@ -16,11 +18,13 @@ internal sealed class TeiRerankClient(HttpClient http) : IRerankClient
         }
 
         // truncate: a chunk plus the query can exceed the reranker's window only for pathological chunks; cutting the tail beats a 413.
+        var started = Stopwatch.GetTimestamp();
         using var response = await http.PostAsJsonAsync("rerank", new RerankRequest(query, documents, Truncate: true), cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         var body = await response.Content.ReadFromJsonAsync<List<RerankItem>>(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Empty response from the rerank server");
+        LibraryMetrics.RerankDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, new KeyValuePair<string, object?>("documents", documents.Count));
 
         return body
             .OrderByDescending(item => item.Score)

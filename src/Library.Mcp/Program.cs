@@ -1,13 +1,74 @@
+using System.Text.Json;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Postgres;
+using Library.Infrastructure.Telemetry;
+using Library.Mcp.Hosting;
+using Library.Mcp.Tools;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentAliases(
     ("PG_CONNECTION", "Library:ConnectionString"),
     ("LIBRARY_TOKEN", "Mcp:BearerToken"));
+
 builder.Services.AddLibraryInfrastructure(builder.Configuration);
+builder.Services.AddOptions<McpOptions>()
+    .Bind(builder.Configuration.GetSection(McpOptions.Section))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddMcpServer(options =>
+    {
+        options.ServerInfo = new() { Name = "mcp-library", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0" };
+        options.ServerInstructions = "A private library of technical books. Start with search_library; read the passage with read_section before quoting it; cite as 'Title, ch. N › heading'. Resource library://index describes what the library holds.";
+    })
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithTools<LibraryTools>(JsonSerializerOptions.Web)
+    .WithResources<LibraryResources>();
+
+builder.Services.AddHealthChecks()
+    .AddNpgSql(sp => sp.GetRequiredService<NpgsqlDataSource>(), name: "postgres")
+    .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.EmbedUrl, "health"), name: "tei-embed")
+    .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.RerankUrl, "health"), name: "tei-rerank");
+
+// Exporting with no collector configured would only log connection failures every few seconds.
+var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+var telemetry = builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService("library-mcp"))
+    .WithTracing(t =>
+    {
+        t.AddAspNetCoreInstrumentation(o => o.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/healthz"))
+            .AddHttpClientInstrumentation()
+            .AddNpgsql()
+            .AddSource("Experimental.ModelContextProtocol");
+        if (otlpEndpoint is not null)
+        {
+            t.AddOtlpExporter();
+        }
+    })
+    .WithMetrics(m =>
+    {
+        m.AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddNpgsqlInstrumentation()
+            .AddMeter(LibraryMetrics.MeterName, "Experimental.ModelContextProtocol");
+        if (otlpEndpoint is not null)
+        {
+            m.AddOtlpExporter();
+        }
+    });
 
 var app = builder.Build();
 app.Services.GetRequiredService<MigrationRunner>().Run();
 
+app.UseMiddleware<BearerTokenMiddleware>();
+app.MapHealthz();
+app.MapMcp("/mcp");
+
 await app.RunAsync();
+
+public partial class Program;

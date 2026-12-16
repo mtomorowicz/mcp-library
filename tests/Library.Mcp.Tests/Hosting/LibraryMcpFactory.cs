@@ -1,4 +1,5 @@
 using Library.Core.Abstractions;
+using Library.Core.Model;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -7,27 +8,65 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Library.Mcp.Tests.Hosting;
 
-/// <summary>Boots the real host against a test database with the embedding server replaced by a fixed-dimension fake.</summary>
-internal sealed class LibraryMcpFactory(string? connectionString, int embeddingDimensions) : WebApplicationFactory<Program>
+/// <summary>Boots the real host against a test database with both TEI clients replaced by deterministic fakes.</summary>
+internal sealed class LibraryMcpFactory(string? connectionString, int embeddingDimensions, string? dataRoot = null, string token = LibraryMcpFactory.Token) : WebApplicationFactory<Program>
 {
+    public const string Token = "test-token-0123456789abcdef";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Mcp:BearerToken", token);
         if (connectionString is not null)
         {
             builder.UseSetting("Library:ConnectionString", connectionString);
         }
 
+        if (dataRoot is not null)
+        {
+            builder.UseSetting("Library:DataRoot", dataRoot);
+        }
+
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmbeddingClient>();
-            services.AddSingleton<IEmbeddingClient>(new FixedDimensionClient(embeddingDimensions));
+            services.AddSingleton<IEmbeddingClient>(new HashedEmbeddingClient(embeddingDimensions));
+            services.RemoveAll<IRerankClient>();
+            services.AddSingleton<IRerankClient, OverlapRerankClient>();
         });
     }
 
-    private sealed class FixedDimensionClient(int dimensions) : IEmbeddingClient
+    /// <summary>A fixed-dimension vector derived from the text, so equal texts are near and the dense channel is deterministic.</summary>
+    private sealed class HashedEmbeddingClient(int dimensions) : IEmbeddingClient
     {
         public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(_ => new ReadOnlyMemory<float>(new float[dimensions])).ToList());
+            Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList());
+
+        private ReadOnlyMemory<float> Embed(string text)
+        {
+            var vector = new float[dimensions];
+            foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                vector[Math.Abs(string.GetHashCode(word, StringComparison.OrdinalIgnoreCase)) % dimensions] += 1;
+            }
+
+            var norm = MathF.Sqrt(vector.Sum(v => v * v));
+            return norm == 0 ? new float[dimensions] : vector.Select(v => v / norm).ToArray();
+        }
+    }
+
+    /// <summary>Scores by shared words with the query; good enough to make rerank ordering observable.</summary>
+    private sealed class OverlapRerankClient : IRerankClient
+    {
+        public Task<IReadOnlyList<RerankScore>> RerankAsync(string query, IReadOnlyList<string> documents, CancellationToken cancellationToken)
+        {
+            var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var scores = documents
+                .Select((d, i) => new RerankScore(i, d.Split(' ', StringSplitOptions.RemoveEmptyEntries).Count(terms.Contains)))
+                .OrderByDescending(s => s.Score)
+                .ThenBy(s => s.Index)
+                .ToList();
+            return Task.FromResult<IReadOnlyList<RerankScore>>(scores);
+        }
     }
 }

@@ -3,6 +3,7 @@ using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Core.Search;
 using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Telemetry;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -55,6 +56,7 @@ public sealed partial class SearchService(
             .ToList();
 
         var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        LibraryMetrics.SearchDuration.Record(elapsedMs, new KeyValuePair<string, object?>("mode", request.Mode.ToString()), new KeyValuePair<string, object?>("rerank", request.Rerank));
         Log.Searched(logger, request.Mode, request.Rerank, candidates.Dense.Count, candidates.Lexical.Count, fused.Count, hits.Count, elapsedMs);
         return hits;
     }

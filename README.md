@@ -70,3 +70,22 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 The test prints the top-3 chapter hit rate, MRR and p50/p95 latency per mode, lists every query that some mode did not rank first, writes the same report to `<data root>/eval/last-report.txt`, and fails when hybrid with rerank hits fewer than 85 % of queries, loses to dense-only on MRR, or exceeds 400 ms at p95. It needs the live stack: `PG_CONNECTION`, `Library__DataRoot`, `Models__EmbedUrl` and `Models__RerankUrl`.
 
 Book content never enters this repository.
+
+## Serving the library over MCP
+
+`library-mcp` exposes four tools (`search_library`, `read_section`, `get_toc`, `list_books`) and one resource (`library://index`) over MCP Streamable HTTP at `/mcp`. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `deploy/.env`; `GET /healthz` is open and reports Postgres and both TEI servers.
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d library-mcp
+curl -s http://localhost:8321/healthz
+```
+
+Register it in Claude Code (replace the token with the value from `deploy/.env`):
+
+```bash
+claude mcp add --transport http library http://localhost:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
+```
+
+Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). Results come back as structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk and `truncatedAtChunk` when the token budget cut it short.
+
+Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records `library.search.duration` and `library.rerank.duration`.
