@@ -27,8 +27,16 @@ internal static class IndexCommand
         command.Add(reasonOption);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
-            Console.WriteLine($"Rebuilding the index (reason: {parseResult.GetValue(reasonOption)})");
-            return await RunAsync(services, null, force: true, cancellationToken);
+            var reason = parseResult.GetValue(reasonOption);
+            Console.WriteLine($"Rebuilding the index (reason: {reason})");
+            var exit = await RunAsync(services, null, force: true, cancellationToken);
+            if (reason == "model")
+            {
+                var reembedded = await services.GetRequiredService<BookSummaryEmbedder>().ReembedAsync(cancellationToken);
+                Console.WriteLine($"{reembedded} book summaries re-embedded");
+            }
+
+            return exit;
         });
         return command;
     }

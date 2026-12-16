@@ -54,15 +54,33 @@ public sealed class SearchServiceTests
         var backend = new FakeBackend(dense: ["c1", "c2", "c3"], lexical: ["c3", "c9"]);
         var reranker = new FakeReranker(_ => throw new InvalidOperationException("must not be called"));
 
-        var equal = Build(backend, reranker, out _);
+        var equal = Build(backend, reranker, out _, new SearchOptions { MaxHitsPerBook = 0 });
         (await equal.SearchAsync(new SearchRequest("q", TopK: 4, Rerank: false), CancellationToken.None)).Select(h => h.ChunkOrdinal).ShouldBe([3, 1, 2, 9]);
 
         var denseOnly = await equal.SearchAsync(new SearchRequest("q", TopK: 4, Rerank: false, LexicalWeight: 0), CancellationToken.None);
         denseOnly.Select(h => h.ChunkOrdinal).ShouldBe([1, 2, 3]);
 
         // At k = 60 a lexical first place is worth w/61; below ~0.03 it no longer lifts c3 over the dense runner-up.
-        var configured = Build(backend, reranker, out _, new SearchOptions { LexicalWeight = 0.02 });
+        var configured = Build(backend, reranker, out _, new SearchOptions { LexicalWeight = 0.02, MaxHitsPerBook = 0 });
         (await configured.SearchAsync(new SearchRequest("q", TopK: 4, Rerank: false), CancellationToken.None)).Select(h => h.ChunkOrdinal).ShouldBe([1, 3, 2, 9]);
+    }
+
+    [Fact]
+    public async Task Hits_per_book_are_capped_unless_the_search_names_a_single_book_and_every_candidate_book_is_reported()
+    {
+        var backend = new FakeBackend(dense: ["c1", "c2", "c3", "c4", "c5", "b1", "b2"], lexical: []);
+        var reranker = new FakeReranker(_ => throw new InvalidOperationException("must not be called"));
+        var service = Build(backend, reranker, out _, new SearchOptions { MaxHitsPerBook = 3 });
+
+        var outcome = await service.SearchWithBooksAsync(new SearchRequest("q", TopK: 5, Rerank: false), CancellationToken.None);
+
+        outcome.Hits.Select(h => h.Book + h.ChunkOrdinal).ShouldBe(["alpha1", "alpha2", "alpha3", "beta1", "beta2"]);
+        outcome.BooksMatched.Select(b => (b.Slug, b.Hits)).ShouldBe([("alpha", 5), ("beta", 2)]);
+        outcome.BooksMatched[0].Title.ShouldBe("Alpha");
+        outcome.BooksMatched[0].BestScore.ShouldBe(1.0 / 61, 1e-12);
+
+        var single = await service.SearchWithBooksAsync(new SearchRequest("q", TopK: 5, Books: ["alpha"], Rerank: false), CancellationToken.None);
+        single.Hits.Select(h => h.ChunkOrdinal).ShouldBe([1, 2, 3, 4, 5]);
     }
 
     [Fact]
@@ -128,7 +146,8 @@ public sealed class SearchServiceTests
             Task.FromResult<IReadOnlyList<ChunkRecord>>(chunkIds.Select(id =>
             {
                 var ordinal = int.Parse(id[1..], System.Globalization.CultureInfo.InvariantCulture);
-                return new ChunkRecord(id, "alpha", "Alpha", 1, ordinal, $"Alpha › 1 › {id}", $"## {id}\n\n" + string.Join(' ', Enumerable.Repeat("text about " + id, 30)), 50);
+                var (slug, title) = id[0] == 'b' ? ("beta", "Beta") : ("alpha", "Alpha");
+                return new ChunkRecord(id, slug, title, 1, ordinal, $"{title} › 1 › {id}", $"## {id}\n\n" + string.Join(' ', Enumerable.Repeat("text about " + id, 30)), 50);
             }).ToList());
     }
 
@@ -148,8 +167,10 @@ public sealed class SearchServiceTests
         public Task<Book?> GetBookAsync(string slug, CancellationToken cancellationToken) =>
             Task.FromResult(new[] { Alpha, Beta }.FirstOrDefault(b => b.Slug == slug));
 
-        public Task<IReadOnlyList<Book>> ListBooksAsync(string? query, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Book>> ListBooksAsync(string? query, string? tag, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Book>>([Alpha, Beta]);
+
+        public Task SetBookSummaryAsync(int bookId, string summary, IReadOnlyList<string> tags, ReadOnlyMemory<float> embedding, string embedModel, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<TocEntry>> GetTocAsync(string slug, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> UpsertBookAsync(BookMetadata book, CancellationToken cancellationToken) => throw new NotSupportedException();

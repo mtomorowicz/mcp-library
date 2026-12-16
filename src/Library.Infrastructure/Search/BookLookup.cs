@@ -16,7 +16,7 @@ internal static class BookLookup
             return book;
         }
 
-        var known = await store.ListBooksAsync(null, cancellationToken).ConfigureAwait(false);
+        var known = await store.ListBooksAsync(null, null, cancellationToken).ConfigureAwait(false);
         throw new UnknownBookException(slug, SlugSuggestions.Nearest(slug, known.Select(b => b.Slug)));
     }
 }

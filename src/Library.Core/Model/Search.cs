@@ -26,6 +26,11 @@ public sealed record SearchHit(
     string Excerpt);
 
 /// <summary>Ranked chunk ids per retrieval channel, best first. A channel not used by the mode is empty.</summary>
+/// <summary>A book that had candidates in the reranked pool, whether or not any of them survived the per-book cap.</summary>
+public sealed record BookMatch(string Slug, string Title, double BestScore, int Hits);
+
+public sealed record SearchOutcome(IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched);
+
 public sealed record CandidateLists(IReadOnlyList<string> Dense, IReadOnlyList<string> Lexical);
 
 public sealed record FusedCandidate(string Id, double Score);

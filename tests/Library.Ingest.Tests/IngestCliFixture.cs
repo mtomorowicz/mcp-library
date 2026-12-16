@@ -130,6 +130,11 @@ public sealed class IngestCliFixture : IAsyncLifetime
     {
         public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken)
         {
+            if (systemPrompt.StartsWith("You catalogue", StringComparison.Ordinal))
+            {
+                return Task.FromResult("{\"summary\": \"A catalogue entry.\", \"tags\": [\"classic-ai\"]}");
+            }
+
             var chapterLine = userPrompt.Split('\n').First(l => l.StartsWith("Chapter ", StringComparison.Ordinal));
             return Task.FromResult("About " + chapterLine[(chapterLine.IndexOf(':', StringComparison.Ordinal) + 2)..]);
         }

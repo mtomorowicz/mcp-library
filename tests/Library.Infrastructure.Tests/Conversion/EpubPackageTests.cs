@@ -4,6 +4,16 @@ namespace Library.Infrastructure.Tests.Conversion;
 
 public sealed class EpubPackageTests
 {
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    [InlineData("<p>Build <b>agents</b> &amp; tools.</p>\n<p>Second.</p>", "Build agents & tools. Second.")]
+    [InlineData("Plain blurb", "Plain blurb")]
+    public void Publisher_description_is_reduced_to_plain_text(string? raw, string? expected)
+    {
+        EpubPackage.StripMarkup(raw).ShouldBe(expected);
+    }
+
     [Fact]
     public void Reads_metadata_spine_and_navigation_of_alice()
     {

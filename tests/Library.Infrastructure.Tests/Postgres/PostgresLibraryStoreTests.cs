@@ -104,9 +104,31 @@ public sealed class PostgresLibraryStoreTests(PostgresFixture postgres) : IAsync
         await store.UpsertBookAsync(new BookMetadata("list-alpha", "Alpha Systems", ["Grace Hopper"], 2020, "en", null, "a.epub", "sha-a"), CancellationToken.None);
         await store.UpsertBookAsync(new BookMetadata("list-beta", "Beta Patterns", ["Ada Lovelace"], 2021, "en", null, "b.epub", "sha-b"), CancellationToken.None);
 
-        (await store.ListBooksAsync("hopper", CancellationToken.None)).Select(b => b.Slug).ShouldBe(["list-alpha"]);
-        (await store.ListBooksAsync("patterns", CancellationToken.None)).Select(b => b.Slug).ShouldBe(["list-beta"]);
-        (await store.ListBooksAsync(null, CancellationToken.None)).Count.ShouldBeGreaterThanOrEqualTo(2);
+        (await store.ListBooksAsync("hopper", null, CancellationToken.None)).Select(b => b.Slug).ShouldBe(["list-alpha"]);
+        (await store.ListBooksAsync("patterns", null, CancellationToken.None)).Select(b => b.Slug).ShouldBe(["list-beta"]);
+        (await store.ListBooksAsync(null, null, CancellationToken.None)).Count.ShouldBeGreaterThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public async Task Stores_the_book_entry_with_tags_and_embedding_and_filters_the_list_by_tag()
+    {
+        var alpha = await store.UpsertBookAsync(new BookMetadata("tag-alpha", "Tagged Alpha", [], 2020, "en", null, "a.epub", "sha-ta") { Description = "<p>Blurb &amp; more</p>" }, CancellationToken.None);
+        await store.UpsertBookAsync(new BookMetadata("tag-beta", "Tagged Beta", [], 2021, "en", null, "b.epub", "sha-tb"), CancellationToken.None);
+
+        await store.SetBookSummaryAsync(alpha, "Alpha teaches agents.", ["agents", "time-series"], FakeEmbeddingClient.Embed("alpha"), "bge-m3", CancellationToken.None);
+
+        var book = (await store.GetBookAsync("tag-alpha", CancellationToken.None)).ShouldNotBeNull();
+        book.Description.ShouldBe("<p>Blurb &amp; more</p>");
+        book.Summary.ShouldBe("Alpha teaches agents.");
+        book.Tags.ShouldBe(["agents", "time-series"]);
+        book.SummaryEmbedModel.ShouldBe("bge-m3");
+        (await store.ListBooksAsync(null, "Time-Series", CancellationToken.None)).Select(b => b.Slug).ShouldBe(["tag-alpha"]);
+        (await store.ListBooksAsync(null, "mlops", CancellationToken.None)).ShouldBeEmpty();
+        (await store.ListBooksAsync("tagged", null, CancellationToken.None)).Count.ShouldBe(2);
+
+        // Re-converting the book without a description keeps the one already stored.
+        await store.UpsertBookAsync(new BookMetadata("tag-alpha", "Tagged Alpha", [], 2020, "en", null, "a.epub", "sha-ta2"), CancellationToken.None);
+        (await store.GetBookAsync("tag-alpha", CancellationToken.None))!.Description.ShouldBe("<p>Blurb &amp; more</p>");
     }
 
     private static EmbeddedChunk Make(string slug, int chapter, int ordinal, string content) =>

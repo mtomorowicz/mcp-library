@@ -10,7 +10,8 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
 {
     private const string BookColumns = """
         id AS Id, slug AS Slug, title AS Title, authors AS Authors, year AS Year, language AS Language,
-        source_sha256 AS SourceSha256, embed_model AS EmbedModel, chunker_ver AS ChunkerVersion, indexed_at AS IndexedAt
+        source_sha256 AS SourceSha256, embed_model AS EmbedModel, chunker_ver AS ChunkerVersion, indexed_at AS IndexedAt,
+        description AS Description, summary AS Summary, tags AS Tags, summary_embed_model AS SummaryEmbedModel
         """;
 
     public async Task<Book?> GetBookAsync(string slug, CancellationToken cancellationToken)
@@ -21,18 +22,20 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         return row?.ToBook();
     }
 
-    public async Task<IReadOnlyList<Book>> ListBooksAsync(string? query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Book>> ListBooksAsync(string? query, string? tag, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var pattern = string.IsNullOrWhiteSpace(query) ? null : "%" + query.Trim() + "%";
+        var tagValue = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim().ToLowerInvariant();
         var rows = await connection.QueryAsync<BookRow>(new CommandDefinition(
             $"""
             SELECT {BookColumns} FROM book
-            WHERE @pattern IS NULL OR title ILIKE @pattern OR slug ILIKE @pattern
-               OR EXISTS (SELECT 1 FROM unnest(authors) a WHERE a ILIKE @pattern)
+            WHERE (@pattern IS NULL OR title ILIKE @pattern OR slug ILIKE @pattern
+                   OR EXISTS (SELECT 1 FROM unnest(authors) a WHERE a ILIKE @pattern))
+              AND (@tagValue IS NULL OR @tagValue = ANY(tags))
             ORDER BY title
             """,
-            new { pattern },
+            new { pattern, tagValue },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
         return rows.Select(r => r.ToBook()).ToList();
     }
@@ -58,14 +61,15 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             """
-            INSERT INTO book (slug, title, authors, year, language, source_sha256)
-            VALUES (@Slug, @Title, @Authors, @Year, @Language, @SourceSha256)
+            INSERT INTO book (slug, title, authors, year, language, source_sha256, description)
+            VALUES (@Slug, @Title, @Authors, @Year, @Language, @SourceSha256, @Description)
             ON CONFLICT (slug) DO UPDATE SET
               title = EXCLUDED.title, authors = EXCLUDED.authors, year = EXCLUDED.year,
-              language = EXCLUDED.language, source_sha256 = EXCLUDED.source_sha256
+              language = EXCLUDED.language, source_sha256 = EXCLUDED.source_sha256,
+              description = COALESCE(EXCLUDED.description, book.description)
             RETURNING id
             """,
-            new { book.Slug, book.Title, Authors = book.Authors.ToArray(), book.Year, book.Language, book.SourceSha256 },
+            new { book.Slug, book.Title, Authors = book.Authors.ToArray(), book.Year, book.Language, book.SourceSha256, book.Description },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
@@ -166,6 +170,15 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    public async Task SetBookSummaryAsync(int bookId, string summary, IReadOnlyList<string> tags, ReadOnlyMemory<float> embedding, string embedModel, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE book SET summary = @summary, tags = @tags, summary_embedding = @embedding, summary_embed_model = @embedModel WHERE id = @bookId",
+            new { bookId, summary, tags = tags.ToArray(), embedding = HalfVectors.FromFloats(embedding), embedModel },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     public async Task<bool> DeleteBookAsync(string slug, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -243,8 +256,22 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
 
         public DateTime? IndexedAt { get; set; }
 
+        public string? Description { get; set; }
+
+        public string? Summary { get; set; }
+
+        public string[] Tags { get; set; } = [];
+
+        public string? SummaryEmbedModel { get; set; }
+
         public Book ToBook() => new(Id, Slug, Title, Authors, Year, Language, SourceSha256, EmbedModel, ChunkerVersion,
-            IndexedAt is null ? null : new DateTimeOffset(DateTime.SpecifyKind(IndexedAt.Value, DateTimeKind.Utc)));
+            IndexedAt is null ? null : new DateTimeOffset(DateTime.SpecifyKind(IndexedAt.Value, DateTimeKind.Utc)))
+        {
+            Description = Description,
+            Summary = Summary,
+            Tags = Tags,
+            SummaryEmbedModel = SummaryEmbedModel,
+        };
     }
 
     private sealed class TocRow

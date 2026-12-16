@@ -62,7 +62,10 @@ internal sealed partial class EpubConverter(
                 package.Metadata.Language.Length > 0 ? package.Metadata.Language : "en",
                 package.Metadata.Isbn,
                 Path.GetFileName(sourcePath),
-                sha256);
+                sha256)
+            {
+                Description = package.Metadata.Description,
+            };
             var manifest = new BookManifest(metadata, BookFormat.Epub, $"pandoc {await PandocVersionAsync(pandoc, cancellationToken).ConfigureAwait(false)}", DateTimeOffset.UtcNow, chapters);
             BookManifestFile.Write(output, manifest);
             BookOutput.Commit(output, bookDirectory);

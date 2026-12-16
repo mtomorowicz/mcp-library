@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Postgres/Migrations/*.sql" />
+    <!-- The tag vocabulary ships beside the binaries; Summaries:TagsFile can point elsewhere. -->
+    <Content Include="config/tags.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

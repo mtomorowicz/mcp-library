@@ -7,8 +7,14 @@ using Microsoft.Extensions.Options;
 namespace Library.Infrastructure.Models;
 
 /// <summary>Talks to text-embeddings-inference through its OpenAI-compatible <c>/v1/embeddings</c> endpoint.</summary>
-internal sealed class TeiEmbeddingClient(HttpClient http, IOptions<ModelsOptions> options) : IEmbeddingClient
+internal sealed class TeiEmbeddingClient(HttpClient http, IOptions<ModelsOptions> options) : IEmbeddingClient, IEmbeddingModelInfo
 {
+    public async Task<int?> GetMaxInputLengthAsync(CancellationToken cancellationToken)
+    {
+        var info = await http.GetFromJsonAsync<InfoResponse>("info", cancellationToken).ConfigureAwait(false);
+        return info?.MaxInputLength;
+    }
+
     public async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
         if (texts.Count == 0)
@@ -57,6 +63,8 @@ internal sealed class TeiEmbeddingClient(HttpClient http, IOptions<ModelsOptions
 
         return vector;
     }
+
+    private sealed record InfoResponse([property: JsonPropertyName("max_input_length")] int? MaxInputLength);
 
     private sealed record EmbeddingsRequest(
         [property: JsonPropertyName("input")] IReadOnlyList<string> Input,

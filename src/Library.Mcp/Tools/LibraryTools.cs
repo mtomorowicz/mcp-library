@@ -20,7 +20,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     public const int MaxSectionTokens = 30_000;
 
     [McpServerTool(Name = "search_library", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("Search the private book library and get the best-matching passages with their location. Call it before any web search or answer from memory when the question touches a topic the library's books cover (the server instructions and list_books name them); then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite hits as 'Title, ch. N › heading'.")]
+    [Description("Search the private book library and get the best-matching passages with their location. Call it before any web search or answer from memory when the question touches a subject the library covers (the server instructions list the subjects; library://index lists the books). Hits are capped at a few per book so several books get a say; booksMatched lists every book that had a candidate, best first, so a follow-up search can be restricted with books. Then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite hits as 'Title, ch. N › heading'.")]
     public async Task<SearchResponse> SearchLibrary(
         [Description("The question or topic, in natural language. Quoted phrases and -word exclusions are honoured.")] string query,
         [Description("Number of hits to return, 1 to 20. Default 8.")] int topK = 8,
@@ -43,10 +43,10 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
             throw new McpException("mode must be hybrid, dense or lexical");
         }
 
-        IReadOnlyList<SearchHit> hits;
+        SearchOutcome outcome;
         try
         {
-            hits = await Domain(() => search.SearchAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
+            outcome = await Domain(() => search.SearchWithBooksAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
         }
         catch (Exception ex) when (parsed != SearchMode.Lexical && (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)))
         {
@@ -54,7 +54,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
             throw new McpException("The embedding server is unavailable, so dense and hybrid search cannot run right now. Retry with mode = \"lexical\", which needs no model.", ex);
         }
 
-        return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), hits);
+        return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), outcome.Hits, outcome.BooksMatched);
     }
 
     [McpServerTool(Name = "read_section", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
@@ -88,17 +88,18 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     }
 
     [McpServerTool(Name = "list_books", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("List the books in the library with slug, title, authors, year and when each was indexed. Call it to learn the slugs that search_library, get_toc and read_section take, or to check whether a book is in the library at all.")]
+    [Description("List the books in the library with slug, title, authors, year, subject tags, a short summary and when each was indexed. Call it to learn the slugs that search_library, get_toc and read_section take, to find the books on one subject (tag), or to check whether a book is in the library at all.")]
     public async Task<IReadOnlyList<BookSummary>> ListBooks(
         [Description("Optional case-insensitive substring matched against title and authors.")] string? query = null,
+        [Description("Optional subject tag; only books carrying it are returned. The server instructions list the tags in use.")] string? tag = null,
         CancellationToken cancellationToken = default)
     {
-        var books = await store.ListBooksAsync(string.IsNullOrWhiteSpace(query) ? null : query, cancellationToken).ConfigureAwait(false);
+        var books = await store.ListBooksAsync(string.IsNullOrWhiteSpace(query) ? null : query, string.IsNullOrWhiteSpace(tag) ? null : tag, cancellationToken).ConfigureAwait(false);
         var summaries = new List<BookSummary>(books.Count);
         foreach (var b in books)
         {
             var toc = await store.GetTocAsync(b.Slug, cancellationToken).ConfigureAwait(false);
-            summaries.Add(new BookSummary(b.Slug, b.Title, b.Authors, b.Year, b.Language, toc.Count(c => !c.Skip), b.IndexedAt));
+            summaries.Add(new BookSummary(b.Slug, b.Title, b.Authors, b.Year, b.Language, b.Tags, b.Summary, toc.Count(c => !c.Skip), b.IndexedAt));
         }
 
         return summaries;
@@ -118,8 +119,9 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     }
 }
 
-public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits);
+/// <param name="BooksMatched">Every book with a candidate in the reranked pool, best score first, including books whose hits were cut by the per-book cap.</param>
+public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched);
 
 public sealed record TocResponse(string Book, string Title, IReadOnlyList<TocEntry> Chapters);
 
-public sealed record BookSummary(string Slug, string Title, IReadOnlyList<string> Authors, int? Year, string Language, int Chapters, DateTimeOffset? IndexedAt);
+public sealed record BookSummary(string Slug, string Title, IReadOnlyList<string> Authors, int? Year, string Language, IReadOnlyList<string> Tags, string? Summary, int Chapters, DateTimeOffset? IndexedAt);

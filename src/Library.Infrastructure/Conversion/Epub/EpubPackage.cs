@@ -85,7 +85,8 @@ public sealed class EpubPackage
             Year: ParseYear(First(Dc + "date")),
             Language: NormaliseLanguage(First(Dc + "language")),
             Isbn: isbn,
-            Publisher: First(Dc + "publisher"));
+            Publisher: First(Dc + "publisher"),
+            Description: StripMarkup(First(Dc + "description")));
     }
 
     private static List<NavEntry> ReadNavigation(
@@ -238,6 +239,19 @@ public sealed class EpubPackage
         return string.Join('/', segments);
     }
 
+    /// <summary>Publisher blurbs often arrive as escaped HTML; the catalogue wants plain text.</summary>
+    internal static string? StripMarkup(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var plain = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", " "));
+        plain = string.Join(' ', plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return plain.Length == 0 ? null : plain;
+    }
+
     private static string? ExtractIsbn(string identifier)
     {
         var digits = new string(identifier.Where(c => char.IsAsciiDigit(c) || c is 'X' or 'x').ToArray());
@@ -272,7 +286,7 @@ public sealed class EpubPackage
 }
 
 /// <summary>Metadata as declared by the publisher; empty fields stay empty for manual completion, never guessed.</summary>
-public sealed record EpubMetadata(string Title, IReadOnlyList<string> Creators, int? Year, string Language, string? Isbn, string? Publisher);
+public sealed record EpubMetadata(string Title, IReadOnlyList<string> Creators, int? Year, string Language, string? Isbn, string? Publisher, string? Description = null);
 
 /// <summary>A table-of-contents entry with its nested entries, before flattening.</summary>
 public sealed record NavNode(NavEntry Entry, IReadOnlyList<NavNode> Children);

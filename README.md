@@ -83,7 +83,7 @@ Book content never enters this repository.
 
 ## Generating the index
 
-`generate-index` writes `index/INDEX.md` under the data root: every indexed book with its chapters and a one-line summary per chapter. The `library://index` resource serves that file as soon as it exists. Summaries come from any OpenAI-compatible chat endpoint, normally LiteLLM in front of a local model:
+`generate-index` writes a two-level index under the data root: `index/INDEX.md` holds one line per book (title, authors, year, slug, subject tags and a short summary) and `index/books/<slug>.md` holds a book's summary, publisher's description and every chapter with a one-line summary. The resources `library://index` and `library://index/{slug}` serve those files as soon as they exist. The book summary and tags are also stored in the database with an embedding, so `list_books` can filter by tag. Summaries come from any OpenAI-compatible chat endpoint, normally LiteLLM in front of a local model:
 
 ```bash
 # in deploy/.env
@@ -94,11 +94,15 @@ LITELLM_API_KEY=<optional>
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest generate-index
 ```
 
-Each summary is cached under `index/cache/<sha256 of the chapter text>.txt`, so re-running after a re-index only summarises chapters whose text changed; `--force` asks the model again for everything and `--book <slug>` limits the model calls to one book while the file still covers the whole shelf. A chapter the model fails on is listed without a summary, the command exits 1, and the next run retries only that chapter. The prompt sends the chapter's heading outline in full and its text cut to `Summaries:MaxInputTokens` (12 000 by default).
+Each chapter summary is cached under `index/cache/<sha256 of the chapter text>.txt` and each book entry under `index/cache/books/<slug>.json` (keyed by the hash of its input: description, chapter titles and chapter summaries), so re-running after a re-index only summarises what changed; `--force` asks the model again for everything and `--book <slug>` limits the model calls to one book while the shelf file still covers every book. A chapter the model fails on is listed without a summary, a failed book entry keeps the stored one, the command exits 1, and the next run retries only what is missing. The chapter prompt sends the heading outline in full and the text cut to `Summaries:MaxInputTokens` (12 000 by default); the book prompt sends the publisher's description (`dc:description` from the EPUB) and the chapter list.
+
+Tags come from a closed vocabulary in `config/tags.json` next to the binaries (`Summaries:TagsFile` points elsewhere if needed): about 30 subjects such as `agents`, `rag`, `evaluation`, `mlops`, `security`, each with a one-line description the model sees. The model picks one to four per book; anything outside the list is dropped. Edit the file to fit your shelf and run `generate-index --force` to re-tag.
+
+After an embedding-model switch, `reindex --reason model` also re-embeds the stored book summaries so they live in the same vector space as the chunks.
 
 ## Serving the library over MCP
 
-`library-mcp` exposes four tools (`search_library`, `read_section`, `get_toc`, `list_books`) and one resource (`library://index`) over MCP Streamable HTTP at `/mcp`. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `deploy/.env`; `GET /healthz` is open and reports Postgres and both TEI servers.
+`library-mcp` exposes four tools (`search_library`, `read_section`, `get_toc`, `list_books`) and two resources (`library://index`, the shelf in one line per book, and `library://index/{slug}`, one book with its chapters) over MCP Streamable HTTP at `/mcp`. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `deploy/.env`; `GET /healthz` is open and reports Postgres and both TEI servers.
 
 ```bash
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d library-mcp
@@ -107,10 +111,10 @@ curl -s http://localhost:8321/healthz
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score and excerpt |
+| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score and excerpt, at most `Search:MaxHitsPerBook` (3) per book unless `books` names one book; `booksMatched` lists every book that had a candidate with its best score and hit count |
 | `read_section` | `book`, `chapter`, optional `fromChunk`/`toChunk` or `headingPath`, `maxTokens` (default 6 000, max 30 000) | the chapter Markdown, or the requested slice, with `truncatedAtChunk` when cut |
 | `get_toc` | `book` | chapters with ordinal, title, tokens and chunk count |
-| `list_books` | optional `query` substring | slug, title, authors, year, chapter count, indexed time |
+| `list_books` | optional `query` substring, optional `tag` | slug, title, authors, year, tags, summary, chapter count, indexed time |
 
 Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, an unknown chapter gives the valid range, and an embedding-server outage says to retry in lexical mode. Reranking is best effort; if the reranker is down the fused order is returned.
 
@@ -120,7 +124,7 @@ Register it in Claude Code (replace the token with the value from `deploy/.env`,
 claude mcp add --transport http library http://localhost:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
 ```
 
-The server's instructions, sent to the client on every session, name the indexed books with authors and year (the first 40; beyond that the count and a pointer to `list_books`) and tell the model to search the library before the web for anything those books could cover. The list is re-read from the database at most once a minute, so a newly indexed book appears without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
+The server's instructions, sent to the client on every session, give the book count and the subjects on the shelf (the tags with how many books carry each), tell the model to search the library before the web for anything on those subjects, state the search-then-read pattern and the citation form, and point at the two resources. They never list titles, so they stay under 300 tokens however large the shelf grows (a test enforces it). They are re-read from the database at most once a minute, so a newly indexed or tagged book shows up without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
 
 Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). Results come back as structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk and `truncatedAtChunk` when the token budget cut it short.
 

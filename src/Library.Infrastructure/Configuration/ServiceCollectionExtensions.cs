@@ -159,6 +159,7 @@ public static class ServiceCollectionExtensions
                 var options = sp.GetRequiredService<IOptions<SummaryOptions>>().Value;
                 return new OpenAiChatCompletionClient(http, options.Model, options.MaxOutputTokens);
             });
+        services.AddSingleton<BookSummaryEmbedder>();
         services.AddSingleton<IndexGenerator>();
         return services;
     }

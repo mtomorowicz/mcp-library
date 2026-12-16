@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Library.Mcp.Tests.Hosting;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 namespace Library.Mcp.Tests.Tools;
@@ -23,16 +24,18 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         properties.GetProperty("query").GetProperty("description").GetString().ShouldNotBeNull().ShouldContain("Quoted phrases");
         search.ProtocolTool.Annotations!.ReadOnlyHint.ShouldBe(true);
         search.ProtocolTool.OutputSchema.ShouldNotBeNull();
+        tools.Single(t => t.Name == "list_books").JsonSchema.GetProperty("properties").TryGetProperty("tag", out _).ShouldBeTrue();
     }
 
     [Fact]
-    public void Server_instructions_name_every_indexed_book_so_the_model_knows_when_to_use_the_library()
+    public void Server_instructions_describe_the_shelf_without_naming_titles_so_they_stay_short_on_a_large_shelf()
     {
         var instructions = server.Client.ServerInstructions.ShouldNotBeNull();
 
-        instructions.ShouldContain("\"Alice's Adventures in Wonderland\"");
-        instructions.ShouldContain("\"Flatland: A Romance of Many Dimensions\"");
+        instructions.ShouldStartWith("A private library of 2 technical books");
+        instructions.ShouldNotContain("Alice's Adventures in Wonderland");
         instructions.ShouldContain("before searching the web");
+        instructions.ShouldContain("library://index");
     }
 
     [Fact]
@@ -50,6 +53,22 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         hits.ShouldContain(h => h.GetProperty("chapter").GetInt32() == 1 && h.GetProperty("headingPath").GetString()!.Contains("Rabbit", StringComparison.Ordinal));
         hits.ShouldAllBe(h => h.GetProperty("chunkOrdinal").GetInt32() >= 0 && h.GetProperty("score").ValueKind == JsonValueKind.Number);
         hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_201);
+        var matched = json.GetProperty("booksMatched").EnumerateArray().ToList();
+        matched.ShouldContain(b => b.GetProperty("slug").GetString() == Alice && b.GetProperty("hits").GetInt32() >= hits.Count);
+        matched.ShouldAllBe(b => b.GetProperty("bestScore").ValueKind == JsonValueKind.Number && b.GetProperty("title").GetString()!.Length > 0);
+    }
+
+    [Fact]
+    public async Task Search_returns_at_most_three_hits_per_book_so_a_second_book_gets_a_say()
+    {
+        var result = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "a long time ago in a great space", ["topK"] = 10 });
+
+        var json = Structured(result);
+        var hits = json.GetProperty("hits").EnumerateArray().ToList();
+        hits.Count.ShouldBeGreaterThan(0);
+        hits.GroupBy(h => h.GetProperty("book").GetString()).ShouldAllBe(g => g.Count() <= 3);
+        var matched = json.GetProperty("booksMatched").EnumerateArray().Select(b => b.GetProperty("hits").GetInt32()).ToList();
+        matched.Sum().ShouldBeGreaterThanOrEqualTo(hits.Count);
     }
 
     [Fact]
@@ -129,23 +148,29 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         list.Select(b => b.GetProperty("slug").GetString()).Order().ShouldBe([Alice, "flatland"]);
         list.ShouldAllBe(b => b.GetProperty("indexedAt").ValueKind == JsonValueKind.String);
         list.Single(b => b.GetProperty("slug").GetString() == Alice).GetProperty("chapters").GetInt32().ShouldBe(12);
+        list.ShouldAllBe(b => b.GetProperty("tags").GetArrayLength() == 0 && b.GetProperty("summary").ValueKind == JsonValueKind.Null);
 
         var filtered = Structured(await server.Client.CallToolAsync("list_books", new Dictionary<string, object?> { ["query"] = "flat" }));
         filtered.EnumerateArray().Single().GetProperty("slug").GetString().ShouldBe("flatland");
+
+        var byTag = Structured(await server.Client.CallToolAsync("list_books", new Dictionary<string, object?> { ["tag"] = "agents" }));
+        byTag.GetArrayLength().ShouldBe(0);
     }
 
     [Fact]
-    public async Task Index_resource_renders_the_book_list_until_an_index_file_exists()
+    public async Task Index_resource_renders_the_shelf_until_an_index_file_exists()
     {
         var resources = await server.Client.ListResourcesAsync();
         resources.Single().Uri.ShouldBe("library://index");
+        var templates = await server.Client.ListResourceTemplatesAsync();
+        templates.Single().UriTemplate.ShouldBe("library://index/{slug}");
 
         var rendered = await server.Client.ReadResourceAsync("library://index");
         var markdown = rendered.Contents.OfType<TextResourceContents>().Single();
         markdown.MimeType.ShouldBe("text/markdown");
         markdown.Text.ShouldContain("# Library");
-        markdown.Text.ShouldContain("slug: `flatland`");
-        markdown.Text.ShouldContain("- ch. 1:");
+        markdown.Text.ShouldContain("- flatland — Flatland: A Romance of Many Dimensions — Edwin Abbott Abbott (1995)");
+        markdown.Text.ShouldNotContain("- ch. 1:");
 
         var indexFile = Path.Combine(server.DataRoot, "index", "INDEX.md");
         try
@@ -159,6 +184,32 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         {
             File.Delete(indexFile);
         }
+    }
+
+    [Fact]
+    public async Task Book_resource_renders_the_chapters_until_a_page_exists_and_rejects_an_unknown_slug()
+    {
+        var rendered = await server.Client.ReadResourceAsync("library://index/flatland");
+        var text = rendered.Contents.OfType<TextResourceContents>().Single().Text;
+        text.ShouldStartWith("# Flatland: A Romance of Many Dimensions");
+        text.ShouldContain("slug: `flatland`");
+        text.ShouldContain("## Chapters");
+        text.ShouldContain("- ch. 2:");
+
+        var pageFile = Path.Combine(server.DataRoot, "index", "books", "flatland.md");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(pageFile)!);
+            await File.WriteAllTextAsync(pageFile, "# Generated page\n");
+            (await server.Client.ReadResourceAsync("library://index/flatland")).Contents.OfType<TextResourceContents>().Single().Text.ShouldStartWith("# Generated page");
+        }
+        finally
+        {
+            File.Delete(pageFile);
+        }
+
+        var ex = await Should.ThrowAsync<McpException>(async () => await server.Client.ReadResourceAsync("library://index/flatlnd"));
+        ex.Message.ShouldContain("flatland");
     }
 
     private static JsonElement Structured(CallToolResult result)

@@ -6,7 +6,12 @@ public interface ILibraryStore
 {
     Task<Book?> GetBookAsync(string slug, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Book>> ListBooksAsync(string? query, CancellationToken cancellationToken);
+    /// <param name="query">Case-insensitive substring over title, slug and authors; null for all.</param>
+    /// <param name="tag">Only books carrying this tag; null for all.</param>
+    Task<IReadOnlyList<Book>> ListBooksAsync(string? query, string? tag, CancellationToken cancellationToken);
+
+    /// <summary>Stores the generated catalogue entry of a book with the vector of its text under the given embedding model.</summary>
+    Task SetBookSummaryAsync(int bookId, string summary, IReadOnlyList<string> tags, ReadOnlyMemory<float> embedding, string embedModel, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<TocEntry>> GetTocAsync(string slug, CancellationToken cancellationToken);
 

@@ -59,6 +59,10 @@ public sealed record SearchOptions
     /// <summary>Search hits carry an excerpt of this many characters; <c>read_section</c> is the way to get full text.</summary>
     [Range(100, 10000)]
     public int ExcerptChars { get; init; } = 1200;
+
+    /// <summary>At most this many hits from one book in a result; the rest of topK comes from the next-best books. Zero disables the cap; a search restricted to a single book is never capped.</summary>
+    [Range(0, 20)]
+    public int MaxHitsPerBook { get; init; } = 3;
 }
 
 /// <summary>Chapter summaries for the generated index. Unset <see cref="BaseUrl"/> means <c>generate-index</c> is unavailable.</summary>
@@ -88,6 +92,10 @@ public sealed record SummaryOptions
 
     [Range(10, 100)]
     public int MaxWords { get; init; } = 35;
+
+    /// <summary>Tag vocabulary for book entries; a relative path is resolved against the application directory.</summary>
+    [Required]
+    public string TagsFile { get; init; } = "config/tags.json";
 
     public bool IsConfigured => BaseUrl is not null;
 }

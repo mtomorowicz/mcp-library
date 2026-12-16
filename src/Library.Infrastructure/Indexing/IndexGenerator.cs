@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Infrastructure.Configuration;
@@ -12,24 +13,44 @@ namespace Library.Infrastructure.Indexing;
 /// <param name="Generated">Chapters whose summary came from the model in this run.</param>
 /// <param name="Cached">Chapters whose summary was read from the cache.</param>
 /// <param name="Failed">Chapters the model could not summarise; they are listed without a summary.</param>
-public sealed record IndexGenerationReport(string Slug, int Chapters, int Generated, int Cached, int Failed, TimeSpan Elapsed);
+/// <param name="Entry">Where the book-level summary and tags came from.</param>
+public sealed record IndexGenerationReport(string Slug, int Chapters, int Generated, int Cached, int Failed, TimeSpan Elapsed, EntrySource Entry);
+
+public enum EntrySource
+{
+    Generated,
+    Cached,
+    Failed,
+}
 
 /// <summary>
-/// Writes <c>index/INDEX.md</c>: every indexed book with its chapters and a one-line summary per chapter.
-/// Summaries are cached by the hash of the chapter's stored text, so unchanged chapters never hit the model again.
+/// Writes the two-level index: <c>index/INDEX.md</c> with one line per book (summary and tags) and <c>index/books/&lt;slug&gt;.md</c>
+/// with the chapters and their one-line summaries. Chapter summaries are cached by the hash of the chapter's stored text and the
+/// book entry by the hash of what it was built from, so unchanged books never hit the model again. The book entry is also stored
+/// in the database with its embedding, for tag filters and book routing.
 /// </summary>
 public sealed partial class IndexGenerator(
     ILibraryStore store,
     IChatCompletionClient chat,
+    BookSummaryEmbedder bookEmbedder,
     IOptions<LibraryOptions> library,
     IOptions<SummaryOptions> summaries,
     ILogger<IndexGenerator> logger)
 {
     public const string RelativePath = "index/INDEX.md";
 
+    /// <summary>The book summary is read in bulk, one line per book; with slug and tags this keeps a line near 70 tokens, so 55 books fit in 4k.</summary>
+    public const int EntryMaxWords = 20;
+
     public string IndexPath => Path.Combine(library.Value.DataRoot, "index", "INDEX.md");
 
+    public string BookPagePath(string slug) => Path.Combine(library.Value.DataRoot, "index", "books", slug + ".md");
+
     private string CacheDirectory => Path.Combine(library.Value.DataRoot, "index", "cache");
+
+    private string BookCacheDirectory => Path.Combine(CacheDirectory, "books");
+
+    private TagVocabulary? vocabulary;
 
     public async Task<IReadOnlyList<IndexGenerationReport>> GenerateAsync(string? slug, bool force, CancellationToken cancellationToken)
     {
@@ -38,39 +59,38 @@ public sealed partial class IndexGenerator(
             throw new InvalidOperationException("Summaries:BaseUrl is not configured; set LITELLM_URL and LITELLM_MODEL to generate the index");
         }
 
-        var books = (await store.ListBooksAsync(null, cancellationToken).ConfigureAwait(false))
-            .Where(b => b.IndexedAt is not null)
-            .Where(b => slug is null || string.Equals(b.Slug, slug, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        vocabulary ??= TagVocabulary.Load(summaries.Value.TagsFile);
+        var indexed = (await store.ListBooksAsync(null, null, cancellationToken).ConfigureAwait(false)).Where(b => b.IndexedAt is not null).ToList();
+        var books = indexed.Where(b => slug is null || string.Equals(b.Slug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
         if (books.Count == 0)
         {
             return [];
         }
 
-        Directory.CreateDirectory(CacheDirectory);
+        Directory.CreateDirectory(BookCacheDirectory);
         var reports = new List<IndexGenerationReport>();
-        var sections = new List<string>();
+        var lines = new List<string>();
         foreach (var book in books)
         {
-            var (report, section) = await SummariseBookAsync(book, force, cancellationToken).ConfigureAwait(false);
+            var (report, line) = await SummariseBookAsync(book, force, cancellationToken).ConfigureAwait(false);
             reports.Add(report);
-            sections.Add(section);
+            lines.Add(line);
         }
 
-        // Only the requested book is regenerated, but the file always covers the whole shelf.
+        // Only the requested book is regenerated, but the shelf file always covers every book.
         if (slug is not null)
         {
-            foreach (var other in (await store.ListBooksAsync(null, cancellationToken).ConfigureAwait(false)).Where(b => b.IndexedAt is not null && !books.Contains(b)))
+            foreach (var other in indexed.Where(b => !books.Contains(b)))
             {
-                sections.Add((await SummariseBookAsync(other, force: false, cancellationToken).ConfigureAwait(false)).Section);
+                lines.Add((await SummariseBookAsync(other, force: false, cancellationToken).ConfigureAwait(false)).Line);
             }
         }
 
-        await WriteIndexAsync(sections, cancellationToken).ConfigureAwait(false);
+        await WriteIndexAsync(lines, cancellationToken).ConfigureAwait(false);
         return reports;
     }
 
-    private async Task<(IndexGenerationReport Report, string Section)> SummariseBookAsync(Book book, bool force, CancellationToken cancellationToken)
+    private async Task<(IndexGenerationReport Report, string Line)> SummariseBookAsync(Book book, bool force, CancellationToken cancellationToken)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var chapters = (await store.GetTocAsync(book.Slug, cancellationToken).ConfigureAwait(false)).Where(c => !c.Skip).ToList();
@@ -82,17 +102,132 @@ public sealed partial class IndexGenerator(
         }).ConfigureAwait(false);
 
         var summariesByOrdinal = results.Select(r => r!).ToList();
-        var section = RenderBook(book, chapters, summariesByOrdinal);
+        var byOrdinal = summariesByOrdinal.Where(s => s.Text is not null).ToDictionary(s => s.Ordinal, s => s.Text!);
+        var (entry, source) = await SummariseEntryAsync(book, chapters, byOrdinal, force, cancellationToken).ConfigureAwait(false);
+        var current = entry is null ? book : book with { Tags = entry.Tags };
+
+        await WriteAtomicAsync(BookPagePath(book.Slug), BookPage.Render(current, entry?.Summary, chapters, byOrdinal), cancellationToken).ConfigureAwait(false);
         var report = new IndexGenerationReport(
             book.Slug,
             chapters.Count,
             summariesByOrdinal.Count(s => s.Source == SummarySource.Model),
             summariesByOrdinal.Count(s => s.Source == SummarySource.Cache),
             summariesByOrdinal.Count(s => s.Source == SummarySource.Failed),
-            System.Diagnostics.Stopwatch.GetElapsedTime(started));
-        Log.BookDone(logger, book.Slug, report.Generated, report.Cached, report.Failed);
-        return (report, section);
+            System.Diagnostics.Stopwatch.GetElapsedTime(started),
+            source);
+        Log.BookDone(logger, book.Slug, report.Generated, report.Cached, report.Failed, source);
+        return (report, BookPage.ShelfLine(current, entry?.Summary));
     }
+
+    /// <summary>
+    /// The book entry is built from the publisher's description, the chapter titles and the chapter summaries; its cache key is the
+    /// hash of exactly that input plus the vocabulary, so a changed chapter summary or a new tag list regenerates it.
+    /// The database row is brought up to date whenever it differs from the entry, including after an embedding-model switch.
+    /// </summary>
+    private async Task<(BookEntry? Entry, EntrySource Source)> SummariseEntryAsync(Book book, IReadOnlyList<TocEntry> chapters, IReadOnlyDictionary<int, string> chapterSummaries, bool force, CancellationToken cancellationToken)
+    {
+        var userPrompt = EntryUserPrompt(book, chapters, chapterSummaries);
+        var hash = Sha256(userPrompt + "\n" + string.Join(",", vocabulary!.Tags.Select(t => t.Tag)) + "\n" + EntryMaxWords.ToString(CultureInfo.InvariantCulture));
+        var cachePath = Path.Combine(BookCacheDirectory, book.Slug + ".json");
+        BookEntry? entry = null;
+        var source = EntrySource.Cached;
+        if (!force && File.Exists(cachePath))
+        {
+            var cached = JsonSerializer.Deserialize<BookEntryCache>(await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false), CacheJson);
+            if (cached is { Summary.Length: > 0 } && string.Equals(cached.Hash, hash, StringComparison.Ordinal))
+            {
+                entry = new BookEntry(cached.Summary, vocabulary.Normalise(cached.Tags ?? []));
+            }
+        }
+
+        if (entry is null)
+        {
+            try
+            {
+                entry = ParseEntry(await chat.CompleteAsync(EntrySystemPrompt(), userPrompt, cancellationToken).ConfigureAwait(false));
+                await File.WriteAllTextAsync(cachePath, JsonSerializer.Serialize(new BookEntryCache(hash, entry.Summary, entry.Tags), CacheJson), cancellationToken).ConfigureAwait(false);
+                source = EntrySource.Generated;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.EntryFailed(logger, ex, book.Slug);
+                return (book.Summary is null ? null : new BookEntry(book.Summary, book.Tags), EntrySource.Failed);
+            }
+        }
+
+        var stored = string.Equals(book.Summary, entry.Summary, StringComparison.Ordinal)
+            && book.Tags.SequenceEqual(entry.Tags, StringComparer.Ordinal)
+            && string.Equals(book.SummaryEmbedModel, bookEmbedder.EmbedModel, StringComparison.Ordinal);
+        if (!stored)
+        {
+            await bookEmbedder.StoreAsync(book, entry.Summary, entry.Tags, cancellationToken).ConfigureAwait(false);
+        }
+
+        return (entry, source);
+    }
+
+    private string EntrySystemPrompt()
+    {
+        var sb = new StringBuilder();
+        sb.Append("You catalogue books for a private technical library that an AI assistant searches. ");
+        sb.Append(CultureInfo.InvariantCulture, $"Reply with JSON only, no Markdown fence: {{\"summary\": \"<at most {EntryMaxWords} words: what the book teaches, for whom, and which tools or methods it covers>\", \"tags\": [\"<1 to 4 tags from the list>\"]}}. ");
+        sb.Append("Do not start the summary with the title or with 'This book'. Tags, each with what it covers:\n");
+        foreach (var tag in vocabulary!.Tags)
+        {
+            sb.Append("- ").Append(tag.Tag).Append(": ").Append(tag.About).Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
+    internal static string EntryUserPrompt(Book book, IReadOnlyList<TocEntry> chapters, IReadOnlyDictionary<int, string> chapterSummaries)
+    {
+        var sb = new StringBuilder();
+        sb.Append("Book: ").Append(BookPage.Heading(book)).Append('\n');
+        if (!string.IsNullOrWhiteSpace(book.Description))
+        {
+            sb.Append("\nPublisher's description:\n").Append(book.Description.Trim()).Append('\n');
+        }
+
+        sb.Append("\nChapters:\n");
+        foreach (var chapter in chapters)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- ch. {chapter.Ordinal}: {chapter.Title}");
+            if (chapterSummaries.TryGetValue(chapter.Ordinal, out var summary))
+            {
+                sb.Append(" — ").Append(summary);
+            }
+
+            sb.Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>Tolerates a fenced or prefixed reply: the first balanced object is parsed and unknown tags are dropped.</summary>
+    private BookEntry ParseEntry(string reply)
+    {
+        var start = reply.IndexOf('{', StringComparison.Ordinal);
+        var end = reply.LastIndexOf('}');
+        if (start < 0 || end <= start)
+        {
+            throw new FormatException("The model reply holds no JSON object");
+        }
+
+        var parsed = JsonSerializer.Deserialize<BookEntryReply>(reply[start..(end + 1)], CacheJson)
+            ?? throw new FormatException("Empty JSON object");
+        var summary = Clean(parsed.Summary ?? "");
+        if (summary.Length == 0)
+        {
+            throw new FormatException("The model reply has no summary");
+        }
+
+        return new BookEntry(summary, vocabulary!.Normalise(parsed.Tags ?? []));
+    }
+
+    private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    private static readonly JsonSerializerOptions CacheJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     private async Task<ChapterSummary> SummariseChapterAsync(Book book, TocEntry chapter, bool force, CancellationToken cancellationToken)
     {
@@ -181,42 +316,26 @@ public sealed partial class IndexGenerator(
         return string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private static string RenderBook(Book book, IReadOnlyList<TocEntry> chapters, IReadOnlyList<ChapterSummary> texts)
-    {
-        var sb = new StringBuilder();
-        var by = book.Authors.Count == 0 ? "" : " — " + string.Join(", ", book.Authors);
-        var year = book.Year is null ? "" : string.Create(CultureInfo.InvariantCulture, $" ({book.Year})");
-        sb.Append(CultureInfo.InvariantCulture, $"## {book.Title}{by}{year}\n\nslug: `{book.Slug}`\n\n");
-        foreach (var chapter in chapters)
-        {
-            var summary = texts.First(s => s.Ordinal == chapter.Ordinal).Text;
-            sb.Append(CultureInfo.InvariantCulture, $"- ch. {chapter.Ordinal}: {chapter.Title}");
-            if (summary is not null)
-            {
-                sb.Append(" — ").Append(summary);
-            }
-
-            sb.Append('\n');
-        }
-
-        return sb.ToString();
-    }
-
-    private async Task WriteIndexAsync(List<string> sections, CancellationToken cancellationToken)
+    private async Task WriteIndexAsync(List<string> lines, CancellationToken cancellationToken)
     {
         var sb = new StringBuilder("# Library\n\n");
-        sb.Append(CultureInfo.InvariantCulture, $"<!-- generated {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm} UTC by library-ingest generate-index; {sections.Count} books -->\n\n");
-        foreach (var section in sections.OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
+        sb.Append(CultureInfo.InvariantCulture, $"<!-- generated {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm} UTC by library-ingest generate-index; {lines.Count} books -->\n\n");
+        sb.Append("One line per book: slug [tags] — summary. Title, authors and the chapters with their summaries are at library://index/{slug}; list_books takes a tag.\n\n");
+        foreach (var line in lines.OrderBy(l => l, StringComparer.OrdinalIgnoreCase))
         {
-            sb.Append(section).Append('\n');
+            sb.Append(line).Append('\n');
         }
 
-        var path = IndexPath;
+        await WriteAtomicAsync(IndexPath, sb.ToString(), cancellationToken).ConfigureAwait(false);
+        Log.IndexWritten(logger, IndexPath);
+    }
+
+    private static async Task WriteAtomicAsync(string path, string content, CancellationToken cancellationToken)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".tmp";
-        await File.WriteAllTextAsync(temp, sb.ToString(), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(temp, content, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         File.Move(temp, path, overwrite: true);
-        Log.IndexWritten(logger, path);
     }
 
     private enum SummarySource
@@ -228,6 +347,10 @@ public sealed partial class IndexGenerator(
 
     private sealed record ChapterSummary(int Ordinal, string? Text, SummarySource Source);
 
+    private sealed record BookEntry(string Summary, IReadOnlyList<string> Tags);
+
+    private sealed record BookEntryCache(string Hash, string Summary, IReadOnlyList<string>? Tags);
+
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Debug, Message = "{Slug}: chapter {Ordinal} summarised")]
@@ -236,8 +359,11 @@ public sealed partial class IndexGenerator(
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: chapter {Ordinal} could not be summarised; listed without a summary")]
         public static partial void ChapterFailed(ILogger logger, Exception exception, string slug, int ordinal);
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: {Generated} summaries generated, {Cached} cached, {Failed} failed")]
-        public static partial void BookDone(ILogger logger, string slug, int generated, int cached, int failed);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: the book summary could not be generated; the previous entry stays")]
+        public static partial void EntryFailed(ILogger logger, Exception exception, string slug);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: {Generated} summaries generated, {Cached} cached, {Failed} failed; book entry {Entry}")]
+        public static partial void BookDone(ILogger logger, string slug, int generated, int cached, int failed, EntrySource entry);
 
         [LoggerMessage(Level = LogLevel.Information, Message = "Index written to {Path}")]
         public static partial void IndexWritten(ILogger logger, string path);

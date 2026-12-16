@@ -82,15 +82,21 @@ public sealed partial class CommandTests(IngestCliFixture cli)
         alice["failed"].ShouldBe(0);
         var path = Path.Combine(cli.DataRoot, "index", "INDEX.md");
         output.ShouldContain("Wrote " + path);
+        output.ShouldContain("generated");
         var index = await File.ReadAllTextAsync(path);
-        index.ShouldContain("- ch. 1: CHAPTER I. Down the Rabbit-Hole — About CHAPTER I. Down the Rabbit-Hole");
-        index.ShouldContain("## Flatland");
+        index.ShouldContain("- alice-s-adventures-in-wonderland [classic-ai] — A catalogue entry.");
+        index.ShouldContain("- flatland [classic-ai] — A catalogue entry.");
+        index.ShouldNotContain("- ch. 1:");
+        var page = await File.ReadAllTextAsync(Path.Combine(cli.DataRoot, "index", "books", "alice-s-adventures-in-wonderland.md"));
+        page.ShouldContain("- ch. 1: CHAPTER I. Down the Rabbit-Hole — About CHAPTER I. Down the Rabbit-Hole");
+        page.ShouldContain("tags: classic-ai");
 
         (exit, output) = await cli.RunAsync("generate-index", "--book", "flatland");
         exit.ShouldBe(0);
         Row(output, "flatland")["cached"].ShouldBe(Row(output, "flatland")["chapters"]);
+        output.ShouldContain("cached");
         output.ShouldNotContain("alice-s-adventures-in-wonderland");
-        (await File.ReadAllTextAsync(path)).ShouldContain("## Alice");
+        (await File.ReadAllTextAsync(path)).ShouldContain("- alice-s-adventures-in-wonderland [");
 
         (exit, _) = await cli.RunAsync("generate-index", "--book", "no-such-book");
         exit.ShouldBe(2);

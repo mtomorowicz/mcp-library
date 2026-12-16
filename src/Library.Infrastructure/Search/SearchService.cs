@@ -18,7 +18,10 @@ public sealed partial class SearchService(
     IOptions<SearchOptions> options,
     ILogger<SearchService> logger)
 {
-    public async Task<IReadOnlyList<SearchHit>> SearchAsync(SearchRequest request, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(SearchRequest request, CancellationToken cancellationToken) =>
+        (await SearchWithBooksAsync(request, cancellationToken).ConfigureAwait(false)).Hits;
+
+    public async Task<SearchOutcome> SearchWithBooksAsync(SearchRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Query);
@@ -33,7 +36,10 @@ public sealed partial class SearchService(
 
         var candidates = await backend.FindCandidatesAsync(embedding, request.Query, bookIds, request.Mode, cancellationToken).ConfigureAwait(false);
         var fused = Rrf.Fuse([candidates.Dense, candidates.Lexical], search.RrfK, [1.0, request.LexicalWeight ?? search.LexicalWeight]);
-        var pool = fused.Take(request.Rerank ? search.RerankLimit : request.TopK).ToList();
+        // A search already restricted to one book wants that book's best passages, not a cap.
+        var perBook = request.Books is { Count: 1 } ? 0 : search.MaxHitsPerBook;
+        // The cap needs candidates beyond topK to fill from other books, so the unreranked pool is widened to the rerank size.
+        var pool = fused.Take(request.Rerank || perBook > 0 ? Math.Max(request.TopK, search.RerankLimit) : request.TopK).ToList();
         var chunks = await backend.LoadChunksAsync(pool.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false);
 
         IEnumerable<(ChunkRecord Chunk, double Score)>? ranked = null;
@@ -59,15 +65,21 @@ public sealed partial class SearchService(
             ranked = pool.Where(p => byId.ContainsKey(p.Id)).Select(p => (byId[p.Id], p.Score));
         }
 
-        var hits = ranked
-            .Take(request.TopK)
+        var rankedList = ranked.ToList();
+        var booksMatched = rankedList
+            .GroupBy(h => h.Chunk.Book, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new BookMatch(g.Key, g.First().Chunk.BookTitle, g.Max(h => h.Score), g.Count()))
+            .OrderByDescending(b => b.BestScore)
+            .ToList();
+
+        var hits = BookDiversity.Cap(rankedList, h => h.Chunk.Book, perBook, request.TopK)
             .Select(h => new SearchHit(h.Chunk.Book, h.Chunk.BookTitle, h.Chunk.Chapter, h.Chunk.HeadingPath, h.Chunk.Ordinal, h.Score, Excerpt.Of(h.Chunk.Content, search.ExcerptChars)))
             .ToList();
 
         var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         LibraryMetrics.SearchDuration.Record(elapsedMs, new KeyValuePair<string, object?>("mode", request.Mode.ToString()), new KeyValuePair<string, object?>("rerank", request.Rerank));
         Log.Searched(logger, request.Mode, request.Rerank, candidates.Dense.Count, candidates.Lexical.Count, fused.Count, hits.Count, elapsedMs);
-        return hits;
+        return new SearchOutcome(hits, booksMatched);
     }
 
     private async Task<IReadOnlyList<int>?> ResolveBooksAsync(IReadOnlyList<string>? slugs, CancellationToken cancellationToken)

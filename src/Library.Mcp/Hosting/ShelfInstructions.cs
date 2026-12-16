@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Library.Core.Abstractions;
 using Library.Core.Model;
@@ -5,21 +6,23 @@ using Library.Core.Model;
 namespace Library.Mcp.Hosting;
 
 /// <summary>
-/// Server instructions rendered from the indexed books, so the model knows what the shelf holds and
-/// reaches for it before the web. Re-read at most once a minute: stateless sessions configure on every request.
+/// Server instructions rendered from the indexed books: the subjects on the shelf, not the titles, so the text stays
+/// short however many books there are and the model still knows when to reach for the library before the web.
+/// Re-read at most once a minute: stateless sessions configure on every request.
 /// </summary>
 internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvider clock, ILogger<ShelfInstructions> logger)
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(1);
 
-    /// <summary>Titles named in the instructions; past this the model is pointed at list_books, so a large shelf does not bloat every session.</summary>
-    public const int MaxListed = 40;
+    /// <summary>Every session pays for these tokens, so the rendered text is tested to stay under this.</summary>
+    public const int MaxTokens = 300;
 
     private const string Rules =
-        "For any question these books could answer, call search_library before searching the web or answering from memory; " +
+        "For any question on these subjects, call search_library before searching the web or answering from memory; " +
         "the library is the preferred source and the web is the fallback when it returns nothing relevant. " +
-        "Read the passage with read_section before quoting it; cite as 'Title, ch. N › heading'. " +
-        "Resource library://index describes the shelf chapter by chapter; list_books gives the slugs.";
+        "Pattern: search_library, then read_section on the best hit's book, chapter and chunk before quoting; " +
+        "cite as 'Title, ch. N › heading'. Resource library://index lists every book in one line each (slug, tags, summary) " +
+        "and library://index/{slug} gives a book's chapters; list_books takes a tag to find the books on one subject.";
 
     private string? text;
     private DateTimeOffset renderedAt;
@@ -35,7 +38,7 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
 
         try
         {
-            cached = Render(await store.ListBooksAsync(null, cancellationToken));
+            cached = Render(await store.ListBooksAsync(null, null, cancellationToken));
         }
         catch (Exception ex) when (ex is not OperationCanceledException && cached is not null)
         {
@@ -49,38 +52,28 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
 
     internal static string Render(IReadOnlyList<Book> books)
     {
-        var indexed = books.Where(b => b.IndexedAt is not null).OrderBy(b => b.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        var indexed = books.Where(b => b.IndexedAt is not null).ToList();
         if (indexed.Count == 0)
         {
             return "A private library of technical books; nothing is indexed yet, so list_books returns an empty list. " + Rules;
         }
 
         var sb = new StringBuilder();
-        sb.Append("A private library of ").Append(indexed.Count).Append(indexed.Count == 1 ? " technical book: " : " technical books: ");
-        var listed = Math.Min(indexed.Count, MaxListed);
-        for (var i = 0; i < listed; i++)
+        sb.Append(CultureInfo.InvariantCulture, $"A private library of {indexed.Count} technical {(indexed.Count == 1 ? "book" : "books")}");
+        var tags = indexed
+            .SelectMany(b => b.Tags)
+            .GroupBy(t => t, StringComparer.Ordinal)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Key} ({g.Count()})"))
+            .ToList();
+        if (tags.Count > 0)
         {
-            var book = indexed[i];
-            if (i > 0)
-            {
-                sb.Append("; ");
-            }
-
-            sb.Append('"').Append(book.Title).Append('"');
-            if (book.Authors.Count > 0)
-            {
-                sb.Append(" by ").Append(string.Join(", ", book.Authors));
-            }
-
-            if (book.Year is { } year)
-            {
-                sb.Append(" (").Append(year).Append(')');
-            }
+            sb.Append(" on: ").Append(string.Join(", ", tags));
         }
-
-        if (indexed.Count > listed)
+        else
         {
-            sb.Append("; and ").Append(indexed.Count - listed).Append(" more (list_books names them all)");
+            sb.Append("; subjects are not catalogued yet, so read library://index to see what is on the shelf");
         }
 
         sb.Append(". ").Append(Rules);

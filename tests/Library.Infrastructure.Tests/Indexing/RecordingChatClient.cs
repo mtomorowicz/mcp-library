@@ -18,6 +18,12 @@ public sealed class RecordingChatClient : IChatCompletionClient
             throw new HttpRequestException("model down");
         }
 
+        if (systemPrompt.StartsWith("You catalogue", StringComparison.Ordinal))
+        {
+            var title = userPrompt.Split('\n')[0]["Book: ".Length..];
+            return Task.FromResult("```json\n{\"summary\": \"Entry for " + title.Replace("\"", "", StringComparison.Ordinal) + ".\", \"tags\": [\"Agents\", \"not-a-tag\", \"rag\", \"agents\"]}\n```");
+        }
+
         var chapterLine = userPrompt.Split('\n').First(l => l.StartsWith("Chapter ", StringComparison.Ordinal));
         return Task.FromResult($"\"Summary of {chapterLine[(chapterLine.IndexOf(':', StringComparison.Ordinal) + 2)..]}.\"\n\nSecond line to drop.");
     }
