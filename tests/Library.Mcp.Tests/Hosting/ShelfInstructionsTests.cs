@@ -30,6 +30,20 @@ public sealed class ShelfInstructionsTests
         text.ShouldContain("search_library");
     }
 
+    [Fact]
+    public void A_large_shelf_names_the_first_titles_and_counts_the_rest()
+    {
+        var books = Enumerable.Range(1, ShelfInstructions.MaxListed + 7)
+            .Select(i => Book($"b{i}", $"Book {i:D3}", [], 2020, indexed: true))
+            .ToList();
+
+        var text = ShelfInstructions.Render(books);
+
+        text.ShouldStartWith($"A private library of {books.Count} technical books: \"Book 001\" (2020);");
+        text.ShouldContain($"\"Book {ShelfInstructions.MaxListed:D3}\" (2020); and 7 more (list_books names them all).");
+        text.ShouldNotContain($"Book {ShelfInstructions.MaxListed + 1:D3}");
+    }
+
     private static Book Book(string slug, string title, string[] authors, int? year, bool indexed) =>
         new(1, slug, title, authors, year, "en", "sha", indexed ? "bge-m3" : null, indexed ? 2 : null, indexed ? DateTimeOffset.UtcNow : null);
 }

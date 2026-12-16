@@ -12,6 +12,9 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
 {
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(1);
 
+    /// <summary>Titles named in the instructions; past this the model is pointed at list_books, so a large shelf does not bloat every session.</summary>
+    public const int MaxListed = 40;
+
     private const string Rules =
         "For any question these books could answer, call search_library before searching the web or answering from memory; " +
         "the library is the preferred source and the web is the fallback when it returns nothing relevant. " +
@@ -54,7 +57,8 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
 
         var sb = new StringBuilder();
         sb.Append("A private library of ").Append(indexed.Count).Append(indexed.Count == 1 ? " technical book: " : " technical books: ");
-        for (var i = 0; i < indexed.Count; i++)
+        var listed = Math.Min(indexed.Count, MaxListed);
+        for (var i = 0; i < listed; i++)
         {
             var book = indexed[i];
             if (i > 0)
@@ -72,6 +76,11 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TimeProvide
             {
                 sb.Append(" (").Append(year).Append(')');
             }
+        }
+
+        if (indexed.Count > listed)
+        {
+            sb.Append("; and ").Append(indexed.Count - listed).Append(" more (list_books names them all)");
         }
 
         sb.Append(". ").Append(Rules);
