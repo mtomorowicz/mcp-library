@@ -21,7 +21,7 @@ scripts/ingest.sh reindex --reason chunker
 `search` runs the same retrieval `search_library` uses:
 
 1. The query is embedded.
-2. One SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work).
+2. One SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery` with the English configuration, so quotes, `-term` and `OR` work; chunks matching every term come first, then partial matches).
 3. The two lists are fused by reciprocal rank fusion.
 4. The top 20 go through the bge-reranker-v2-m3 cross-encoder.
 5. The best `--top` hits come back with an excerpt.

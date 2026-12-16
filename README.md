@@ -12,7 +12,7 @@ It runs on your own hardware: the embedding and reranking models run on a local 
 4. Add books: copy EPUB or PDF files into `<data root>/raw` and run `scripts/add-books.sh`.
 5. Connect a client: `scripts/register-claude.sh <server>` registers the library in Claude Code.
 
-`dotnet test` runs the suites. The Testcontainers suites need Docker, the `Converter` category needs `pandoc` and `pdftotext` on `PATH`, and `Live` and `Eval` need the running stack and skip otherwise.
+`dotnet test` runs the suites. The Testcontainers suites need Docker, the `Converter` category needs `pandoc` and `pdftotext` on `PATH`, and the `Eval` category needs the running stack and an indexed shelf and skips otherwise.
 
 ## Scripts
 

@@ -76,7 +76,7 @@ A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; 
 
 ## The data root
 
-`LIBRARY_DATA_ROOT` on the host is `/data/library` inside the containers; paths stored in the database are relative to it. A `README.md` in the data root names what each folder is for.
+`LIBRARY_DATA_ROOT` on the host is `/data/library` inside the containers; paths stored in the database are relative to it. The service creates the folders it needs; a short `README.md` in the data root saying what each folder is for and which ones are backed up is worth keeping by hand, since the folder is outside the repository.
 
 | Folder | What | Backup |
 |---|---|---|
