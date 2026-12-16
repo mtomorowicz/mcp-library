@@ -86,6 +86,8 @@ Register it in Claude Code (replace the token with the value from `deploy/.env`)
 claude mcp add --transport http library http://localhost:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
 ```
 
+The server's instructions, sent to the client on every session, list the indexed books with authors and year and tell the model to search the library before the web for anything those books could cover. The list is re-read from the database at most once a minute, so a newly indexed book appears without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
+
 Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). Results come back as structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk and `truncatedAtChunk` when the token budget cut it short.
 
 Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records `library.search.duration` and `library.rerank.duration`.

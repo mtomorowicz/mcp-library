@@ -26,6 +26,16 @@ public sealed class LibraryToolsTests(McpServerFixture server)
     }
 
     [Fact]
+    public void Server_instructions_name_every_indexed_book_so_the_model_knows_when_to_use_the_library()
+    {
+        var instructions = server.Client.ServerInstructions.ShouldNotBeNull();
+
+        instructions.ShouldContain("\"Alice's Adventures in Wonderland\"");
+        instructions.ShouldContain("\"Flatland: A Romance of Many Dimensions\"");
+        instructions.ShouldContain("before searching the web");
+    }
+
+    [Fact]
     public async Task Search_returns_located_hits_with_excerpts_as_structured_content()
     {
         var result = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "rabbit hole", ["mode"] = "lexical", ["topK"] = 3 });

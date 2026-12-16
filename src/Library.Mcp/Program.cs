@@ -4,6 +4,7 @@ using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Telemetry;
 using Library.Mcp.Hosting;
 using Library.Mcp.Tools;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using OpenTelemetry.Metrics;
@@ -21,12 +22,18 @@ builder.Services.AddOptions<McpOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ShelfInstructions>();
 builder.Services.AddMcpServer(options =>
     {
         options.ServerInfo = new() { Name = "mcp-library", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0" };
-        options.ServerInstructions = "A private library of technical books. Start with search_library; read the passage with read_section before quoting it; cite as 'Title, ch. N › heading'. Resource library://index describes what the library holds.";
     })
-    .WithHttpTransport(options => options.Stateless = true)
+    .WithHttpTransport(options =>
+    {
+        options.Stateless = true;
+        options.ConfigureSessionOptions = async (context, options, cancellationToken) =>
+            options.ServerInstructions = await context.RequestServices.GetRequiredService<ShelfInstructions>().GetAsync(cancellationToken);
+    })
     .WithTools<LibraryTools>(JsonSerializerOptions.Web)
     .WithResources<LibraryResources>();
 
