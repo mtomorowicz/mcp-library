@@ -1,28 +1,32 @@
-using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Library.Core.Text;
 
-/// <summary>What identifies a book across formats and editions: an ISBN when both sides carry one, otherwise a fuzzy match on the normalised title and first author.</summary>
-public sealed record BookIdentity(string Title, string? FirstAuthor, string? Isbn13)
+/// <summary>What identifies a book across formats and editions: a shared ISBN, otherwise a fuzzy match on the normalised title and first author.</summary>
+/// <param name="Isbn13s">Every ISBN known for this copy, normalised to 13 digits; a PDF's copyright page lists the print, PDF and EPUB numbers together.</param>
+public sealed record BookIdentity(string Title, string? FirstAuthor, IReadOnlyList<string> Isbn13s)
 {
     public const double TitleThreshold = 0.92;
 
-    public static BookIdentity From(string title, IReadOnlyList<string> authors, string? isbn) =>
-        new(title, authors.Count > 0 ? authors[0] : null, Isbn.ToIsbn13(isbn));
+    public static BookIdentity From(string title, IReadOnlyList<string> authors, string? isbn) => FromAll(title, authors, [isbn]);
+
+    public static BookIdentity FromAll(string title, IReadOnlyList<string> authors, IEnumerable<string?> isbns) =>
+        new(title, authors.Count > 0 ? authors[0] : null, isbns.Select(Isbn.ToIsbn13).OfType<string>().Distinct(StringComparer.Ordinal).ToList());
 
     /// <summary>
-    /// Same ISBN-13 decides on its own. Without one on both sides, the normalised titles must reach the threshold and the
-    /// normalised first authors must too (or both be missing): "Inside AI" the PDF and "Inside AI" the EPUB, not two unrelated
+    /// A shared ISBN-13 decides on its own. Otherwise the normalised titles must reach the threshold and the normalised
+    /// first authors must too (or both be missing): "Inside AI" the PDF and "Inside AI" the EPUB, not two unrelated
     /// "Introduction to..." books by different people. When only one side carries the subtitle, the main titles are compared
-    /// instead, but then the author has to match.
+    /// instead, but then the author has to match. Different ISBNs do not rule a match out: a PDF often lists only its print
+    /// number while the EPUB carries the e-book one.
     /// </summary>
     public bool IsSameBookAs(BookIdentity other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        if (Isbn13 is not null && other.Isbn13 is not null)
+        if (Isbn13s.Count > 0 && other.Isbn13s.Count > 0 && Isbn13s.Intersect(other.Isbn13s, StringComparer.Ordinal).Any())
         {
-            return string.Equals(Isbn13, other.Isbn13, StringComparison.Ordinal);
+            return true;
         }
 
         var authors = FirstAuthor is null || other.FirstAuthor is null
@@ -75,7 +79,7 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, string? Isb
     }
 }
 
-public static class Isbn
+public static partial class Isbn
 {
     /// <summary>Digits only; a valid ISBN-10 is converted so both forms of one book compare equal. Anything else is null.</summary>
     public static string? ToIsbn13(string? isbn)
@@ -96,13 +100,75 @@ public static class Isbn
             return null;
         }
 
-        var core = "978" + digits[..9];
+        return "978" + digits[..9] + CheckDigit13("978" + digits[..9]);
+    }
+
+    /// <summary>
+    /// The ISBNs printed in free text, such as a copyright page, normalised to 13 digits in order of appearance. A 13-digit
+    /// number must start with 978 or 979 and check out; a 10-digit one must follow the word ISBN and check out, because
+    /// ten digits with a valid check digit occur by chance in ordinary numbers.
+    /// </summary>
+    public static IReadOnlyList<string> FindAll(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var found = new List<string>();
+        foreach (Match match in Candidate().Matches(text))
+        {
+            var raw = match.Groups["isbn"].Value;
+            var digits = new string(raw.Where(c => char.IsAsciiDigit(c) || c is 'X' or 'x').Select(char.ToUpperInvariant).ToArray());
+            string? isbn13 = digits.Length switch
+            {
+                13 when digits.StartsWith("978", StringComparison.Ordinal) || digits.StartsWith("979", StringComparison.Ordinal) => IsValid13(digits) ? digits : null,
+                10 when match.Groups["label"].Success => IsValid10(digits) ? ToIsbn13(digits) : null,
+                _ => null,
+            };
+            if (isbn13 is not null && !found.Contains(isbn13, StringComparer.Ordinal))
+            {
+                found.Add(isbn13);
+            }
+        }
+
+        return found;
+    }
+
+    private static bool IsValid13(string digits)
+    {
+        if (digits.Length != 13 || !digits.All(char.IsAsciiDigit))
+        {
+            return false;
+        }
+
+        return digits[12] == CheckDigit13(digits[..12]);
+    }
+
+    private static bool IsValid10(string digits)
+    {
+        if (digits.Length != 10 || !digits[..9].All(char.IsAsciiDigit) || !(char.IsAsciiDigit(digits[9]) || digits[9] == 'X'))
+        {
+            return false;
+        }
+
+        var sum = 0;
+        for (var i = 0; i < 9; i++)
+        {
+            sum += (digits[i] - '0') * (10 - i);
+        }
+
+        sum += digits[9] == 'X' ? 10 : digits[9] - '0';
+        return sum % 11 == 0;
+    }
+
+    private static char CheckDigit13(string twelve)
+    {
         var sum = 0;
         for (var i = 0; i < 12; i++)
         {
-            sum += (core[i] - '0') * (i % 2 == 0 ? 1 : 3);
+            sum += (twelve[i] - '0') * (i % 2 == 0 ? 1 : 3);
         }
 
-        return core + ((10 - sum % 10) % 10).ToString(CultureInfo.InvariantCulture);
+        return (char)('0' + (10 - sum % 10) % 10);
     }
+
+    [GeneratedRegex(@"(?<label>ISBN(?:-1[03])?[:\s]*)?(?<![\dX-])(?<isbn>97[89][-\s]?\d{1,5}[-\s]?\d{1,7}[-\s]?\d{1,7}[-\s]?\d|\d{1,5}[-\s]?\d{1,7}[-\s]?\d{1,7}[-\s]?[\dX])(?![\dX-])", RegexOptions.IgnoreCase)]
+    private static partial Regex Candidate();
 }

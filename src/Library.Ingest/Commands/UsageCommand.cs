@@ -11,7 +11,21 @@ internal static class UsageCommand
 
     public static Command Create(IServiceProvider services)
     {
-        var since = new Option<DateTimeOffset?>("--since") { Description = "Start of the period (date or date-time, UTC unless an offset is given). Default: seven days ago." };
+        var since = new Option<DateTimeOffset?>("--since")
+        {
+            Description = "Start of the period (date or date-time, UTC unless an offset is given). Default: seven days ago.",
+            CustomParser = result =>
+            {
+                var text = result.Tokens.Single().Value;
+                if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+                {
+                    return parsed;
+                }
+
+                result.AddError($"'{text}' is not a date or date-time");
+                return null;
+            },
+        };
         var command = new Command("usage", "How the MCP tools were used: calls per tool per day, top queries, searches followed by a read, sessions without a call.")
         {
             since,

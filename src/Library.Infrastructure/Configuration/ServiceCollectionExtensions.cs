@@ -113,6 +113,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddLibraryConversion(this IServiceCollection services)
     {
         services.AddSingleton<ProcessRunner>();
+        services.AddSingleton<PdfText>();
         services.AddSingleton<IConverter, EpubConverter>();
         services.AddSingleton<IConverter, MarkerConverter>();
         services.AddSingleton<LibraryConverter>();

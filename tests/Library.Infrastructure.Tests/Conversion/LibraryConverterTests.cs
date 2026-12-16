@@ -111,6 +111,25 @@ public sealed class LibraryConverterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_dry_run_plans_every_file_and_writes_nothing()
+    {
+        var md = Path.Combine(root, "md");
+        Directory.CreateDirectory(Path.Combine(md, "flatland"));
+        BookManifestFile.Write(Path.Combine(md, "flatland"), Manifest("flatland", "sha-of-another-epub", "Flatland: A Romance of Many Dimensions", ["Edwin Abbott Abbott"], BookFormat.Epub));
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "alice.epub"));
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "flatland.epub"));
+
+        var reports = await Converter().ConvertAsync(raw, md, force: false, dryRun: true, CancellationToken.None);
+
+        reports.Select(r => (Path.GetFileName(r.Source), r.Outcome)).ShouldBe([("alice.epub", ConversionOutcome.Planned), ("flatland.epub", ConversionOutcome.Duplicate)]);
+        reports[0].Slug.ShouldBe("alice-s-adventures-in-wonderland");
+        reports[0].Note.ShouldBe("would convert as alice-s-adventures-in-wonderland");
+        Directory.Exists(Path.Combine(md, "alice-s-adventures-in-wonderland")).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Epubs_convert_in_parallel_and_reports_keep_the_source_order()
     {
         var raw = Path.Combine(root, "raw");
@@ -146,10 +165,10 @@ public sealed class LibraryConverterTests : IDisposable
 
         public int MaxConcurrent { get; private set; }
 
-        public BookProbe Probe(string sourcePath)
+        public ValueTask<BookProbe> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
         {
             var metadata = EpubPackage.Open(sourcePath).Metadata;
-            return new BookProbe(metadata.Title, metadata.Creators, metadata.Isbn);
+            return ValueTask.FromResult(new BookProbe(metadata.Title, metadata.Creators, metadata.Isbn is null ? [] : [metadata.Isbn]));
         }
 
         public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)

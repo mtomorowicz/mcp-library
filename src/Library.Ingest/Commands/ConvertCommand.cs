@@ -16,9 +16,11 @@ internal static class ConvertCommand
             Arity = ArgumentArity.ZeroOrOne,
         };
         var forceOption = new Option<bool>("--force") { Description = "Convert again even when the source hash already has a manifest, and convert duplicates under a numbered slug instead of skipping them" };
+        var dryRunOption = new Option<bool>("--dry-run") { Description = "Hash and probe every file and print what would happen (Planned, Unchanged, Duplicate) without converting anything" };
         var command = new Command("convert", "Convert raw EPUB and PDF files into chapter Markdown under <DataRoot>/md. Already converted files are skipped by content hash; another copy of a book on the shelf (same ISBN, or near-identical title and author) is reported as a duplicate, except that an EPUB replaces a PDF of the same book under its slug.");
         command.Add(pathArgument);
         command.Add(forceOption);
+        command.Add(dryRunOption);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             var options = services.GetRequiredService<IOptions<LibraryOptions>>().Value;
@@ -30,7 +32,7 @@ internal static class ConvertCommand
                 return 2;
             }
 
-            var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, parseResult.GetValue(forceOption), cancellationToken);
+            var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, parseResult.GetValue(forceOption), parseResult.GetValue(dryRunOption), cancellationToken);
             foreach (var report in reports)
             {
                 var detail = report.Outcome switch
@@ -38,6 +40,7 @@ internal static class ConvertCommand
                     ConversionOutcome.Converted => $"{report.Slug} ({report.Chapters} chapters{(report.Note is null ? "" : "; " + report.Note)})",
                     ConversionOutcome.Unchanged => $"{report.Slug} (unchanged)",
                     ConversionOutcome.Duplicate => report.Note ?? "duplicate",
+                    ConversionOutcome.Planned => report.Note ?? "would convert",
                     ConversionOutcome.Unsupported => report.Error ?? "unsupported",
                     _ => report.Error ?? "failed",
                 };

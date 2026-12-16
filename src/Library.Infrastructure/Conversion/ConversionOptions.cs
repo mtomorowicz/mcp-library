@@ -13,6 +13,9 @@ public sealed record ConversionOptions
     [Required]
     public string MarkerPath { get; init; } = "marker_single";
 
+    /// <summary>poppler's pdftotext, used only to read a PDF's first pages for ISBNs and a title before conversion; without it a PDF is identified by its Info dictionary alone.</summary>
+    public string PdftotextPath { get; init; } = "pdftotext";
+
     /// <summary>Recorded in PDF manifests. The conversion image sets it from the pinned pip version; a host install leaves it unknown.</summary>
     public string MarkerVersion { get; init; } = "unknown";
 

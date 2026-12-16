@@ -17,10 +17,10 @@ internal sealed partial class EpubConverter(
 {
     public BookFormat Format => BookFormat.Epub;
 
-    public BookProbe Probe(string sourcePath)
+    public ValueTask<BookProbe> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
     {
         var metadata = EpubPackage.Open(sourcePath).Metadata;
-        return new BookProbe(TitleOf(metadata, sourcePath), metadata.Creators, metadata.Isbn);
+        return ValueTask.FromResult(new BookProbe(TitleOf(metadata, sourcePath), metadata.Creators, metadata.Isbn is null ? [] : [metadata.Isbn]));
     }
 
     private static string TitleOf(EpubMetadata metadata, string sourcePath) =>

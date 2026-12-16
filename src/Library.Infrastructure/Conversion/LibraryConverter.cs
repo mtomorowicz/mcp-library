@@ -12,11 +12,12 @@ public enum ConversionOutcome
     Converted,
     Unchanged,
     Duplicate,
+    Planned,
     Unsupported,
     Failed,
 }
 
-/// <param name="Note">What happened beyond the outcome: the slug a duplicate repeats, or the PDF an EPUB replaced.</param>
+/// <param name="Note">What happened beyond the outcome: the slug a duplicate repeats, the PDF an EPUB replaced, or the slug a dry run would write.</param>
 public sealed record ConversionReport(string Source, ConversionOutcome Outcome, string? Slug, int Chapters, string? Error, string? Note = null);
 
 /// <summary>
@@ -27,7 +28,11 @@ public sealed record ConversionReport(string Source, ConversionOutcome Outcome, 
 /// </summary>
 public sealed partial class LibraryConverter(IEnumerable<IConverter> converters, IOptions<ConversionOptions> options, ILogger<LibraryConverter> logger)
 {
-    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, CancellationToken cancellationToken) =>
+        ConvertAsync(pathOrDirectory, markdownRoot, force, dryRun: false, cancellationToken);
+
+    /// <param name="dryRun">Plan only: every file is hashed and probed and reported, but nothing is converted or written.</param>
+    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, CancellationToken cancellationToken)
     {
         var sources = Directory.Exists(pathOrDirectory)
             ? Directory.EnumerateFiles(pathOrDirectory).Order(StringComparer.OrdinalIgnoreCase).ToList()
@@ -58,6 +63,16 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             {
                 reports[i] = report;
             }
+        }
+
+        if (dryRun)
+        {
+            foreach (var plan in planned)
+            {
+                reports[plan.Index] = new ConversionReport(plan.Source, ConversionOutcome.Planned, plan.Slug, 0, null, plan.Note ?? $"would convert as {plan.Slug}");
+            }
+
+            return reports.Select(r => r!).ToList();
         }
 
         var epubs = planned.Where(p => p.Converter.Format == BookFormat.Epub).ToList();
@@ -92,8 +107,8 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
                 return (new ConversionReport(source, ConversionOutcome.Unchanged, existing.Book.Slug, existing.Chapters.Count, null), null);
             }
 
-            var probe = converter.Probe(source);
-            var identity = BookIdentity.From(probe.Title, probe.Authors, probe.Isbn);
+            var probe = await converter.ProbeAsync(source, cancellationToken).ConfigureAwait(false);
+            var identity = BookIdentity.FromAll(probe.Title, probe.Authors, probe.Isbns);
 
             var earlier = planned.FirstOrDefault(p => p.Identity.IsSameBookAs(identity));
             if (earlier is not null)

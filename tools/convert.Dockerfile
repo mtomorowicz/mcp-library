@@ -6,7 +6,7 @@ ARG PANDOC_VERSION=3.14
 ARG MARKER_VERSION=2.2.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+ && apt-get install -y --no-install-recommends curl ca-certificates poppler-utils \
  && curl -fsSL -o /tmp/pandoc.deb "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb" \
  && dpkg -i /tmp/pandoc.deb \
  && rm -f /tmp/pandoc.deb \

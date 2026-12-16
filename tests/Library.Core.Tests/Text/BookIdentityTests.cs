@@ -21,10 +21,12 @@ public sealed class BookIdentityTests
         Isbn.ToIsbn13("978-0-306-40615-7").ShouldBe("9780306406157");
         Isbn.ToIsbn13("urn:uuid:1234").ShouldBeNull();
 
-        var pdf = BookIdentity.From("Inside AI", ["Akli Adjaoute"], "9781633436671");
-        var epub = BookIdentity.From("Inside AI: Over 60 years of research", ["Dr. Akli Adjaoute"], "978-1-63343-667-1");
+        var pdf = BookIdentity.FromAll("Inside AI", ["Akli Adjaoute"], ["9781633436671", "9781633430402"]);
+        var epub = BookIdentity.From("Inside AI: Over 60 years of research", ["Dr. Akli Adjaoute"], "978-1-63343-040-2");
         pdf.IsSameBookAs(epub).ShouldBeTrue();
-        pdf.IsSameBookAs(epub with { Isbn13 = "9781617298745" }).ShouldBeFalse();
+        BookIdentity.From("Some Book", ["A. Writer"], "9781633436671").IsSameBookAs(BookIdentity.From("Another Book", ["B. Writer"], "9781617298745")).ShouldBeFalse();
+        // Different numbers alone do not separate two copies: a PDF may list only its print ISBN.
+        BookIdentity.From("Same Book", ["A. Writer"], "9781633436671").IsSameBookAs(BookIdentity.From("Same Book", ["A. Writer"], "9781617298745")).ShouldBeTrue();
     }
 
     [Fact]
@@ -62,6 +64,20 @@ public sealed class BookIdentityTests
     public void Author_fields_split_into_names(string field, string[] expected)
     {
         AuthorNames.Split(field).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Isbns_are_found_in_copyright_text_and_normalised_to_thirteen_digits()
+    {
+        const string page = """
+            Copyright 2031 by Ada Fixture. Published simultaneously in Canada.
+            ISBN 979-8-9900000-0-1 (paperback); ISBN 978-1-394-37314-7 (ePDF)
+            ISBN-10: 9-9000-0000-5 (ebook)  Library of Congress 2031900123
+            Set in 10/12 pt, 978 pages, order 9781234567890 is not a book (bad check digit) and 1234567890 has no label.
+            """;
+
+        Isbn.FindAll(page).ShouldBe(["9798990000001", "9781394373147", "9789900000006"]);
+        Isbn.FindAll("nothing here 2031 or 1000000").ShouldBeEmpty();
     }
 
     [Fact]
