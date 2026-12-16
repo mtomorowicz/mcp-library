@@ -41,6 +41,11 @@ services:
     volumes: !override
       - ${LIBRARY_DATA_ROOT:?set LIBRARY_DATA_ROOT in deploy/.env}:/data/library:ro
 
+  backup:
+    volumes: !override
+      - ./backup/backup.sh:/backup/backup.sh:ro
+      - ${LIBRARY_DATA_ROOT}/backups:/backups
+
   library-ingest:
     environment:
       CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID}

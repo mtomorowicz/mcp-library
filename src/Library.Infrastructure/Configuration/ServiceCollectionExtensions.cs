@@ -8,6 +8,7 @@ using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Search;
+using Library.Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -99,6 +100,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISearchBackend, PostgresSearchBackend>();
         services.AddSingleton<SearchService>();
         services.AddSingleton<SectionReader>();
+        services.AddSingleton<IndexStatistics>();
         DapperTypeHandlers.Register();
         return services;
     }

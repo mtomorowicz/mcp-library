@@ -7,7 +7,7 @@ public static class LibraryMetrics
 {
     public const string MeterName = "Library";
 
-    private static readonly Meter Meter = new(MeterName);
+    internal static readonly Meter Meter = new(MeterName);
 
     public static readonly Histogram<double> SearchDuration = Meter.CreateHistogram<double>(
         "library.search.duration", unit: "ms", description: "End-to-end search_library latency, by mode and rerank flag");

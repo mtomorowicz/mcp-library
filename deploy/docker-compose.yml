@@ -24,7 +24,8 @@ services:
     # 86 = CUDA compute capability 8.6 (RTX 3090); :latest is the A100 build and will not start on a 3090.
     image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
     # --auto-truncate: an input over the model window is cut instead of failing the whole batch with 413.
-    command: --model-id BAAI/bge-m3 --max-batch-tokens 32768 --max-client-batch-size 64 --auto-truncate
+    # EMBED_MODEL must agree with Models__EmbedModel below; changing it means `reindex --reason model`.
+    command: --model-id ${EMBED_MODEL:-BAAI/bge-m3} --max-batch-tokens 32768 --max-client-batch-size 64 --auto-truncate
     volumes:
       - /data/models/tei:/data
     ports:
@@ -74,6 +75,7 @@ services:
     environment:
       PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
       Models__EmbedUrl: http://tei-embed
+      Models__EmbedModel: ${EMBED_MODEL:-BAAI/bge-m3}
       Models__RerankUrl: http://tei-rerank
     volumes:
       - /data/library:/data/library:ro
@@ -101,6 +103,7 @@ services:
     environment:
       PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
       Models__EmbedUrl: http://tei-embed
+      Models__EmbedModel: ${EMBED_MODEL:-BAAI/bge-m3}
       Models__RerankUrl: http://tei-rerank
       Library__DataRoot: /data/library
     volumes:
@@ -118,6 +121,23 @@ services:
         condition: service_healthy
       tei-embed:
         condition: service_healthy
+
+  backup:
+    # Nightly pg_dump; `docker compose run --rm backup once` dumps immediately. See README, Operations.
+    image: pgvector/pgvector:pg17
+    entrypoint: ["/bin/sh", "/backup/backup.sh"]
+    command: ["loop"]
+    environment:
+      PGPASSWORD: ${PG_PASSWORD}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup/backup.sh:/backup/backup.sh:ro
+      - /data/library/backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   marker-models:

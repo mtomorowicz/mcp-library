@@ -106,3 +106,51 @@ The server's instructions, sent to the client on every session, list the indexed
 Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). Results come back as structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk and `truncatedAtChunk` when the token budget cut it short.
 
 Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records `library.search.duration` and `library.rerank.duration`.
+
+## Operations
+
+**Backups.** The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `/data/library/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14). The raw and Markdown trees are plain files and belong in the host backup. To dump right now, or before a risky change:
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml run --rm backup once
+```
+
+**Restore drill.** Restore into a scratch database first, compare counts with the live one, then swap only if they agree:
+
+```bash
+docker cp /data/library/backups/library-<stamp>.dump mcp-library-postgres-1:/tmp/restore.dump
+docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 sh -c '
+  psql -U library -d postgres -c "CREATE DATABASE library_restore" &&
+  pg_restore -U library -d library_restore --no-owner /tmp/restore.dump &&
+  psql -U library -d library_restore -c "select count(*) books from book" -c "select count(*) chunks from chunk"'
+```
+
+A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; for a shelf of this size that takes minutes, not hours.
+
+**Switching the embedding model.** `EMBED_MODEL` in `deploy/.env` drives both the TEI container and the model name recorded on every book. Change it, recreate the embedding server, and rebuild every vector:
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d --force-recreate tei-embed
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest reindex --reason model
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml restart library-mcp
+```
+
+The schema column is `halfvec(1024)`, so the new model must produce 1024 dimensions; the hosts refuse to start otherwise. Search results are wrong between the first and second step, so do it in a quiet moment.
+
+**Metrics and dashboard.** Add `deploy/docker-compose.observability.yml` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`). The `mcp-library` dashboard is provisioned from `deploy/grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without that file `library-mcp` exports nothing.
+
+```bash
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -f deploy/docker-compose.observability.yml up -d
+```
+
+**Retrieval evaluation from a workstation.** The `Eval` test category runs against whichever stack the environment points at, so from node A against node B:
+
+```bash
+PG_CONNECTION="Host=nodeb;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" \
+Library__DataRoot=C:/data/library Models__EmbedUrl=http://nodeb:8081 Models__RerankUrl=http://nodeb:8082 \
+dotnet test tests/Library.Infrastructure.Tests -c Release --filter "Category=Eval"
+```
+
+The evaluation set under `<data root>/eval/queries.json` has to exist on the machine running the test; the report lands next to it.
+
+**Full rebuild.** `reindex --reason chunker` drops every chunk and rebuilds from `md/` unattended; afterwards `status` must show no missing chapters and `generate-index` reports every chapter as cached, because the chapter text did not change.
