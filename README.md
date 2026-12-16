@@ -10,24 +10,26 @@ A .NET 10 service that ingests a personal collection of technical books (EPUB an
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
-src/Library.Ingest          CLI: convert | index | reindex | status
+src/Library.Ingest          CLI: convert | index | reindex | status | search | generate-index
 src/Library.Mcp             MCP server (ASP.NET Core, Streamable HTTP)
 tests/                      unit, integration (Testcontainers) and MCP contract tests
-deploy/                     docker compose for the server side
+deploy/                     compose files, backup script, collector/Prometheus/Grafana configs and the dashboard
 tools/                      conversion base image (pandoc + marker)
 ```
 
 ## Quick start
 
 ```bash
-cp deploy/.env.example deploy/.env          # fill in PG_PASSWORD and LIBRARY_TOKEN
+cp deploy/.env.example deploy/.env          # PG_PASSWORD, LIBRARY_TOKEN; for a workstation also TEI_GPU_UUID and LIBRARY_DATA_ROOT
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d
 dotnet test
 ```
 
+The local override is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID. `dotnet test` needs Docker for the Testcontainers suites; the `Converter` category additionally needs `pandoc` on `PATH`, and `Live` and `Eval` need the running stack and skip otherwise.
+
 ## Converting books
 
-Drop EPUB and PDF files into `<data root>/raw` and run the ingest CLI. Conversion writes one Markdown file per chapter, an `assets/` folder and a `book.json` manifest under `<data root>/md/<slug>/`; a file whose hash already has a manifest is skipped.
+Drop EPUB and PDF files into `<data root>/raw` and run the ingest CLI; `convert` takes a path and defaults to that folder. Conversion writes one Markdown file per chapter, an `assets/` folder and a `book.json` manifest under `<data root>/md/<slug>/`; a file whose hash already has a manifest is skipped, and a file that fails is reported with its reason while the rest of the batch continues. Prefer EPUB where a book exists in both formats: pandoc converts it in seconds with clean chapter boundaries, while a PDF goes through marker on the GPU at minutes per book. The shelf is English-only: another language still indexes, but lexical search on it is weak because the text-search configuration is English.
 
 ```bash
 # inside the ingest container (pandoc and marker bundled, GPU for marker)
@@ -50,7 +52,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 
 ## Searching
 
-`search` runs the same retrieval the MCP tool will use: the query is embedded, one SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work), the two lists are fused by reciprocal rank fusion, the top 20 go through the bge-reranker-v2-m3 cross-encoder, and the best `--top` hits come back with an excerpt. `--mode dense|lexical` and `--no-rerank` isolate one channel for comparison.
+`search` runs the same retrieval `search_library` uses: the query is embedded, one SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work), the two lists are fused by reciprocal rank fusion, the top 20 go through the bge-reranker-v2-m3 cross-encoder, and the best `--top` hits come back with an excerpt. `--mode dense|lexical` and `--no-rerank` isolate one channel for comparison.
 
 ```bash
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest search "how does reciprocal rank fusion combine result lists" --book my-book --top 5
@@ -95,17 +97,26 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml u
 curl -s http://localhost:8321/healthz
 ```
 
-Register it in Claude Code (replace the token with the value from `deploy/.env`):
+| Tool | Arguments | Returns |
+|---|---|---|
+| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score and excerpt |
+| `read_section` | `book`, `chapter`, optional `fromChunk`/`toChunk` or `headingPath`, `maxTokens` (default 6 000, max 30 000) | the chapter Markdown, or the requested slice, with `truncatedAtChunk` when cut |
+| `get_toc` | `book` | chapters with ordinal, title, tokens and chunk count |
+| `list_books` | optional `query` substring | slug, title, authors, year, chapter count, indexed time |
+
+Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, an unknown chapter gives the valid range, and an embedding-server outage says to retry in lexical mode. Reranking is best effort; if the reranker is down the fused order is returned.
+
+Register it in Claude Code (replace the token with the value from `deploy/.env`, and `localhost` with the server when it runs elsewhere):
 
 ```bash
 claude mcp add --transport http library http://localhost:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
 ```
 
-The server's instructions, sent to the client on every session, list the indexed books with authors and year and tell the model to search the library before the web for anything those books could cover. The list is re-read from the database at most once a minute, so a newly indexed book appears without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
+The server's instructions, sent to the client on every session, name the indexed books with authors and year (the first 40; beyond that the count and a pointer to `list_books`) and tell the model to search the library before the web for anything those books could cover. The list is re-read from the database at most once a minute, so a newly indexed book appears without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
 
 Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). Results come back as structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk and `truncatedAtChunk` when the token budget cut it short.
 
-Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records `library.search.duration` and `library.rerank.duration`.
+Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records the `library.search.duration` and `library.rerank.duration` histograms and the `library.chunks` (per book) and `library.books` gauges.
 
 ## Deploying to the server
 
@@ -114,16 +125,31 @@ The base compose file is the server stack. Everything host-specific is in `deplo
 ```bash
 git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
 cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
+docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools   # base of the ingest image, ~14 GB, once
 docker compose -f deploy/docker-compose.yml up -d postgres
 docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`.
+The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`. Later updates are `git pull` followed by `docker compose -f deploy/docker-compose.yml up -d --build`.
+
+## Adding books to a running server
+
+Copy the files into `<data root>/raw` on the server and run the four steps through the ingest profile. Each is incremental, so the same commands serve a single new book or a batch of fifty:
+
+```bash
+tar czf - -C /path/to/new-books . | ssh <server> 'tar xzf - -C /srv/data/library/raw'
+docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest convert
+docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest index
+docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest generate-index
+docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest status
+```
+
+`convert` skips books it has already done and lists failures with their reason, `index` embeds only new or changed text, `generate-index` summarises only new chapters, and `status` should end with no missing chapters. The MCP server picks the new books up on its own.
 
 ## Operations
 
-**Backups.** The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `/data/library/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14). The raw and Markdown trees are plain files and belong in the host backup. To dump right now, or before a risky change:
+**Backups.** The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `<data root>/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14). The raw and Markdown trees are plain files and belong in the host backup. To dump right now, or before a risky change:
 
 ```bash
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml run --rm backup once
@@ -159,14 +185,18 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 
 On a host that already has Prometheus and Grafana, use `deploy/docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
 
-**Retrieval evaluation from a workstation.** The `Eval` test category runs against whichever stack the environment points at, so from node A against node B:
+**Retrieval evaluation from a workstation.** The `Eval` test category runs against whichever stack the environment points at, so a workstation can score the server (`PG_BIND_ADDRESS` must then be the LAN interface):
 
 ```bash
-PG_CONNECTION="Host=nodeb;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" \
-Library__DataRoot=C:/data/library Models__EmbedUrl=http://nodeb:8081 Models__RerankUrl=http://nodeb:8082 \
+PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" \
+Library__DataRoot=C:/data/library Models__EmbedUrl=http://<server>:8081 Models__RerankUrl=http://<server>:8082 \
 dotnet test tests/Library.Infrastructure.Tests -c Release --filter "Category=Eval"
 ```
 
 The evaluation set under `<data root>/eval/queries.json` has to exist on the machine running the test; the report lands next to it.
 
 **Full rebuild.** `reindex --reason chunker` drops every chunk and rebuilds from `md/` unattended; afterwards `status` must show no missing chapters and `generate-index` reports every chapter as cached, because the chapter text did not change.
+
+## License
+
+See [`LICENSE`](LICENSE).
