@@ -32,6 +32,16 @@ function Invoke-Compose {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
+# compose run for a one-off container; without a terminal on stdin compose must not allocate a TTY.
+function Invoke-ComposeRun {
+    $run = @($args)
+    if ([Console]::IsInputRedirected) {
+        $index = [Array]::IndexOf($run, 'run')
+        if ($index -ge 0) { $run = $run[0..$index] + @('-T') + $run[($index + 1)..($run.Count - 1)] }
+    }
+    Invoke-Compose @run
+}
+
 # The address a client on this machine uses to reach the stack: BIND_ADDRESS, or loopback when it listens everywhere.
 function Get-LocalHost {
     $bind = Get-EnvValue 'BIND_ADDRESS' '127.0.0.1'

@@ -19,15 +19,15 @@ if ($Paths.Count -gt 0) {
 }
 
 if ($DryRun) {
-    Invoke-Compose --profile ingest run --rm library-ingest convert --dry-run
+    Invoke-ComposeRun --profile ingest run --rm library-ingest convert --dry-run
     exit 0
 }
 
-Invoke-Compose --profile ingest run --rm library-ingest convert
-Invoke-Compose --profile ingest run --rm library-ingest index
+Invoke-ComposeRun --profile ingest run --rm library-ingest convert
+Invoke-ComposeRun --profile ingest run --rm library-ingest index
 if (Get-EnvValue 'LITELLM_URL') {
-    Invoke-Compose --profile ingest run --rm library-ingest generate-index
+    Invoke-ComposeRun --profile ingest run --rm library-ingest generate-index
 } else {
     Write-Output 'LITELLM_URL is not set in deploy/.env; skipping generate-index (summaries and tags)'
 }
-Invoke-Compose --profile ingest run --rm library-ingest status
+Invoke-ComposeRun --profile ingest run --rm library-ingest status

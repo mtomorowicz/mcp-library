@@ -24,15 +24,15 @@ if [ $# -gt 0 ]; then
 fi
 
 if [ "$dry_run" -eq 1 ]; then
-  compose --profile ingest run --rm library-ingest convert --dry-run
+  compose_run --profile ingest run --rm library-ingest convert --dry-run
   exit 0
 fi
 
-compose --profile ingest run --rm library-ingest convert
-compose --profile ingest run --rm library-ingest index
+compose_run --profile ingest run --rm library-ingest convert
+compose_run --profile ingest run --rm library-ingest index
 if [ -n "$(env_value LITELLM_URL)" ]; then
-  compose --profile ingest run --rm library-ingest generate-index
+  compose_run --profile ingest run --rm library-ingest generate-index
 else
   echo "LITELLM_URL is not set in deploy/.env; skipping generate-index (summaries and tags)"
 fi
-compose --profile ingest run --rm library-ingest status
+compose_run --profile ingest run --rm library-ingest status

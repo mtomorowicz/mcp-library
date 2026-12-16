@@ -33,6 +33,20 @@ compose() {
   docker compose "${files[@]}" "$@"
 }
 
+# compose run for a one-off container; without a terminal on stdin (ssh batch, cron) compose must not allocate a TTY.
+compose_run() {
+  if [ -t 0 ]; then
+    compose "$@"
+  else
+    local profile=()
+    if [ "${1:-}" = "--profile" ]; then
+      profile=("$1" "$2")
+      shift 2
+    fi
+    compose "${profile[@]}" run -T "${@:2}"
+  fi
+}
+
 # The address a client on this machine uses to reach the stack: BIND_ADDRESS, or loopback when it listens everywhere.
 local_host() {
   local bind

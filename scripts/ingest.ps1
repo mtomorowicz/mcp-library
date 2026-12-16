@@ -6,7 +6,7 @@ param([Parameter(Position = 0, ValueFromRemainingArguments)][string[]]$Arguments
 Assert-EnvFile
 
 if ($Arguments.Count -eq 0) {
-    Invoke-Compose --profile ingest run --rm library-ingest --help
+    Invoke-ComposeRun --profile ingest run --rm library-ingest --help
     exit 2
 }
-Invoke-Compose --profile ingest run --rm library-ingest @Arguments
+Invoke-ComposeRun --profile ingest run --rm library-ingest @Arguments

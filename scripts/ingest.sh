@@ -6,8 +6,8 @@
 require_env
 
 if [ $# -eq 0 ]; then
-  compose --profile ingest run --rm library-ingest --help
+  compose_run --profile ingest run --rm library-ingest --help
   exit 2
 fi
 
-compose --profile ingest run --rm library-ingest "$@"
+compose_run --profile ingest run --rm library-ingest "$@"
