@@ -157,6 +157,8 @@ The schema column is `halfvec(1024)`, so the new model must produce 1024 dimensi
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -f deploy/docker-compose.observability.yml up -d
 ```
 
+On a host that already has Prometheus and Grafana, use `deploy/docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
+
 **Retrieval evaluation from a workstation.** The `Eval` test category runs against whichever stack the environment points at, so from node A against node B:
 
 ```bash
