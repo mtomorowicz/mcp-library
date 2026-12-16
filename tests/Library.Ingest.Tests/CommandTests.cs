@@ -44,8 +44,11 @@ public sealed partial class CommandTests(IngestCliFixture cli)
         alice["chunks"].ShouldBeGreaterThan(30);
         alice["embedded"].ShouldBe(alice["chunks"]);
 
+        Directory.CreateDirectory(Path.Combine(cli.DataRoot, "index"));
+        await File.WriteAllTextAsync(Path.Combine(cli.DataRoot, "index", "INDEX.md"), "# Library\n\n- alice [classic-ai] — A catalogue entry.\n- flatland [classic-ai] — Another one.\n");
         (exit, output) = await cli.RunAsync("status");
         exit.ShouldBe(0);
+        output.ShouldMatch(@"index/INDEX\.md: \d+ tokens, 4 lines");
         var line = output.Split('\n').Single(l => l.StartsWith("alice-s-adventures-in-wonderland", StringComparison.Ordinal));
         line.ShouldContain("epub");
         line.ShouldContain("12/13");

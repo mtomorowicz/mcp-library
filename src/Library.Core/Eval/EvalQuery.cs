@@ -7,7 +7,8 @@ public sealed record EvalTarget(string Book, int Chapter);
 
 /// <param name="Books">Restricts the search to these slugs; null searches the whole shelf.</param>
 /// <param name="Accept">Every chapter that counts as a hit. Empty means any chapter of <paramref name="Books"/> counts.</param>
-public sealed record EvalQuery(string Id, string Query, IReadOnlyList<string>? Books, IReadOnlyList<EvalTarget> Accept, IReadOnlyList<string> Tags)
+/// <param name="Note">An audit finding carried into every report, such as why a miss is accepted as known.</param>
+public sealed record EvalQuery(string Id, string Query, IReadOnlyList<string>? Books, IReadOnlyList<EvalTarget> Accept, IReadOnlyList<string> Tags, string? Note = null)
 {
     public bool Accepts(string book, int chapter) =>
         Accept.Count == 0
@@ -78,13 +79,13 @@ public static class EvalQuerySet
                 throw new FormatException($"{label} needs books or accept");
             }
 
-            queries.Add(new EvalQuery(e.Id, e.Query.Trim(), books, accept, e.Tags ?? []));
+            queries.Add(new EvalQuery(e.Id, e.Query.Trim(), books, accept, e.Tags ?? [], string.IsNullOrWhiteSpace(e.Note) ? null : e.Note.Trim()));
         }
 
         return queries;
     }
 
-    private sealed record Entry(string? Id, string? Query, List<string>? Books, List<Target>? Accept, List<string>? Tags);
+    private sealed record Entry(string? Id, string? Query, List<string>? Books, List<Target>? Accept, List<string>? Tags, string? Note);
 
     private sealed record Target(string? Book, [property: JsonPropertyName("chapter")] int? Chapter);
 }

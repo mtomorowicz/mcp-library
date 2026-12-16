@@ -53,6 +53,16 @@ public static class EvalReportMarkdown
                 var top = m.Hits.Count == 0 ? "—" : $"{m.Hits[0].Book} ch {m.Hits[0].Chapter}";
                 sb.Append(CultureInfo.InvariantCulture, $"| {m.Query.Id} | {Escape(m.Query.Query)} | {RankText(m.Outcome.Rank)} | {RankText(m.Outcome.BookRank)} | {AcceptText(m.Query)} | {top} |\n");
             }
+
+            var known = misses.Where(m => m.Query.Note is not null).ToList();
+            if (known.Count > 0)
+            {
+                sb.Append("\nKnown misses, audited:\n\n");
+                foreach (var m in known)
+                {
+                    sb.Append(CultureInfo.InvariantCulture, $"- **{m.Query.Id}** — {Escape(m.Query.Note!)}\n");
+                }
+            }
         }
 
         sb.Append("\n## Queries\n");
@@ -60,6 +70,10 @@ public static class EvalReportMarkdown
         {
             sb.Append(CultureInfo.InvariantCulture, $"\n### {query.Id} — {Escape(query.Query)}\n\n");
             sb.Append(CultureInfo.InvariantCulture, $"tags: {(query.Tags.Count == 0 ? "—" : string.Join(", ", query.Tags))} · books: {(query.Books is null ? "all" : string.Join(", ", query.Books))} · accept: {AcceptText(query)}\n\n");
+            if (query.Note is not null)
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"note: {Escape(query.Note)}\n\n");
+            }
             sb.Append("| mode | rank | book rank | chapter rank in book | ms |\n|---|---|---|---|---|\n");
             foreach (var run in report.Runs.Where(r => r.Query.Id == query.Id))
             {

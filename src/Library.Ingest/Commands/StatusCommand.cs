@@ -1,3 +1,4 @@
+using Library.Infrastructure.Indexing;
 using System.CommandLine;
 using System.Globalization;
 using Library.Core.Abstractions;
@@ -45,6 +46,16 @@ internal static class StatusCommand
                     Shorten(status?.EmbedModel),
                     status?.IndexedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "not indexed",
                     manifest?.Book.Language ?? "-"));
+            }
+
+            // Decision of Dec 16, 2026: the shelf file stays complete; its size is watched here and revisited past 8k tokens.
+            var indexPath = Path.Combine(options.DataRoot, IndexGenerator.RelativePath);
+            if (File.Exists(indexPath))
+            {
+                var text = await File.ReadAllTextAsync(indexPath, cancellationToken);
+                var tokens = services.GetRequiredService<ITokenCounter>().Count(text);
+                Console.WriteLine();
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0}: {1:N0} tokens, {2} lines (served as library://index; revisit past 8,000 tokens)", IndexGenerator.RelativePath, tokens, text.Count(c => c == '\n')));
             }
 
             return 0;
