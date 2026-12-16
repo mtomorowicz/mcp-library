@@ -10,7 +10,7 @@ A .NET 10 service that ingests a personal collection of technical books (EPUB an
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
-src/Library.Ingest          CLI: convert | index | reindex | status | search | generate-index
+src/Library.Ingest          CLI: convert | index | reindex | status | search | generate-index | remove
 src/Library.Mcp             MCP server (ASP.NET Core, Streamable HTTP)
 tests/                      unit, integration (Testcontainers) and MCP contract tests
 deploy/                     compose files, backup script, collector/Prometheus/Grafana configs and the dashboard
@@ -146,6 +146,8 @@ docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-in
 ```
 
 `convert` skips books it has already done and lists failures with their reason, `index` embeds only new or changed text, `generate-index` summarises only new chapters, and `status` should end with no missing chapters. The MCP server picks the new books up on its own.
+
+A book that should not be on the shelf, or a duplicate (the same title from both an EPUB and a PDF gets a `-2` slug), goes with `remove <slug>`, which drops it from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back.
 
 ## Operations
 

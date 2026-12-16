@@ -166,6 +166,16 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    public async Task<bool> DeleteBookAsync(string slug, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var deleted = await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM book WHERE slug = @slug",
+            new { slug },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return deleted > 0;
+    }
+
     public async Task MarkIndexedAsync(int bookId, string embedModel, int chunkerVersion, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

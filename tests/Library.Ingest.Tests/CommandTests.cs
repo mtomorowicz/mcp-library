@@ -97,6 +97,47 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     }
 
     [Fact]
+    public async Task Remove_drops_a_book_from_the_index_and_optionally_its_markdown()
+    {
+        var spare = Path.Combine(cli.DataRoot, "md", "flatland-copy");
+        CopyDirectory(Path.Combine(cli.DataRoot, "md", "flatland"), spare);
+        var manifest = Path.Combine(spare, "book.json");
+        await File.WriteAllTextAsync(manifest, (await File.ReadAllTextAsync(manifest)).Replace("\"slug\": \"flatland\"", "\"slug\": \"flatland-copy\"", StringComparison.Ordinal));
+        (await cli.RunAsync("index")).ExitCode.ShouldBe(0);
+        (await cli.RunAsync("status")).Output.ShouldContain("flatland-copy");
+
+        var (exit, output) = await cli.RunAsync("remove", "flatland-copy");
+        exit.ShouldBe(0);
+        output.ShouldContain("removed from the index");
+        (await cli.RunAsync("status")).Output.ShouldContain("flatland-copy");
+        Directory.Exists(spare).ShouldBeTrue();
+
+        (exit, output) = await cli.RunAsync("remove", "flatland-copy", "--files");
+        exit.ShouldBe(0);
+        output.ShouldContain("deleted");
+        Directory.Exists(spare).ShouldBeFalse();
+        (await cli.RunAsync("status")).Output.ShouldNotContain("flatland-copy");
+
+        (exit, output) = await cli.RunAsync("remove", "flatland-copy");
+        exit.ShouldBe(2);
+        output.ShouldContain("Nothing");
+    }
+
+    private static void CopyDirectory(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
+
+        foreach (var directory in Directory.GetDirectories(source))
+        {
+            CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
+        }
+    }
+
+    [Fact]
     public async Task Convert_reports_unsupported_files_and_missing_paths()
     {
         var raw = Path.Combine(cli.DataRoot, "raw-cmd");

@@ -30,6 +30,9 @@ public interface ILibraryStore
 
     Task MarkIndexedAsync(int bookId, string embedModel, int chunkerVersion, CancellationToken cancellationToken);
 
+    /// <summary>Removes the book with its chapters and chunks; false when no book has that slug.</summary>
+    Task<bool> DeleteBookAsync(string slug, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(string slug, int chapter, int? fromOrdinal, int? toOrdinal, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken);
