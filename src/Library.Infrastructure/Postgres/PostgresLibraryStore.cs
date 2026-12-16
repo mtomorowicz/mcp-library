@@ -78,13 +78,13 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var rows = await connection.QueryAsync<ChunkHashRow>(new CommandDefinition(
             """
-            SELECT c.id AS Id, ch.ordinal AS Chapter, c.content_sha256 AS ContentSha256
+            SELECT c.id AS Id, ch.ordinal AS Chapter, c.content_sha256 AS ContentSha256, c.lang::text AS TextSearchConfig
             FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id
             WHERE ch.book_id = @bookId
             """,
             new { bookId },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return rows.Select(r => new ChunkHash(r.Id, r.Chapter, r.ContentSha256)).ToList();
+        return rows.Select(r => new ChunkHash(r.Id, r.Chapter, r.ContentSha256, r.TextSearchConfig)).ToList();
     }
 
     public async Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetEmbeddingsAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken)
@@ -295,6 +295,8 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         public int Chapter { get; set; }
 
         public string ContentSha256 { get; set; } = "";
+
+        public string TextSearchConfig { get; set; } = "";
     }
 
     private sealed class EmbeddingRow

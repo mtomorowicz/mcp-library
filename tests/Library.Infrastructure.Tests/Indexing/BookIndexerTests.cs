@@ -80,6 +80,16 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         var fourth = await Indexer("other/model").IndexAsync("flatland", force: false, CancellationToken.None);
         fourth.Single().Embedded.ShouldBe(fourth.Single().Chunks);
         (await store.GetBookAsync("flatland", CancellationToken.None))!.EmbedModel.ShouldBe("other/model");
+
+        // A corrected language in book.json relabels the chunks' text-search configuration without embedding anything.
+        var manifestPath = Path.Combine(dataRoot, "md", "flatland", "book.json");
+        await File.WriteAllTextAsync(manifestPath, (await File.ReadAllTextAsync(manifestPath)).Replace("\"language\": \"en\"", "\"language\": \"de\"", StringComparison.Ordinal));
+        before = embedder.TextsEmbedded;
+        var fifth = await Indexer("other/model").IndexAsync("flatland", force: false, CancellationToken.None);
+        fifth.Single().Embedded.ShouldBe(0);
+        embedder.TextsEmbedded.ShouldBe(before);
+        (await store.GetChunkHashesAsync((await store.GetBookAsync("flatland", CancellationToken.None))!.Id, CancellationToken.None))
+            .ShouldAllBe(h => h.TextSearchConfig == "german");
     }
 
     [Fact]

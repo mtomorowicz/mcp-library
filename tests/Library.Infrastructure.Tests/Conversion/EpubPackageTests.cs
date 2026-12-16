@@ -14,6 +14,20 @@ public sealed class EpubPackageTests
         EpubPackage.StripMarkup(raw).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("en-US", "en")]
+    [InlineData("EN", "en")]
+    [InlineData("de_DE", "de")]
+    [InlineData("none", "")]
+    [InlineData("und", "")]
+    [InlineData("unknown", "")]
+    [InlineData("  ", "")]
+    [InlineData(null, "")]
+    public void Language_tags_reduce_to_the_primary_subtag_and_placeholders_count_as_missing(string? raw, string expected)
+    {
+        EpubPackage.NormaliseLanguage(raw).ShouldBe(expected);
+    }
+
     [Fact]
     public void Reads_metadata_spine_and_navigation_of_alice()
     {

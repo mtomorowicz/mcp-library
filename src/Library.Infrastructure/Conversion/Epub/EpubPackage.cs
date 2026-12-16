@@ -273,7 +273,8 @@ public sealed class EpubPackage
         return year is >= 1400 and <= 2200 ? year : null;
     }
 
-    private static string NormaliseLanguage(string? language)
+    /// <summary>"en-US" → "en"; placeholders some producers write ("none", "und", "unknown") count as not declared.</summary>
+    internal static string NormaliseLanguage(string? language)
     {
         if (string.IsNullOrWhiteSpace(language))
         {
@@ -281,7 +282,9 @@ public sealed class EpubPackage
         }
 
         var dash = language.IndexOfAny(['-', '_']);
-        return (dash > 0 ? language[..dash] : language).ToLowerInvariant();
+        var primary = (dash > 0 ? language[..dash] : language).Trim().ToLowerInvariant();
+        var valid = primary.Length is 2 or 3 && primary.All(char.IsAsciiLetterLower) && primary is not ("und" or "zxx" or "mul" or "mis");
+        return valid ? primary : "";
     }
 }
 

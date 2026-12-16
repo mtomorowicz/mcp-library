@@ -44,7 +44,7 @@ public interface ILibraryStore
     Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken);
 }
 
-public sealed record ChunkHash(string Id, int Chapter, string ContentSha256);
+public sealed record ChunkHash(string Id, int Chapter, string ContentSha256, string TextSearchConfig);
 
 /// <param name="ChaptersWithoutChunks">Indexable chapters that have no chunks yet: the "missing embeddings" count.</param>
 public sealed record BookIndexStatus(

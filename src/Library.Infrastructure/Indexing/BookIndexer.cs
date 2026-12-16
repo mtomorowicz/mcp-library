@@ -97,7 +97,9 @@ public sealed partial class BookIndexer(
             var known = existing[chapter.Ordinal].ToDictionary(h => h.Id, h => h.ContentSha256, StringComparer.Ordinal);
             var unchanged = chunks.Where(c => known.TryGetValue(c.Id, out var hash) && hash == c.ContentSha256).ToList();
             var changed = chunks.Except(unchanged).ToList();
-            if (changed.Count == 0 && unchanged.Count == known.Count)
+            // A corrected book.json language changes no text, but the chunks must be stored under the new configuration.
+            var relabel = existing[chapter.Ordinal].Any(h => !string.Equals(h.TextSearchConfig, textSearchConfig, StringComparison.Ordinal));
+            if (changed.Count == 0 && unchanged.Count == known.Count && !relabel)
             {
                 unchangedTotal += unchanged.Count;
                 continue;
