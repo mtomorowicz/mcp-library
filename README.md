@@ -7,7 +7,7 @@ It runs on your own hardware: the embedding and reranking models run on a local 
 ## Quick start
 
 1. Configure: `cp deploy/.env.example deploy/.env`, then set `PG_PASSWORD` and `LIBRARY_TOKEN`. On a workstation also set `TEI_GPU_UUID`, `LIBRARY_DATA_ROOT` and `COMPOSE_OVERRIDES=docker-compose.local.yml`.
-2. Build the images: `scripts/build-images.sh --with-convert` the first time (the conversion base image is about 14 GB and is built once), `scripts/build-images.sh` afterwards.
+2. Build the images: `scripts/build-images.sh`. The first run also builds the conversion base image, about 14 GB, once.
 3. Start the stack: `scripts/stack.sh up`, then `scripts/stack.sh status`.
 4. Add books: copy EPUB or PDF files into `<data root>/raw` and run `scripts/add-books.sh`.
 5. Connect a client: `scripts/register-claude.sh <server>` registers the library in Claude Code.
@@ -23,7 +23,7 @@ Every script exists as `scripts/*.sh` (bash) and `scripts/*.ps1` (PowerShell) wi
 | `stack up\|down\|restart\|status\|logs [service]` | the compose stack |
 | `ingest <command>` | one ingest CLI command in the container: `convert`, `index`, `status`, `search`, `eval`, `generate-index`, `usage`, `remove`, `reindex` |
 | `add-books [--dry-run] [paths]` | copy books into `raw/`, then convert, index, summarise, status |
-| `build-images [--with-convert]` | build the application images, and the conversion base image when asked |
+| `build-images [--with-convert]` | build the application images; the conversion base image is built when missing, or rebuilt with the flag after a tool bump |
 | `backup` | dump the database now |
 | `health [host]` | ask the MCP server's health endpoint |
 | `register-claude [--print] [host]` | register the library in Claude Code with the token from `deploy/.env` |

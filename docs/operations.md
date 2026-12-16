@@ -20,7 +20,7 @@ A fresh server starts from a backup rather than from re-indexing:
 ```bash
 git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
 cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
-scripts/build-images.sh --with-convert   # conversion base image once (about 14 GB), then the application images
+scripts/build-images.sh                  # builds the conversion base image when missing (about 14 GB), then the application images
 scripts/stack.sh up postgres
 docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
 scripts/stack.sh up
