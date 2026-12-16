@@ -13,7 +13,7 @@ The base compose file is the server stack. Everything host-specific is in `deplo
 | `BIND_ADDRESS` | the interface the MCP server and TEI listen on |
 | `PG_BIND_ADDRESS` | loopback unless a workstation runs the evaluation against the server |
 | `COMPOSE_OVERRIDES` | override compose files the scripts add: empty on a plain server, `docker-compose.local.yml` on a workstation, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics |
-| `EMBED_MODEL`, `Conversion__Parallelism`, `LITELLM_*` | model and ingest settings, see below |
+| `EMBED_MODEL`, `Conversion__Parallelism`, `INDRA_THREADS`, `LITELLM_*` | model and ingest settings, see below; `INDRA_THREADS` is the onnxruntime thread count for marker's OCR models (16 measured best on 64 cores, 4 is marker's own default, 64 is slower) |
 
 A fresh server starts from a backup rather than from re-indexing:
 

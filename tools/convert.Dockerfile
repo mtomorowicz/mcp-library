@@ -23,6 +23,10 @@ RUN apt-get update \
 RUN pip install --no-cache-dir "marker-pdf==${MARKER_VERSION}" "indra-ocr==${INDRA_VERSION}" \
  && pip check
 
+# marker_single with the OCR thread count from INDRA_THREADS; the ingest CLI calls this one.
+COPY marker_single_threads /usr/local/bin/marker_single_threads
+RUN chmod 755 /usr/local/bin/marker_single_threads
+
 # marker downloads its layout and OCR models on first use; mount a volume here to keep them.
 # Conversion__MarkerVersion is recorded in every PDF book manifest; the pinned pip version is the source of truth.
 ENV TORCH_DEVICE=cpu \

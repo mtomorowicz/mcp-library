@@ -23,7 +23,7 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_gcServer=0 \
     Conversion__PandocPath=/usr/bin/pandoc \
-    Conversion__MarkerPath=/usr/local/bin/marker_single
+    Conversion__MarkerPath=/usr/local/bin/marker_single_threads
 COPY --from=build /app /app
 WORKDIR /data/library
 ENTRYPOINT ["dotnet", "/app/library-ingest.dll"]

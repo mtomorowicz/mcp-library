@@ -108,6 +108,7 @@ services:
       Models__EmbedModel: ${EMBED_MODEL:-BAAI/bge-m3}
       Models__RerankUrl: http://tei-rerank
       Library__DataRoot: /data/library
+      INDRA_THREADS: ${INDRA_THREADS:-16}
     volumes:
       - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library
       - marker-models:/models
