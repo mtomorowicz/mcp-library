@@ -12,6 +12,7 @@ src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
 src/Library.Ingest          CLI: convert | index | reindex | status | search | eval | generate-index | remove
 src/Library.Mcp             MCP server (ASP.NET Core, Streamable HTTP)
+scripts/                    runner scripts, each as .sh and .ps1: stack, ingest, add-books, build-images, backup, health, register-claude, eval-remote
 tests/                      unit, integration (Testcontainers) and MCP contract tests
 deploy/                     compose files, backup script, collector/Prometheus/Grafana configs and the dashboard
 tools/                      conversion base image (pandoc + marker)
@@ -20,12 +21,14 @@ tools/                      conversion base image (pandoc + marker)
 ## Quick start
 
 ```bash
-cp deploy/.env.example deploy/.env          # PG_PASSWORD, LIBRARY_TOKEN; for a workstation also TEI_GPU_UUID and LIBRARY_DATA_ROOT
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d
+cp deploy/.env.example deploy/.env   # PG_PASSWORD, LIBRARY_TOKEN; on a workstation also TEI_GPU_UUID, LIBRARY_DATA_ROOT and COMPOSE_OVERRIDES=docker-compose.local.yml
+scripts/build-images.sh              # conversion base image once (about 14 GB), then the two application images
+scripts/stack.sh up                  # Postgres, both TEI servers, the MCP server; waits until healthy
+scripts/stack.sh status
 dotnet test
 ```
 
-The local override is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID. `dotnet test` needs Docker for the Testcontainers suites; the `Converter` category additionally needs `pandoc` on `PATH`, and `Live` and `Eval` need the running stack and skip otherwise.
+Every script exists twice, `scripts/*.sh` for bash and `scripts/*.ps1` for PowerShell, with the same arguments. They are thin wrappers over `docker compose -f deploy/docker-compose.yml ...`; the override files to add come from `COMPOSE_OVERRIDES` in `deploy/.env`, so the same command works on a workstation and on the server. The local override is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID. `dotnet test` needs Docker for the Testcontainers suites; the `Converter` category additionally needs `pandoc` and `pdftotext` on `PATH`, and `Live` and `Eval` need the running stack and skip otherwise.
 
 ## Converting books
 
@@ -34,13 +37,11 @@ Drop EPUB and PDF files into `<data root>/raw` and run the ingest CLI; `convert`
 The language comes from the EPUB's `dc:language`; when it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so, with `en` when undecided. It is written to `book.json` (correct it there if needed) and `index` uses it to pick the PostgreSQL text-search configuration for the book's chunks (`english`, `german`, ... or `simple` for languages PostgreSQL has no stemmer for), so lexical search stems each book in its own language. `status` shows it per book.
 
 ```bash
-# inside the ingest container (pandoc and marker bundled, GPU for marker)
-docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest convert
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest status
+scripts/ingest.sh convert --dry-run        # what would happen: Planned, Unchanged, Duplicate
+scripts/ingest.sh convert                  # inside the ingest container: pandoc, marker and pdftotext bundled, GPU for marker
+scripts/ingest.sh status
 
-# on a machine with pandoc installed (EPUB only; PDFs need marker)
-dotnet run --project src/Library.Ingest -- convert C:/data/library/raw
+dotnet run --project src/Library.Ingest -- convert <data root>/raw   # on a machine with pandoc installed (EPUB only; PDFs need marker)
 ```
 
 ## Indexing
@@ -50,8 +51,9 @@ dotnet run --project src/Library.Ingest -- convert C:/data/library/raw
 The MCP server records every tool call and every initialize handshake in the `tool_call` table (time, client key, tool, arguments, result size, the books a search matched with their best score, latency), so usage survives restarts and can be queried. `usage --since <date>` prints calls per tool per day, the top queries, the share of searches followed by a `read_section` in the same session within ten minutes, and the share of sessions that never called a tool. The transport is stateless, so a session is approximated as the calls from one client address and user agent between two initialize handshakes; clients on the 2026-07-28 protocol revision open no handshake, so their calls count but never start a session. After a week of real use the logged queries are the material for the next evaluation set.
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest index
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest status
+scripts/ingest.sh index
+scripts/ingest.sh status
+scripts/ingest.sh usage --since 2026-12-01
 ```
 
 ## Searching
@@ -59,7 +61,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 `search` runs the same retrieval `search_library` uses: the query is embedded, one SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work), the two lists are fused by reciprocal rank fusion, the top 20 go through the bge-reranker-v2-m3 cross-encoder, and the best `--top` hits come back with an excerpt. `--mode dense|lexical` and `--no-rerank` isolate one channel for comparison.
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest search "how does reciprocal rank fusion combine result lists" --book my-book --top 5
+scripts/ingest.sh search "how does reciprocal rank fusion combine result lists" --book my-book --top 5
 ```
 
 ### Measuring retrieval quality
@@ -75,8 +77,9 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -
 ```
 
 ```bash
-dotnet run --project src/Library.Ingest -c Release -- eval            # report at <data root>/eval/reports/<date>.md
-dotnet run --project src/Library.Ingest -c Release -- eval --report path.md --top 10 --all-modes
+scripts/ingest.sh eval                                   # on the machine running the stack; report at <data root>/eval/reports/<date>.md
+scripts/ingest.sh eval --report path.md --top 10 --all-modes
+scripts/eval-remote.sh <server> --ablations              # from a workstation against the server (needs dotnet and the server's Postgres port open)
 ```
 
 Per mode the command prints hit@3 (an accepted chapter among the top 3 hits the agent receives), MRR, how often an accepted book is among the first three books, how often the accepted chapter is among the first three chapters of its book, and p50/p95 latency. The gate is hit@3 ≥ 85 % and p95 ≤ 400 ms on `hybrid+rerank`; everything else is diagnostic. The exit code is 1 when the gate fails. The Markdown report lists the misses and, for every query, the top hits grouped by book with heading path, score and a tick on accepted chapters, so expectations can be re-audited in minutes after a batch of books lands: a query whose "expected" chapter is no longer the only good answer gets more `accept` entries, not a lower score. An entry may carry a `note`; it is printed with the query in every report and, when the query misses, under "Known misses", so an audited and accepted miss stays explained.
@@ -95,7 +98,7 @@ LITELLM_URL=http://litellm:4000/v1/
 LITELLM_MODEL=<model name as the endpoint knows it>
 LITELLM_API_KEY=<optional>
 
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest generate-index
+scripts/ingest.sh generate-index
 ```
 
 Each chapter summary is cached under `index/cache/<sha256 of the chapter text>.txt` and each book entry under `index/cache/books/<slug>.json` (keyed by the hash of its input: description, chapter titles and chapter summaries), so re-running after a re-index only summarises what changed; `--force` asks the model again for everything and `--book <slug>` limits the model calls to one book while the shelf file still covers every book. A chapter the model fails on is listed without a summary, a failed book entry keeps the stored one, the command exits 1, and the next run retries only what is missing. The chapter prompt sends the heading outline in full and the text cut to `Summaries:MaxInputTokens` (12 000 by default); the book prompt sends the publisher's description (`dc:description` from the EPUB) and the chapter list.
@@ -109,8 +112,8 @@ After an embedding-model switch, `reindex --reason model` also re-embeds the sto
 `library-mcp` exposes four tools (`search_library`, `read_section`, `get_toc`, `list_books`) and two resources (`library://index`, the shelf in one line per book, and `library://index/{slug}`, one book with its chapters) over MCP Streamable HTTP at `/mcp`. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `deploy/.env`; `GET /healthz` is open and reports Postgres and both TEI servers.
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d library-mcp
-curl -s http://<server>:8321/healthz
+scripts/stack.sh up library-mcp
+scripts/health.sh                 # or scripts/health.sh <server> from another machine
 ```
 
 | Tool | Arguments | Returns |
@@ -122,10 +125,11 @@ curl -s http://<server>:8321/healthz
 
 Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, an unknown chapter gives the valid range, and an embedding-server outage says to retry in lexical mode. Reranking is best effort; if the reranker is down the fused order is returned.
 
-Register it in Claude Code with the token from `deploy/.env` and the host the stack is bound to (`BIND_ADDRESS` in `.env`):
+Register it in Claude Code; the script takes the token from `deploy/.env` and the host from `BIND_ADDRESS` (or the argument):
 
 ```bash
-claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
+scripts/register-claude.sh <server>          # runs: claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
+scripts/register-claude.sh --print <server>  # only prints the command, token masked
 ```
 
 The server's instructions, sent to the client on every session, give the book count and the subjects on the shelf (the tags with how many books carry each), tell the model to search the library before the web for anything on those subjects, state the search-then-read pattern and the citation form, and point at the two resources. They never list titles, so they stay under 300 tokens however large the shelf grows (a test enforces it). They are re-read from the database at most once a minute, so a newly indexed or tagged book shows up without a restart. If a client ignores server instructions, put the same rule in its own prompt or `CLAUDE.md`: "For questions about <your topics>, call the library's `search_library` before searching the web."
@@ -157,27 +161,26 @@ The base compose file is the server stack. Everything host-specific is in `deplo
 ```bash
 git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
 cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
-docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools   # base of the ingest image, ~14 GB, once
-docker compose -f deploy/docker-compose.yml up -d postgres
+scripts/build-images.sh                  # conversion base image once (about 14 GB), then the application images
+scripts/stack.sh up postgres
 docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
-docker compose -f deploy/docker-compose.yml up -d
+scripts/stack.sh up
 ```
 
-The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`. Later updates are `git pull` followed by `docker compose -f deploy/docker-compose.yml up -d --build`.
+The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`. Later updates are `git pull`, `scripts/build-images.sh` and `scripts/stack.sh up`.
 
 ## Adding books to a running server
 
 Copy the files into `<data root>/raw` on the server and run the four steps through the ingest profile. Each is incremental, so the same commands serve a single new book or a batch of fifty:
 
 ```bash
-tar czf - -C /path/to/new-books . | ssh <server> 'tar xzf - -C /srv/data/library/raw'
-docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest convert
-docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest index
-docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest generate-index
-docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-ingest status
+tar czf - -C /path/to/new-books . | ssh <server> 'tar xzf - -C <data root>/raw'
+scripts/add-books.sh --dry-run           # on the server: what convert would do with raw/
+scripts/add-books.sh                     # convert, index, generate-index (when LITELLM_URL is set), status
+scripts/add-books.sh /path/to/new-books  # the same, after copying the EPUBs and PDFs in that folder into raw/
 ```
 
-`convert` skips books it has already done and lists failures with their reason, `index` embeds only new or changed text, `generate-index` summarises only new chapters, and `status` should end with no missing chapters. The MCP server picks the new books up on its own.
+`add-books` runs the four steps in order; each is also available on its own through `scripts/ingest.sh`. `convert` skips books it has already done and lists failures with their reason, `index` embeds only new or changed text, `generate-index` summarises only new chapters, and `status` should end with no missing chapters. The MCP server picks the new books up on its own.
 
 A book that should not be on the shelf goes with `remove <slug>`, which drops it from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back. Duplicates are caught at `convert` time (see Converting books); a PDF that an EPUB replaced keeps its slug, so nothing needs removing.
 
@@ -186,7 +189,7 @@ A book that should not be on the shelf goes with `remove <slug>`, which drops it
 **Backups.** The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `<data root>/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14). The raw and Markdown trees are plain files and belong in the host backup. To dump right now, or before a risky change:
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml run --rm backup once
+scripts/backup.sh
 ```
 
 **Restore drill.** Restore into a scratch database first, compare counts with the live one, then swap only if they agree:
@@ -204,9 +207,9 @@ A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; 
 **Switching the embedding model.** `EMBED_MODEL` in `deploy/.env` drives both the TEI container and the model name recorded on every book. Change it, recreate the embedding server, and rebuild every vector:
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml up -d --force-recreate tei-embed
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest reindex --reason model
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml restart library-mcp
+scripts/stack.sh up tei-embed              # recreates it with the new model
+scripts/ingest.sh reindex --reason model
+scripts/stack.sh restart library-mcp
 ```
 
 The schema column is `halfvec(1024)`, so the new model must produce 1024 dimensions; the hosts refuse to start otherwise. Search results are wrong between the first and second step, so do it in a quiet moment.
@@ -214,7 +217,8 @@ The schema column is `halfvec(1024)`, so the new model must produce 1024 dimensi
 **Metrics and dashboard.** Add `deploy/docker-compose.observability.yml` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`). The `mcp-library` dashboard is provisioned from `deploy/grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without that file `library-mcp` exports nothing.
 
 ```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml -f deploy/docker-compose.observability.yml up -d
+# add docker-compose.observability.yml to COMPOSE_OVERRIDES in deploy/.env, then
+scripts/stack.sh up
 ```
 
 On a host that already has Prometheus and Grafana, use `deploy/docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
