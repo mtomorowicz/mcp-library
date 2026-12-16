@@ -14,7 +14,8 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, string? Isb
     /// <summary>
     /// Same ISBN-13 decides on its own. Without one on both sides, the normalised titles must reach the threshold and the
     /// normalised first authors must too (or both be missing): "Inside AI" the PDF and "Inside AI" the EPUB, not two unrelated
-    /// "Introduction to..." books by different people.
+    /// "Introduction to..." books by different people. When only one side carries the subtitle, the main titles are compared
+    /// instead, but then the author has to match.
     /// </summary>
     public bool IsSameBookAs(BookIdentity other)
     {
@@ -24,18 +25,26 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, string? Isb
             return string.Equals(Isbn13, other.Isbn13, StringComparison.Ordinal);
         }
 
-        var titles = JaroWinkler.Similarity(Normalise(Title), Normalise(other.Title));
-        if (titles < TitleThreshold)
+        var authors = FirstAuthor is null || other.FirstAuthor is null
+            ? (FirstAuthor is null && other.FirstAuthor is null ? true : (bool?)null)
+            : JaroWinkler.Similarity(SortedWords(FirstAuthor), SortedWords(other.FirstAuthor)) >= TitleThreshold;
+        if (authors == false)
         {
             return false;
         }
 
-        if (FirstAuthor is null || other.FirstAuthor is null)
+        if (JaroWinkler.Similarity(Normalise(Title), Normalise(other.Title)) >= TitleThreshold)
         {
-            return FirstAuthor is null && other.FirstAuthor is null;
+            return authors == true;
         }
 
-        return JaroWinkler.Similarity(SortedWords(FirstAuthor), SortedWords(other.FirstAuthor)) >= TitleThreshold;
+        return authors == true && JaroWinkler.Similarity(Normalise(MainTitle(Title)), Normalise(MainTitle(other.Title))) >= TitleThreshold;
+    }
+
+    private static string MainTitle(string title)
+    {
+        var main = title.Split(':', 2)[0].Trim();
+        return main.Length >= 3 ? main : title;
     }
 
     /// <summary>PDF metadata often writes "Carroll, Lewis" where the EPUB says "Lewis Carroll"; word order does not make a different person.</summary>

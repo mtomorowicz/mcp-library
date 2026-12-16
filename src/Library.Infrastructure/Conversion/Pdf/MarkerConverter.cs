@@ -20,7 +20,7 @@ internal sealed partial class MarkerConverter(
     public BookProbe Probe(string sourcePath)
     {
         var (infoTitle, infoAuthor) = PdfInfo.Read(sourcePath);
-        return new BookProbe(infoTitle ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath)), infoAuthor is null ? [] : [infoAuthor], null);
+        return new BookProbe(infoTitle ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath)), AuthorNames.Split(infoAuthor), null);
     }
 
     public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
@@ -87,7 +87,7 @@ internal sealed partial class MarkerConverter(
             var metadata = new BookMetadata(
                 slug,
                 title,
-                infoAuthor is null ? [] : [infoAuthor],
+                AuthorNames.Split(infoAuthor),
                 Year: null,
                 language,
                 Isbn: null,

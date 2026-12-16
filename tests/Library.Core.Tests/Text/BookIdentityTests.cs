@@ -43,6 +43,28 @@ public sealed class BookIdentityTests
     }
 
     [Fact]
+    public void A_subtitle_on_one_side_only_still_matches_when_the_author_does()
+    {
+        var epub = BookIdentity.From("Age of Invisible Machines", ["Robb Wilson", "Josh Tyson"], null);
+        var pdf = BookIdentity.From("Age of Invisible Machines: A guide to orchestrating AI agents", AuthorNames.Split("Robb Wilson with Josh Tyson"), null);
+
+        epub.IsSameBookAs(pdf).ShouldBeTrue();
+        epub.IsSameBookAs(pdf with { FirstAuthor = "Someone Else" }).ShouldBeFalse();
+        epub.IsSameBookAs(pdf with { FirstAuthor = null }).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("Robb Wilson with Josh Tyson", new[] { "Robb Wilson", "Josh Tyson" })]
+    [InlineData("Ann Author, Bob Builder and Cy Coder", new[] { "Ann Author", "Bob Builder", "Cy Coder" })]
+    [InlineData("Carroll, Lewis", new[] { "Carroll, Lewis" })]
+    [InlineData("Chris Minnick", new[] { "Chris Minnick" })]
+    [InlineData("  ", new string[0])]
+    public void Author_fields_split_into_names(string field, string[] expected)
+    {
+        AuthorNames.Split(field).ShouldBe(expected);
+    }
+
+    [Fact]
     public void Normalisation_drops_accents_punctuation_and_case()
     {
         BookIdentity.Normalise("  Déjà-Vu: The  Book! ").ShouldBe("deja vu the book");
