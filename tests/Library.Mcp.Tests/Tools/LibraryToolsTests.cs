@@ -147,9 +147,10 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         markdown.Text.ShouldContain("slug: `flatland`");
         markdown.Text.ShouldContain("- ch. 1:");
 
-        var indexFile = Path.Combine(server.DataRoot, "INDEX.md");
+        var indexFile = Path.Combine(server.DataRoot, "index", "INDEX.md");
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(indexFile)!);
             await File.WriteAllTextAsync(indexFile, "# Generated index\n\nsummaries here\n");
             var generated = await server.Client.ReadResourceAsync("library://index");
             generated.Contents.OfType<TextResourceContents>().Single().Text.ShouldStartWith("# Generated index");

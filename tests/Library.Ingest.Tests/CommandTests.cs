@@ -70,6 +70,33 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     }
 
     [Fact]
+    public async Task Generate_index_writes_the_index_file_and_reports_cache_hits_on_rerun()
+    {
+        (await cli.RunAsync("index")).ExitCode.ShouldBe(0);
+
+        var (exit, output) = await cli.RunAsync("generate-index", "--force");
+        exit.ShouldBe(0);
+        var alice = Row(output, "alice-s-adventures-in-wonderland");
+        alice["chapters"].ShouldBe(12);
+        alice["generated"].ShouldBe(12);
+        alice["failed"].ShouldBe(0);
+        var path = Path.Combine(cli.DataRoot, "index", "INDEX.md");
+        output.ShouldContain("Wrote " + path);
+        var index = await File.ReadAllTextAsync(path);
+        index.ShouldContain("- ch. 1: CHAPTER I. Down the Rabbit-Hole — About CHAPTER I. Down the Rabbit-Hole");
+        index.ShouldContain("## Flatland");
+
+        (exit, output) = await cli.RunAsync("generate-index", "--book", "flatland");
+        exit.ShouldBe(0);
+        Row(output, "flatland")["cached"].ShouldBe(Row(output, "flatland")["chapters"]);
+        output.ShouldNotContain("alice-s-adventures-in-wonderland");
+        (await File.ReadAllTextAsync(path)).ShouldContain("## Alice");
+
+        (exit, _) = await cli.RunAsync("generate-index", "--book", "no-such-book");
+        exit.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Convert_reports_unsupported_files_and_missing_paths()
     {
         var raw = Path.Combine(cli.DataRoot, "raw-cmd");

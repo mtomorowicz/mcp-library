@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ITokenCounter, BgeM3TokenCounter>();
         services.AddLibraryPostgres();
         services.AddTeiClients();
+        services.AddSummaries();
         services.AddLibraryConversion();
         return services;
     }
@@ -50,6 +51,12 @@ public static class ServiceCollectionExtensions
         services.AddOptions<ConversionOptions>()
             .Bind(configuration.GetSection(ConversionOptions.Section))
             .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<SummaryOptions>()
+            .Bind(configuration.GetSection(SummaryOptions.Section))
+            .ValidateDataAnnotations()
+            .Validate(o => !o.IsConfigured || !string.IsNullOrWhiteSpace(o.Model), "Summaries:Model is required when Summaries:BaseUrl is set")
             .ValidateOnStart();
 
         services.AddOptions<ChunkingOptions>()
@@ -124,6 +131,25 @@ public static class ServiceCollectionExtensions
             .AddStandardResilienceHandler();
 
         services.AddHostedService<EmbeddingDimensionCheck>();
+        return services;
+    }
+
+    private static IServiceCollection AddSummaries(this IServiceCollection services)
+    {
+        // No retries: a local model can take a minute per chapter, and generate-index itself resumes from the cache.
+        services.AddHttpClient<IChatCompletionClient, OpenAiChatCompletionClient>((sp, client) =>
+            {
+                var options = sp.GetRequiredService<IOptions<SummaryOptions>>().Value;
+                var root = options.BaseUrl?.ToString() ?? "http://summaries.unconfigured/";
+                client.BaseAddress = new Uri(root.EndsWith('/') ? root : root + "/");
+                client.Timeout = TimeSpan.FromMinutes(5);
+                if (!string.IsNullOrEmpty(options.ApiKey))
+                {
+                    client.DefaultRequestHeaders.Authorization = new("Bearer", options.ApiKey);
+                }
+            })
+            .AddTypedClient<IChatCompletionClient>((http, sp) => new OpenAiChatCompletionClient(http, sp.GetRequiredService<IOptions<SummaryOptions>>().Value.Model));
+        services.AddSingleton<IndexGenerator>();
         return services;
     }
 }

@@ -35,6 +35,8 @@ public sealed class IngestCliFixture : IAsyncLifetime
             ["Library:DataRoot"] = DataRoot,
             ["Models:EmbedUrl"] = "http://localhost:1",
             ["Models:RerankUrl"] = "http://localhost:2",
+            ["Summaries:BaseUrl"] = "http://localhost:3/v1/",
+            ["Summaries:Model"] = "fake",
         }).Build();
 
         var services = new ServiceCollection();
@@ -44,6 +46,8 @@ public sealed class IngestCliFixture : IAsyncLifetime
         services.AddSingleton<IEmbeddingClient, SeededEmbeddingClient>();
         services.RemoveAll<IRerankClient>();
         services.AddSingleton<IRerankClient, OverlapRerankClient>();
+        services.RemoveAll<IChatCompletionClient>();
+        services.AddSingleton<IChatCompletionClient, TitleEchoChatClient>();
         Services = services.BuildServiceProvider();
         Services.GetRequiredService<MigrationRunner>().Run();
     }
@@ -115,6 +119,16 @@ public sealed class IngestCliFixture : IAsyncLifetime
                 .ThenBy(s => s.Index)
                 .ToList();
             return Task.FromResult<IReadOnlyList<RerankScore>>(scores);
+        }
+    }
+
+    /// <summary>Summarises a chapter as its own title, so the generated index is predictable.</summary>
+    private sealed class TitleEchoChatClient : IChatCompletionClient
+    {
+        public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken)
+        {
+            var chapterLine = userPrompt.Split('\n').First(l => l.StartsWith("Chapter ", StringComparison.Ordinal));
+            return Task.FromResult("About " + chapterLine[(chapterLine.IndexOf(':', StringComparison.Ordinal) + 2)..]);
         }
     }
 

@@ -71,6 +71,21 @@ The test prints the top-3 chapter hit rate, MRR and p50/p95 latency per mode, li
 
 Book content never enters this repository.
 
+## Generating the index
+
+`generate-index` writes `index/INDEX.md` under the data root: every indexed book with its chapters and a one-line summary per chapter. The `library://index` resource serves that file as soon as it exists. Summaries come from any OpenAI-compatible chat endpoint, normally LiteLLM in front of a local model:
+
+```bash
+# in deploy/.env
+LITELLM_URL=http://litellm:4000/v1/
+LITELLM_MODEL=<model name as the endpoint knows it>
+LITELLM_API_KEY=<optional>
+
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml --profile ingest run --rm library-ingest generate-index
+```
+
+Each summary is cached under `index/cache/<sha256 of the chapter text>.txt`, so re-running after a re-index only summarises chapters whose text changed; `--force` asks the model again for everything and `--book <slug>` limits the model calls to one book while the file still covers the whole shelf. A chapter the model fails on is listed without a summary, the command exits 1, and the next run retries only that chapter. The prompt sends the chapter's heading outline in full and its text cut to `Summaries:MaxInputTokens` (12 000 by default).
+
 ## Serving the library over MCP
 
 `library-mcp` exposes four tools (`search_library`, `read_section`, `get_toc`, `list_books`) and one resource (`library://index`) over MCP Streamable HTTP at `/mcp`. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `deploy/.env`; `GET /healthz` is open and reports Postgres and both TEI servers.

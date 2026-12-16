@@ -12,5 +12,5 @@ public sealed record McpOptions
 
     /// <summary>Relative to the data root. Served by library://index when present; the book list is rendered otherwise.</summary>
     [Required]
-    public string IndexFile { get; init; } = "INDEX.md";
+    public string IndexFile { get; init; } = "index/INDEX.md";
 }

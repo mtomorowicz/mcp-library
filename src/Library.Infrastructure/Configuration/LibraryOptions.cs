@@ -56,3 +56,30 @@ public sealed record SearchOptions
     [Range(100, 10000)]
     public int ExcerptChars { get; init; } = 1200;
 }
+
+/// <summary>Chapter summaries for the generated index. Unset <see cref="BaseUrl"/> means <c>generate-index</c> is unavailable.</summary>
+public sealed record SummaryOptions
+{
+    public const string Section = "Summaries";
+
+    /// <summary>OpenAI-compatible root, e.g. <c>http://litellm:4000/v1/</c>; normally supplied through <c>LITELLM_URL</c>.</summary>
+    public Uri? BaseUrl { get; init; }
+
+    /// <summary>Model name as the endpoint knows it; normally <c>LITELLM_MODEL</c>.</summary>
+    public string Model { get; init; } = "";
+
+    /// <summary>Sent as a Bearer token when set; normally <c>LITELLM_API_KEY</c>.</summary>
+    public string? ApiKey { get; init; }
+
+    /// <summary>Chapter text handed to the model is cut here (bge-m3 tokens); headings are always sent in full.</summary>
+    [Range(1000, 200000)]
+    public int MaxInputTokens { get; init; } = 12000;
+
+    [Range(1, 16)]
+    public int Concurrency { get; init; } = 2;
+
+    [Range(10, 100)]
+    public int MaxWords { get; init; } = 35;
+
+    public bool IsConfigured => BaseUrl is not null;
+}
