@@ -13,7 +13,8 @@ public sealed record SearchRequest(
     int TopK = 8,
     IReadOnlyList<string>? Books = null,
     SearchMode Mode = SearchMode.Hybrid,
-    bool Rerank = true);
+    bool Rerank = true,
+    double? LexicalWeight = null);
 
 public sealed record SearchHit(
     string Book,

@@ -49,6 +49,23 @@ public sealed class SearchServiceTests
     }
 
     [Fact]
+    public async Task Lexical_weight_comes_from_the_request_or_the_options_and_zero_leaves_the_dense_order()
+    {
+        var backend = new FakeBackend(dense: ["c1", "c2", "c3"], lexical: ["c3", "c9"]);
+        var reranker = new FakeReranker(_ => throw new InvalidOperationException("must not be called"));
+
+        var equal = Build(backend, reranker, out _);
+        (await equal.SearchAsync(new SearchRequest("q", TopK: 4, Rerank: false), CancellationToken.None)).Select(h => h.ChunkOrdinal).ShouldBe([3, 1, 2, 9]);
+
+        var denseOnly = await equal.SearchAsync(new SearchRequest("q", TopK: 4, Rerank: false, LexicalWeight: 0), CancellationToken.None);
+        denseOnly.Select(h => h.ChunkOrdinal).ShouldBe([1, 2, 3]);
+
+        // At k = 60 a lexical first place is worth w/61; below ~0.03 it no longer lifts c3 over the dense runner-up.
+        var configured = Build(backend, reranker, out _, new SearchOptions { LexicalWeight = 0.02 });
+        (await configured.SearchAsync(new SearchRequest("q", TopK: 4, Rerank: false), CancellationToken.None)).Select(h => h.ChunkOrdinal).ShouldBe([1, 3, 2, 9]);
+    }
+
+    [Fact]
     public async Task A_failing_reranker_degrades_to_the_fused_order_instead_of_failing_the_search()
     {
         var backend = new FakeBackend(dense: ["c1", "c2"], lexical: ["c2", "c3"]);

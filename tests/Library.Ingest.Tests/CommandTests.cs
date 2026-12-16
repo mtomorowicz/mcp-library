@@ -116,7 +116,7 @@ public sealed partial class CommandTests(IngestCliFixture cli)
 
         exit.ShouldBe(0, output);
         output.ShouldContain("3 queries over 2 books");
-        output.ShouldContain("hybrid+rerank    3/3");
+        output.ShouldContain("hybrid+rerank              3/3");
         output.ShouldContain("Gate: PASS");
         var markdown = await File.ReadAllTextAsync(report);
         markdown.ShouldContain("## Summary");

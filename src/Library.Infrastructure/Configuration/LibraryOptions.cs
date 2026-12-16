@@ -48,6 +48,10 @@ public sealed record SearchOptions
     [Range(1, 1000)]
     public int RrfK { get; init; } = 60;
 
+    /// <summary>Weight of the lexical list in the fusion, the dense list weighing 1. Zero makes hybrid search dense-only.</summary>
+    [Range(0.0, 1.0)]
+    public double LexicalWeight { get; init; } = 1.0;
+
     /// <summary>Set per query with <c>SET LOCAL</c>; must be at least the dense limit or HNSW returns fewer rows.</summary>
     [Range(10, 1000)]
     public int HnswEfSearch { get; init; } = 100;

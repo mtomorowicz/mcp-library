@@ -43,6 +43,18 @@ public sealed class RrfTests
     }
 
     [Fact]
+    public void Weights_scale_a_list_and_zero_drops_it()
+    {
+        var weighted = Rrf.Fuse([["a", "b"], ["b", "c"]], k: 10, weights: [1.0, 0.5]);
+        weighted.Select(f => f.Id).ShouldBe(["b", "a", "c"]);
+        weighted[0].Score.ShouldBe(1.0 / 12 + 0.5 / 11, 1e-12);
+        weighted[2].Score.ShouldBe(0.5 / 12, 1e-12);
+
+        Rrf.Fuse([["a", "b"], ["c"]], k: 10, weights: [1.0, 0.0]).Select(f => f.Id).ShouldBe(["a", "b"]);
+        Should.Throw<ArgumentException>(() => Rrf.Fuse([["a"], ["b"]], k: 10, weights: [1.0]));
+    }
+
+    [Fact]
     public void Smaller_k_rewards_top_ranks_more_strongly()
     {
         // Lexical rank 1 against dense ranks 2 and 3 for the same id: with small k the single top rank wins, with large k the pair wins.

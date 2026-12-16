@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace Library.Infrastructure.Eval;
 
-public sealed record EvalMode(string Name, SearchMode Mode, bool Rerank);
+public sealed record EvalMode(string Name, SearchMode Mode, bool Rerank, double? LexicalWeight = null);
 
 public sealed record QueryRun(EvalQuery Query, string Mode, IReadOnlyList<SearchHit> Hits, QueryOutcome Outcome);
 
@@ -42,6 +42,16 @@ public sealed class EvalRunner(SearchService search, ILibraryStore store, IOptio
         new(ProductionMode, SearchMode.Hybrid, true),
     ];
 
+    /// <summary>Fusion ablations beside the standard modes: dense candidates straight to the reranker, and a down-weighted lexical list.</summary>
+    public static readonly IReadOnlyList<EvalMode> AblationModes =
+    [
+        .. StandardModes,
+        new("dense+rerank", SearchMode.Dense, true),
+        new("hybrid+rerank lex=0.5", SearchMode.Hybrid, true, 0.5),
+        new("hybrid+rerank lex=0.25", SearchMode.Hybrid, true, 0.25),
+        new("hybrid lex=0.5", SearchMode.Hybrid, false, 0.5),
+    ];
+
     public async Task<EvalReport> RunAsync(IReadOnlyList<EvalQuery> queries, IReadOnlyList<EvalMode> modes, int topK, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(queries);
@@ -70,7 +80,7 @@ public sealed class EvalRunner(SearchService search, ILibraryStore store, IOptio
             foreach (var query in queries)
             {
                 var started = Stopwatch.GetTimestamp();
-                var hits = await search.SearchAsync(new SearchRequest(query.Query, topK, query.Books, mode.Mode, mode.Rerank), cancellationToken).ConfigureAwait(false);
+                var hits = await search.SearchAsync(new SearchRequest(query.Query, topK, query.Books, mode.Mode, mode.Rerank, mode.LexicalWeight), cancellationToken).ConfigureAwait(false);
                 var outcome = EvalScoring.Score(query, hits, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 outcomes.Add(outcome);
                 runs.Add(new QueryRun(query, mode.Name, hits, outcome));

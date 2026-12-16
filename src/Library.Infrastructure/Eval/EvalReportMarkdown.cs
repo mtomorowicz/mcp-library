@@ -11,10 +11,10 @@ public static class EvalReportMarkdown
     {
         ArgumentNullException.ThrowIfNull(report);
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"{"mode",-14} {"hit@3",7} {"MRR",6} {"book@3",7} {"ch@3/book",9} {"p50 ms",7} {"p95 ms",7}\n");
+        sb.Append(CultureInfo.InvariantCulture, $"{"mode",-24} {"hit@3",7} {"MRR",6} {"book@3",7} {"ch@3/book",9} {"p50 ms",7} {"p95 ms",7}\n");
         foreach (var s in report.Summaries)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"{s.Mode,-14} {s.HitAt3,3}/{s.Queries,-3} {s.Mrr,6:F3} {s.BookInTop3,3}/{s.Queries,-3} {s.ChapterInTop3WithinBook,5}/{s.Queries,-3} {s.P50Ms,7:F0} {s.P95Ms,7:F0}\n");
+            sb.Append(CultureInfo.InvariantCulture, $"{s.Mode,-24} {s.HitAt3,3}/{s.Queries,-3} {s.Mrr,6:F3} {s.BookInTop3,3}/{s.Queries,-3} {s.ChapterInTop3WithinBook,5}/{s.Queries,-3} {s.P50Ms,7:F0} {s.P95Ms,7:F0}\n");
         }
 
         return sb.ToString();

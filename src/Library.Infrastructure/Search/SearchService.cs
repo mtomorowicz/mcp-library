@@ -32,7 +32,7 @@ public sealed partial class SearchService(
             : (await embeddings.EmbedAsync([request.Query], cancellationToken).ConfigureAwait(false))[0];
 
         var candidates = await backend.FindCandidatesAsync(embedding, request.Query, bookIds, request.Mode, cancellationToken).ConfigureAwait(false);
-        var fused = Rrf.Fuse([candidates.Dense, candidates.Lexical], search.RrfK);
+        var fused = Rrf.Fuse([candidates.Dense, candidates.Lexical], search.RrfK, [1.0, request.LexicalWeight ?? search.LexicalWeight]);
         var pool = fused.Take(request.Rerank ? search.RerankLimit : request.TopK).ToList();
         var chunks = await backend.LoadChunksAsync(pool.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false);
 

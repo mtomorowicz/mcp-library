@@ -17,10 +17,11 @@ internal static class EvalCommand
         var reportOption = new Option<string?>("--report") { Description = "Markdown report path; default <data root>/eval/reports/<date>.md." };
         var topOption = new Option<int>("--top") { Description = "Hits per query, as the agent would receive them.", DefaultValueFactory = _ => 10 };
         var allModesOption = new Option<bool>("--all-modes") { Description = "List the grouped hits for every mode, not only the production mode." };
+        var ablationsOption = new Option<bool>("--ablations") { Description = "Also score the fusion ablations: dense straight to the reranker and a down-weighted lexical list." };
 
         var command = new Command("eval", "Score every retrieval mode over the query set and write the audit report. Exit 1 when the gate fails.")
         {
-            queriesOption, reportOption, topOption, allModesOption,
+            queriesOption, reportOption, topOption, allModesOption, ablationsOption,
         };
         command.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -46,7 +47,7 @@ internal static class EvalCommand
             EvalReport report;
             try
             {
-                report = await services.GetRequiredService<EvalRunner>().RunAsync(queries, EvalRunner.StandardModes, parseResult.GetValue(topOption), cancellationToken);
+                report = await services.GetRequiredService<EvalRunner>().RunAsync(queries, parseResult.GetValue(ablationsOption) ? EvalRunner.AblationModes : EvalRunner.StandardModes, parseResult.GetValue(topOption), cancellationToken);
             }
             catch (Exception ex) when (ex is InvalidOperationException or UnknownBookException)
             {
