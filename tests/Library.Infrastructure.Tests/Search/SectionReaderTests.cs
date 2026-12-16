@@ -29,7 +29,7 @@ public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsy
         reader = new SectionReader(store);
 
         var bookId = await store.UpsertBookAsync(new BookMetadata(Slug, "Reader Book", ["R. Author"], 2024, "en", null, "r.epub", "sha-r"), CancellationToken.None);
-        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 0, "Front matter", Slug + "/00.md", 50, true), [], CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 0, "Front matter", Slug + "/00.md", 50, true), [], "english", CancellationToken.None);
         var chunks = new[]
         {
             ("Reader Book › 2 Two", "Opening paragraph of chapter two.", 100),
@@ -37,7 +37,7 @@ public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsy
             ("Reader Book › 2 Two › 2.1 First", "More of the first section.", 150),
             ("Reader Book › 2 Two › 2.2 Second", "## 2.2 Second\n\nSecond section text.", 300),
         }.Select((c, i) => Make(i, c.Item1, c.Item2, c.Item3)).ToList();
-        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 2, "2 Two", Slug + "/02-two.md", 750, false), chunks, CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 2, "2 Two", Slug + "/02-two.md", 750, false), chunks, "english", CancellationToken.None);
     }
 
     public async Task DisposeAsync() => await dataSource.DisposeAsync();

@@ -22,7 +22,7 @@ public sealed class MarkerConverterTests : IDisposable
             Options.Create(new ConversionOptions()),
             NullLogger<MarkerConverter>.Instance);
 
-        var result = await converter.ConvertAsync(Path.Combine(Fixtures.Root, "pdf", "sample-book.pdf"), root, CancellationToken.None);
+        var result = await converter.ConvertAsync(Path.Combine(Fixtures.Root, "pdf", "sample-book.pdf"), root, null, CancellationToken.None);
 
         result.Manifest.Format.ShouldBe(BookFormat.Pdf);
         result.Manifest.Book.Title.ShouldBe("Sample Book for Converter Tests");

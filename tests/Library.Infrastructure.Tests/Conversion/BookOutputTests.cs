@@ -23,7 +23,7 @@ public sealed class BookOutputTests : IDisposable
             Options.Create(new ConversionOptions { PandocPath = failing, ToolTimeoutMinutes = 1 }),
             NullLogger<EpubConverter>.Instance);
 
-        await Should.ThrowAsync<ToolException>(() => converter.ConvertAsync(Fixtures.Epub("flatland.epub"), root, CancellationToken.None));
+        await Should.ThrowAsync<ToolException>(() => converter.ConvertAsync(Fixtures.Epub("flatland.epub"), root, null, CancellationToken.None));
 
         Directory.GetDirectories(root).Where(d => !Path.GetFileName(d).StartsWith('.')).ShouldBeEmpty();
         var staging = Path.Combine(root, ".staging");

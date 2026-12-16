@@ -22,7 +22,7 @@ public sealed class EpubConverterTests : IDisposable
     [ConverterFact("pandoc")]
     public async Task Converts_alice_into_front_matter_and_twelve_chapters()
     {
-        var result = await Converter.ConvertAsync(Fixtures.Epub("alice-in-wonderland.epub"), root, CancellationToken.None);
+        var result = await Converter.ConvertAsync(Fixtures.Epub("alice-in-wonderland.epub"), root, null, CancellationToken.None);
 
         result.Manifest.Book.Slug.ShouldBe("alice-s-adventures-in-wonderland");
         result.Manifest.Format.ShouldBe(BookFormat.Epub);
@@ -63,7 +63,7 @@ public sealed class EpubConverterTests : IDisposable
         File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "renamed-book.bin"));
         await File.WriteAllTextAsync(Path.Combine(raw, "notes.txt"), "not a book");
         var markdown = Path.Combine(root, "md");
-        var library = new LibraryConverter([Converter], NullLogger<LibraryConverter>.Instance);
+        var library = new LibraryConverter([Converter], Options.Create(new ConversionOptions()), NullLogger<LibraryConverter>.Instance);
 
         var first = await library.ConvertAsync(raw, markdown, force: false, CancellationToken.None);
         first.Select(r => r.Outcome).ShouldBe([ConversionOutcome.Unsupported, ConversionOutcome.Converted]);

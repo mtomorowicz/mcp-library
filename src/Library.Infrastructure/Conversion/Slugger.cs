@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Library.Core.Text;
 
 namespace Library.Infrastructure.Conversion;
 
@@ -17,15 +17,11 @@ public static partial class Slugger
             main = title;
         }
 
-        var normalised = main.Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(normalised.Length);
-        foreach (var c in normalised)
+        // Invariant globalization makes Normalize(FormD) a no-op for accents, hence the explicit fold.
+        var folded = AsciiFold.Fold(main);
+        var builder = new StringBuilder(folded.Length);
+        foreach (var c in folded)
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
-            {
-                continue;
-            }
-
             builder.Append(char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-');
         }
 

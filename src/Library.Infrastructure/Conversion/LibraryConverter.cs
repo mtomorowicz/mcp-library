@@ -1,7 +1,9 @@
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Core.Text;
 using Library.Infrastructure.Conversion.Epub;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Library.Infrastructure.Conversion;
 
@@ -9,14 +11,21 @@ public enum ConversionOutcome
 {
     Converted,
     Unchanged,
+    Duplicate,
     Unsupported,
     Failed,
 }
 
-public sealed record ConversionReport(string Source, ConversionOutcome Outcome, string? Slug, int Chapters, string? Error);
+/// <param name="Note">What happened beyond the outcome: the slug a duplicate repeats, or the PDF an EPUB replaced.</param>
+public sealed record ConversionReport(string Source, ConversionOutcome Outcome, string? Slug, int Chapters, string? Error, string? Note = null);
 
-/// <summary>Drives <c>convert</c>: picks a converter per file, skips sources whose hash already has a manifest, never throws per file.</summary>
-public sealed partial class LibraryConverter(IEnumerable<IConverter> converters, ILogger<LibraryConverter> logger)
+/// <summary>
+/// Drives <c>convert</c>. Every source is hashed and probed first (cheap, sequential), so an unchanged file is skipped and a
+/// second copy of a book already on the shelf is reported as a duplicate before any tool runs; an EPUB of a book held as a
+/// PDF replaces it under the same slug, because the EPUB conversion is the better one. EPUBs are then converted a few at
+/// a time, PDFs one at a time. Nothing a single file does can fail the run.
+/// </summary>
+public sealed partial class LibraryConverter(IEnumerable<IConverter> converters, IOptions<ConversionOptions> options, ILogger<LibraryConverter> logger)
 {
     public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, CancellationToken cancellationToken)
     {
@@ -25,32 +34,47 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             : [pathOrDirectory];
         Directory.CreateDirectory(markdownRoot);
 
-        var known = new Dictionary<string, BookManifest>(StringComparer.OrdinalIgnoreCase);
-        if (!force)
+        var shelf = force ? [] : BookManifestFile.Enumerate(markdownRoot).Select(e => e.Manifest).ToList();
+        var bySha = new Dictionary<string, BookManifest>(StringComparer.OrdinalIgnoreCase);
+        foreach (var manifest in shelf)
         {
             // Two directories can carry the same source hash after a forced reconvert under a new slug or a copied folder.
-            foreach (var (_, manifest) in BookManifestFile.Enumerate(markdownRoot))
+            if (!bySha.TryAdd(manifest.Book.SourceSha256, manifest))
             {
-                if (!known.TryAdd(manifest.Book.SourceSha256, manifest))
-                {
-                    Log.DuplicateSource(logger, manifest.Book.Slug, known[manifest.Book.SourceSha256].Book.Slug);
-                }
+                Log.DuplicateSource(logger, manifest.Book.Slug, bySha[manifest.Book.SourceSha256].Book.Slug);
             }
         }
 
-        var reports = new List<ConversionReport>();
-        foreach (var source in sources)
+        var reports = new ConversionReport?[sources.Count];
+        var planned = new List<Plan>();
+        for (var i = 0; i < sources.Count; i++)
         {
-            reports.Add(await ConvertOneAsync(source, markdownRoot, known, cancellationToken).ConfigureAwait(false));
+            var (report, plan) = await PlanAsync(i, sources[i], markdownRoot, bySha, shelf, planned, cancellationToken).ConfigureAwait(false);
+            if (plan is not null)
+            {
+                planned.Add(plan);
+            }
+            else
+            {
+                reports[i] = report;
+            }
         }
 
-        return reports;
+        var epubs = planned.Where(p => p.Converter.Format == BookFormat.Epub).ToList();
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = options.Value.Parallelism, CancellationToken = cancellationToken };
+        await Parallel.ForEachAsync(epubs, parallel, async (plan, ct) => reports[plan.Index] = await RunAsync(plan, markdownRoot, ct).ConfigureAwait(false)).ConfigureAwait(false);
+        foreach (var plan in planned.Where(p => p.Converter.Format != BookFormat.Epub))
+        {
+            reports[plan.Index] = await RunAsync(plan, markdownRoot, cancellationToken).ConfigureAwait(false);
+        }
+
+        return reports.Select(r => r!).ToList();
     }
 
-    private async Task<ConversionReport> ConvertOneAsync(string source, string markdownRoot, Dictionary<string, BookManifest> known, CancellationToken cancellationToken)
+    private async Task<(ConversionReport? Report, Plan? Plan)> PlanAsync(
+        int index, string source, string markdownRoot, Dictionary<string, BookManifest> bySha, IReadOnlyList<BookManifest> shelf, List<Plan> planned, CancellationToken cancellationToken)
     {
-        // Sniffing and hashing open the file too: a locked or half-copied source must be a Failed row, not a crash.
-        // Anything a malformed book can throw (XML, format, argument, Win32 from a tool that will not start) is a Failed row as well.
+        // Sniffing, hashing and probing open the file: a locked or half-copied source must be a Failed row, not a crash.
         try
         {
             var format = FormatSniffer.Detect(source);
@@ -58,27 +82,67 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             if (converter is null)
             {
                 Log.Unsupported(logger, source, format);
-                return new ConversionReport(source, ConversionOutcome.Unsupported, null, 0, $"no converter for {format}");
+                return (new ConversionReport(source, ConversionOutcome.Unsupported, null, 0, $"no converter for {format}"), null);
             }
 
             var sha256 = await EpubConverter.HashAsync(source, cancellationToken).ConfigureAwait(false);
-            if (known.TryGetValue(sha256, out var existing))
+            if (bySha.TryGetValue(sha256, out var existing))
             {
                 Log.Unchanged(logger, source, existing.Book.Slug);
-                return new ConversionReport(source, ConversionOutcome.Unchanged, existing.Book.Slug, existing.Chapters.Count, null);
+                return (new ConversionReport(source, ConversionOutcome.Unchanged, existing.Book.Slug, existing.Chapters.Count, null), null);
             }
 
-            Log.Converting(logger, source, format);
-            var result = await converter.ConvertAsync(source, markdownRoot, cancellationToken).ConfigureAwait(false);
-            known[sha256] = result.Manifest;
-            return new ConversionReport(source, ConversionOutcome.Converted, result.Manifest.Book.Slug, result.Manifest.Chapters.Count, null);
+            var probe = converter.Probe(source);
+            var identity = BookIdentity.From(probe.Title, probe.Authors, probe.Isbn);
+
+            var earlier = planned.FirstOrDefault(p => p.Identity.IsSameBookAs(identity));
+            if (earlier is not null)
+            {
+                Log.Duplicate(logger, source, earlier.Source);
+                return (new ConversionReport(source, ConversionOutcome.Duplicate, earlier.Slug, 0, null, $"duplicate of {Path.GetFileName(earlier.Source)}"), null);
+            }
+
+            var same = shelf.FirstOrDefault(m => BookIdentity.From(m.Book.Title, m.Book.Authors, m.Book.Isbn).IsSameBookAs(identity));
+            if (same is not null && !(format == BookFormat.Epub && same.Format == BookFormat.Pdf))
+            {
+                Log.Duplicate(logger, source, same.Book.Slug);
+                return (new ConversionReport(source, ConversionOutcome.Duplicate, same.Book.Slug, same.Chapters.Count, null, $"duplicate of {same.Book.Slug}"), null);
+            }
+
+            // Slugs are fixed here, before the parallel phase, so two new books with one title cannot race for a directory.
+            var slug = same?.Book.Slug ?? Slugger.Unique(markdownRoot, probe.Title, sha256);
+            var taken = planned.Select(p => p.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            for (var n = 2; taken.Contains(slug); n++)
+            {
+                slug = FormattableString.Invariant($"{Slugger.FromTitle(probe.Title)}-{n}");
+            }
+
+            return (null, new Plan(index, source, converter, sha256, identity, slug, same is null ? null : $"replaces the PDF {same.Book.Slug}"));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.Failed(logger, ex, source);
-            return new ConversionReport(source, ConversionOutcome.Failed, null, 0, $"{ex.GetType().Name}: {ex.Message}");
+            return (new ConversionReport(source, ConversionOutcome.Failed, null, 0, $"{ex.GetType().Name}: {ex.Message}"), null);
         }
     }
+
+    private async Task<ConversionReport> RunAsync(Plan plan, string markdownRoot, CancellationToken cancellationToken)
+    {
+        // Anything a malformed book can throw (XML, format, argument, Win32 from a tool that will not start) is a Failed row.
+        try
+        {
+            Log.Converting(logger, plan.Source, plan.Converter.Format);
+            var result = await plan.Converter.ConvertAsync(plan.Source, markdownRoot, plan.Slug, cancellationToken).ConfigureAwait(false);
+            return new ConversionReport(plan.Source, ConversionOutcome.Converted, result.Manifest.Book.Slug, result.Manifest.Chapters.Count, null, plan.Note);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Failed(logger, ex, plan.Source);
+            return new ConversionReport(plan.Source, ConversionOutcome.Failed, null, 0, $"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private sealed record Plan(int Index, string Source, IConverter Converter, string Sha256, BookIdentity Identity, string Slug, string? Note);
 
     private static partial class Log
     {
@@ -87,6 +151,9 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
 
         [LoggerMessage(Level = LogLevel.Information, Message = "{Source}: unchanged, already converted as {Slug}")]
         public static partial void Unchanged(ILogger logger, string source, string slug);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: the same book as {Other}; skipped")]
+        public static partial void Duplicate(ILogger logger, string source, string other);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: unsupported format {Format}")]
         public static partial void Unsupported(ILogger logger, string source, BookFormat format);

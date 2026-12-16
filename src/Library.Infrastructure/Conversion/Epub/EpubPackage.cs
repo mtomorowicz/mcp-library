@@ -73,7 +73,7 @@ public sealed class EpubPackage
         var meta = opf.Root?.Element(Opf + "metadata") ?? throw new InvalidDataException("OPF has no metadata element");
         string? First(XName name) => meta.Elements(name).Select(e => e.Value.Trim()).FirstOrDefault(v => v.Length > 0);
 
-        var creators = meta.Elements(Dc + "creator").Select(e => e.Value.Trim()).Where(v => v.Length > 0).ToList();
+        var creators = meta.Elements(Dc + "creator").Select(e => StripMarkup(e.Value)).OfType<string>().ToList();
         var identifiers = meta.Elements(Dc + "identifier").Select(e => e.Value.Trim()).ToList();
         var isbn = identifiers
             .Select(ExtractIsbn)

@@ -176,7 +176,7 @@ public sealed class SearchServiceTests
         public Task<int> UpsertBookAsync(BookMetadata book, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<ChunkHash>> GetChunkHashesAsync(int bookId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetEmbeddingsAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, string textSearchConfig, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task DeleteChaptersExceptAsync(int bookId, IReadOnlyList<int> ordinals, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task DeleteChunksAsync(int bookId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> DeleteBookAsync(string slug, CancellationToken cancellationToken) => throw new NotSupportedException();

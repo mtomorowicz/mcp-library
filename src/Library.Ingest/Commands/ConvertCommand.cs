@@ -15,8 +15,8 @@ internal static class ConvertCommand
             Description = "A book file or a directory of books; defaults to <DataRoot>/raw",
             Arity = ArgumentArity.ZeroOrOne,
         };
-        var forceOption = new Option<bool>("--force") { Description = "Convert again even when the source hash already has a manifest" };
-        var command = new Command("convert", "Convert raw EPUB and PDF files into chapter Markdown under <DataRoot>/md. Already converted files are skipped by content hash.");
+        var forceOption = new Option<bool>("--force") { Description = "Convert again even when the source hash already has a manifest, and convert duplicates under a numbered slug instead of skipping them" };
+        var command = new Command("convert", "Convert raw EPUB and PDF files into chapter Markdown under <DataRoot>/md. Already converted files are skipped by content hash; another copy of a book on the shelf (same ISBN, or near-identical title and author) is reported as a duplicate, except that an EPUB replaces a PDF of the same book under its slug.");
         command.Add(pathArgument);
         command.Add(forceOption);
         command.SetAction(async (parseResult, cancellationToken) =>
@@ -35,8 +35,9 @@ internal static class ConvertCommand
             {
                 var detail = report.Outcome switch
                 {
-                    ConversionOutcome.Converted => $"{report.Slug} ({report.Chapters} chapters)",
+                    ConversionOutcome.Converted => $"{report.Slug} ({report.Chapters} chapters{(report.Note is null ? "" : "; " + report.Note)})",
                     ConversionOutcome.Unchanged => $"{report.Slug} (unchanged)",
+                    ConversionOutcome.Duplicate => report.Note ?? "duplicate",
                     ConversionOutcome.Unsupported => report.Error ?? "unsupported",
                     _ => report.Error ?? "failed",
                 };

@@ -51,7 +51,7 @@ public sealed class ChapterPlannerTests
         var plan = ChapterPlanner.Plan(spine, nav);
 
         plan.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
-            [(1, "Cover", false), (2, "Introduction", false), (3, "The Story", false), (4, "Notes", true)]);
+            [(1, "Cover", true), (2, "Introduction", false), (3, "The Story", false), (4, "Notes", true)]);
     }
 
     [Theory]
@@ -62,6 +62,10 @@ public sealed class ChapterPlannerTests
     [InlineData("Appendix A", null)]
     [InlineData("Introduction", null)]
     [InlineData("I think therefore", null)]
+    [InlineData("C. Practical issues", null)]
+    [InlineData("D. Proofs", null)]
+    [InlineData("Chapter L", 50)]
+    [InlineData("XII. Twelve", 12)]
     public void Parses_leading_chapter_numbers(string title, int? expected)
     {
         ChapterPlanner.ChapterNumber(title).ShouldBe(expected);
@@ -82,6 +86,21 @@ public sealed class ChapterPlannerTests
         plan.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "1 One"), (2, "2 Two"), (3, "Appendix A Setup")]);
         plan[2].Documents.ShouldBe(["part2.html", "ch2.html"]);
         plan[3].Documents.ShouldBe(["apps.html", "appa.html"]);
+    }
+
+    [Theory]
+    [InlineData("About the Authors", true)]
+    [InlineData("ABOUT THE AUTHOR", true)]
+    [InlineData("End User License Agreement", true)]
+    [InlineData("Connect with Dummies", true)]
+    [InlineData("Cover", true)]
+    [InlineData("Index", true)]
+    [InlineData("appendix A Trying out LangChain", false)]
+    [InlineData("Covering the basics", false)]
+    [InlineData("12 Indexing strategies", false)]
+    public void Recognises_front_and_back_matter_to_skip(string title, bool expected)
+    {
+        ChapterPlanner.IsSkippable(title).ShouldBe(expected);
     }
 
     [Theory]

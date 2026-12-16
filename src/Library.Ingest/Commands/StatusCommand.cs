@@ -26,7 +26,7 @@ internal static class StatusCommand
                 return 0;
             }
 
-            Console.WriteLine($"{"slug",-40} {"fmt",-4} {"chapters",8} {"tokens",9} {"chunks",7} {"missing",7} {"chunker",7}  {"model",-14} indexed");
+            Console.WriteLine($"{"slug",-40} {"fmt",-4} {"lang",-4} {"chapters",8} {"tokens",9} {"chunks",7} {"missing",7} {"chunker",7}  {"model",-14} indexed");
             foreach (var slug in books.Select(b => b.Manifest.Book.Slug).Union(index.Keys, StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal))
             {
                 var manifest = books.FirstOrDefault(b => string.Equals(b.Manifest.Book.Slug, slug, StringComparison.OrdinalIgnoreCase)).Manifest;
@@ -34,7 +34,7 @@ internal static class StatusCommand
                 var indexable = manifest?.Chapters.Where(c => !c.SkipIndex).ToList();
                 Console.WriteLine(string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0,-40} {1,-4} {2,8} {3,9} {4,7} {5,7} {6,7}  {7,-14} {8}",
+                    "{0,-40} {1,-4} {9,-4} {2,8} {3,9} {4,7} {5,7} {6,7}  {7,-14} {8}",
                     slug,
                     manifest is null ? "-" : manifest.Format.ToString().ToLowerInvariant(),
                     manifest is null ? "-" : FormattableString.Invariant($"{indexable!.Count}/{manifest.Chapters.Count}"),
@@ -43,7 +43,8 @@ internal static class StatusCommand
                     status is null ? "-" : status.ChaptersWithoutChunks.ToString(CultureInfo.InvariantCulture),
                     status?.ChunkerVersion?.ToString(CultureInfo.InvariantCulture) ?? "-",
                     Shorten(status?.EmbedModel),
-                    status?.IndexedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "not indexed"));
+                    status?.IndexedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "not indexed",
+                    manifest?.Book.Language ?? "-"));
             }
 
             return 0;

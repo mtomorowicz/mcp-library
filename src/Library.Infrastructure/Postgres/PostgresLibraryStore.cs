@@ -102,7 +102,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         return rows.ToDictionary(r => r.Id, r => (ReadOnlyMemory<float>)HalfVectors.ToFloats(r.Embedding), StringComparer.Ordinal);
     }
 
-    public async Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken)
+    public async Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, string textSearchConfig, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -129,8 +129,8 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             {
                 var command = new NpgsqlBatchCommand(
                     """
-                    INSERT INTO chunk (id, chapter_id, ordinal, heading_path, content, tokens, content_sha256, embedding)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    INSERT INTO chunk (id, chapter_id, ordinal, heading_path, content, tokens, content_sha256, embedding, lang)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::regconfig)
                     """);
                 command.Parameters.Add(new NpgsqlParameter { Value = chunk.Id });
                 command.Parameters.Add(new NpgsqlParameter { Value = chapterId });
@@ -140,6 +140,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
                 command.Parameters.Add(new NpgsqlParameter { Value = chunk.Tokens });
                 command.Parameters.Add(new NpgsqlParameter { Value = chunk.ContentSha256 });
                 command.Parameters.Add(new NpgsqlParameter { Value = HalfVectors.FromFloats(embedding) });
+                command.Parameters.Add(new NpgsqlParameter { Value = textSearchConfig });
                 batch.BatchCommands.Add(command);
             }
 

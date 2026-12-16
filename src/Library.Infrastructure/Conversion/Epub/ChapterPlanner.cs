@@ -93,7 +93,11 @@ public static partial class ChapterPlanner
         var explicitChapter = m.Groups["chapter"].Success;
         var punctuated = m.Groups["after"].Success;
         var upper = token.All(char.IsUpper);
-        return explicitChapter || (upper && punctuated) ? RomanToInt(token.ToUpperInvariant()) : null;
+        var value = explicitChapter || (upper && punctuated) ? RomanToInt(token.ToUpperInvariant()) : null;
+
+        // "C. Practical issues" and "D. Proofs" are appendix letters, not chapters 100 and 500; a book with fifty
+        // roman-numbered chapters says "Chapter L".
+        return value > 50 && !explicitChapter ? null : value;
     }
 
     public static bool IsSkippable(string title) => Skippable().IsMatch(title.Trim());
@@ -124,6 +128,6 @@ public static partial class ChapterPlanner
     [GeneratedRegex(@"^\s*(?<chapter>chapter\s+)?(?<num>\d{1,3}|[IVXLCivxlc]{1,7})(?:(?<after>[.:\u2013\u2014-])|(?=\s|$))", RegexOptions.IgnoreCase)]
     private static partial Regex LeadingNumber();
 
-    [GeneratedRegex(@"^(?:title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:author|cover|technical)|front\s+matter|colophon)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Skippable();
 }

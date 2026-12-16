@@ -1,6 +1,7 @@
 using Library.Core.Abstractions;
 using Library.Core.Chunking;
 using Library.Core.Model;
+using Library.Core.Text;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Markdown;
@@ -73,6 +74,7 @@ public sealed partial class BookIndexer(
 
         var existing = (await store.GetChunkHashesAsync(bookId, cancellationToken).ConfigureAwait(false))
             .ToLookup(h => h.Chapter);
+        var textSearchConfig = TextSearchConfig.For(manifest.Book.Language);
 
         var totalChunks = 0;
         var embedded = 0;
@@ -82,7 +84,7 @@ public sealed partial class BookIndexer(
             var row = new Chapter(0, bookId, chapter.Ordinal, chapter.Title, $"{slug}/{chapter.RelativePath}", chapter.Tokens, chapter.SkipIndex);
             if (chapter.SkipIndex)
             {
-                await store.ReplaceChapterAsync(bookId, row, [], cancellationToken).ConfigureAwait(false);
+                await store.ReplaceChapterAsync(bookId, row, [], textSearchConfig, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -113,7 +115,7 @@ public sealed partial class BookIndexer(
             }
 
             var embeddedChunks = chunks.Select(c => new EmbeddedChunk(c, vectors[c.Id])).ToList();
-            await store.ReplaceChapterAsync(bookId, row, embeddedChunks, cancellationToken).ConfigureAwait(false);
+            await store.ReplaceChapterAsync(bookId, row, embeddedChunks, textSearchConfig, cancellationToken).ConfigureAwait(false);
             embedded += changed.Count;
             unchangedTotal += unchanged.Count;
             Log.ChapterIndexed(logger, slug, chapter.Ordinal, chunks.Count, changed.Count);

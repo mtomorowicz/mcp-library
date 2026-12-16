@@ -110,7 +110,7 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
     {
         var bookId = await store.UpsertBookAsync(new BookMetadata(slug, title, ["Someone"], 2024, "en", null, slug + ".epub", "sha-" + slug), CancellationToken.None);
         var chunks = texts.Select((text, i) => Embed(slug, 1, i, text)).ToList();
-        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1 Only chapter", slug + "/01.md", 300, false), chunks, CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1 Only chapter", slug + "/01.md", 300, false), chunks, "english", CancellationToken.None);
         return bookId;
     }
 

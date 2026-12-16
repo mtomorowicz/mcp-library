@@ -1,5 +1,6 @@
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Core.Text;
 using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Markdown;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,13 @@ internal sealed partial class MarkerConverter(
 {
     public BookFormat Format => BookFormat.Pdf;
 
-    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, CancellationToken cancellationToken)
+    public BookProbe Probe(string sourcePath)
+    {
+        var (infoTitle, infoAuthor) = PdfInfo.Read(sourcePath);
+        return new BookProbe(infoTitle ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath)), infoAuthor is null ? [] : [infoAuthor], null);
+    }
+
+    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
     {
         var marker = ToolLocator.Find(options.Value.MarkerPath)
             ?? throw new ToolException($"marker_single not found (looked for '{options.Value.MarkerPath}'); run inside the ingest container or set Conversion:MarkerPath");
@@ -24,7 +31,7 @@ internal sealed partial class MarkerConverter(
         var sha256 = await EpubConverter.HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         var (infoTitle, infoAuthor) = PdfInfo.Read(sourcePath);
         var title = infoTitle ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath));
-        var slug = Slugger.Unique(markdownRoot, title, sha256);
+        slug ??= Slugger.Unique(markdownRoot, title, sha256);
         var bookDirectory = Path.Combine(markdownRoot, slug);
         string? output = null;
 
@@ -74,12 +81,15 @@ internal sealed partial class MarkerConverter(
                 Log.ChapterWritten(logger, slug, converted.Ordinal, converted.Title, converted.Tokens, converted.SourcePages ?? "?");
             }
 
+            // A PDF carries no language field; the text decides, and the manifest can be corrected by hand.
+            var language = LanguageGuess.Guess(markdown) ?? "en";
+            Log.LanguageGuessed(logger, slug, language);
             var metadata = new BookMetadata(
                 slug,
                 title,
                 infoAuthor is null ? [] : [infoAuthor],
                 Year: null,
-                "en",
+                language,
                 Isbn: null,
                 Path.GetFileName(sourcePath),
                 sha256);
@@ -115,6 +125,9 @@ internal sealed partial class MarkerConverter(
 
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: language {Language} taken from the text (en when undecided)")]
+        public static partial void LanguageGuessed(ILogger logger, string slug, string language);
+
         [LoggerMessage(Level = LogLevel.Information, Message = "marker: converting {File} (minutes, GPU recommended)")]
         public static partial void MarkerStarting(ILogger logger, string file);
 

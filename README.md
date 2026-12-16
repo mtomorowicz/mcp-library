@@ -29,7 +29,9 @@ The local override is for a Windows or Linux workstation with Docker Desktop: na
 
 ## Converting books
 
-Drop EPUB and PDF files into `<data root>/raw` and run the ingest CLI; `convert` takes a path and defaults to that folder. Conversion writes one Markdown file per chapter, an `assets/` folder and a `book.json` manifest under `<data root>/md/<slug>/`; a file whose hash already has a manifest is skipped, and a file that fails is reported with its reason while the rest of the batch continues. Prefer EPUB where a book exists in both formats: pandoc converts it in seconds with clean chapter boundaries, while a PDF goes through marker on the GPU at minutes per book. The shelf is English-only: another language still indexes, but lexical search on it is weak because the text-search configuration is English.
+Drop EPUB and PDF files into `<data root>/raw` and run the ingest CLI; `convert` takes a path and defaults to that folder. Conversion writes one Markdown file per chapter, an `assets/` folder and a `book.json` manifest under `<data root>/md/<slug>/`; a file whose hash already has a manifest is skipped, and a file that fails is reported with its reason while the rest of the batch continues. Every file is first probed for its identity (ISBN, title, authors): a second copy of a book already on the shelf, by ISBN or by a near-identical title and first author, is reported as `Duplicate ... duplicate of <slug>` and not converted, except that an EPUB of a book held as a PDF replaces it under the same slug (the EPUB conversion is the better one). `--force` converts regardless and gives such a copy a `-2` slug. EPUBs are converted `Conversion:Parallelism` (4) at a time; PDFs go one by one through marker on the GPU at minutes per book, so prefer EPUB where a book exists in both formats. Front and back matter the table of contents names as such (cover, copyright, about the author, index, licence pages, publisher adverts) is kept as a chapter but not indexed.
+
+The language comes from the EPUB's `dc:language`; when it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so, with `en` when undecided. It is written to `book.json` (correct it there if needed) and `index` uses it to pick the PostgreSQL text-search configuration for the book's chunks (`english`, `german`, ... or `simple` for languages PostgreSQL has no stemmer for), so lexical search stems each book in its own language. `status` shows it per book.
 
 ```bash
 # inside the ingest container (pandoc and marker bundled, GPU for marker)
@@ -159,7 +161,7 @@ docker compose -f deploy/docker-compose.yml --profile ingest run --rm library-in
 
 `convert` skips books it has already done and lists failures with their reason, `index` embeds only new or changed text, `generate-index` summarises only new chapters, and `status` should end with no missing chapters. The MCP server picks the new books up on its own.
 
-A book that should not be on the shelf, or a duplicate (the same title from both an EPUB and a PDF gets a `-2` slug), goes with `remove <slug>`, which drops it from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back.
+A book that should not be on the shelf goes with `remove <slug>`, which drops it from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back. Duplicates are caught at `convert` time (see Converting books); a PDF that an EPUB replaced keeps its slug, so nothing needs removing.
 
 ## Operations
 

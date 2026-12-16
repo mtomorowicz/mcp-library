@@ -18,4 +18,8 @@ public sealed record ConversionOptions
 
     [Range(1, 600)]
     public int ToolTimeoutMinutes { get; init; } = 60;
+
+    /// <summary>EPUBs converted at once; pandoc is single-threaded and I/O-light, so a few in parallel use the cores. PDFs always run one at a time because marker owns the GPU.</summary>
+    [Range(1, 32)]
+    public int Parallelism { get; init; } = 4;
 }

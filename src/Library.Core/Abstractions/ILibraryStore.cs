@@ -25,7 +25,8 @@ public interface ILibraryStore
     Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetEmbeddingsAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken);
 
     /// <summary>Replaces one chapter and its chunks in a single transaction, so a crash never leaves a half chapter.</summary>
-    Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, CancellationToken cancellationToken);
+    /// <param name="textSearchConfig">PostgreSQL regconfig name for the chunks' <c>tsvector</c>, from <c>TextSearchConfig.For</c>.</param>
+    Task ReplaceChapterAsync(int bookId, Chapter chapter, IReadOnlyList<EmbeddedChunk> chunks, string textSearchConfig, CancellationToken cancellationToken);
 
     /// <summary>Removes chapters (and their chunks) that the book no longer has.</summary>
     Task DeleteChaptersExceptAsync(int bookId, IReadOnlyList<int> ordinals, CancellationToken cancellationToken);

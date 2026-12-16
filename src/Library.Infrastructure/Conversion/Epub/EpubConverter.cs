@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Core.Text;
 using Library.Infrastructure.Markdown;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,15 +17,24 @@ internal sealed partial class EpubConverter(
 {
     public BookFormat Format => BookFormat.Epub;
 
-    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, CancellationToken cancellationToken)
+    public BookProbe Probe(string sourcePath)
+    {
+        var metadata = EpubPackage.Open(sourcePath).Metadata;
+        return new BookProbe(TitleOf(metadata, sourcePath), metadata.Creators, metadata.Isbn);
+    }
+
+    private static string TitleOf(EpubMetadata metadata, string sourcePath) =>
+        metadata.Title.Length > 0 ? metadata.Title : Path.GetFileNameWithoutExtension(sourcePath);
+
+    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
     {
         var pandoc = ToolLocator.Find(options.Value.PandocPath)
             ?? throw new ToolException($"pandoc not found (looked for '{options.Value.PandocPath}'); install it or set Conversion:PandocPath");
 
         var package = EpubPackage.Open(sourcePath);
         var sha256 = await HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
-        var title = package.Metadata.Title.Length > 0 ? package.Metadata.Title : Path.GetFileNameWithoutExtension(sourcePath);
-        var slug = Slugger.Unique(markdownRoot, title, sha256);
+        var title = TitleOf(package.Metadata, sourcePath);
+        slug ??= Slugger.Unique(markdownRoot, title, sha256);
         var bookDirectory = Path.Combine(markdownRoot, slug);
         var output = BookOutput.Stage(markdownRoot, slug);
 
@@ -43,9 +53,11 @@ internal sealed partial class EpubConverter(
 
             var plan = ChapterPlanner.Plan(package.Spine, package.Navigation);
             var chapters = new List<ConvertedChapter>(plan.Count);
+            string? sample = null;
             foreach (var planned in plan)
             {
                 var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, planned, cancellationToken).ConfigureAwait(false);
+                sample ??= planned.SkipIndex ? null : markdown;
                 var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
                 var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
                 var content = ChapterFrontMatter.For(slug, chapter).Render(markdown);
@@ -54,12 +66,19 @@ internal sealed partial class EpubConverter(
                 Log.ChapterWritten(logger, slug, chapter.Ordinal, chapter.Title, chapter.Tokens);
             }
 
+            var language = package.Metadata.Language;
+            if (language.Length == 0)
+            {
+                language = LanguageGuess.Guess(sample ?? "") ?? "en";
+                Log.LanguageGuessed(logger, slug, language);
+            }
+
             var metadata = new BookMetadata(
                 slug,
                 title,
                 package.Metadata.Creators,
                 package.Metadata.Year,
-                package.Metadata.Language.Length > 0 ? package.Metadata.Language : "en",
+                language,
                 package.Metadata.Isbn,
                 Path.GetFileName(sourcePath),
                 sha256)
@@ -131,5 +150,8 @@ internal sealed partial class EpubConverter(
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: chapter {Ordinal} \"{Title}\" written ({Tokens} tokens)")]
         public static partial void ChapterWritten(ILogger logger, string slug, int ordinal, string title, int tokens);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: the EPUB declares no language; using {Language} from the text (en when undecided). Set language in book.json if that is wrong")]
+        public static partial void LanguageGuessed(ILogger logger, string slug, string language);
     }
 }

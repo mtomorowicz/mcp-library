@@ -1,3 +1,4 @@
+using Dapper;
 using Library.Core.Chunking;
 using Library.Core.Model;
 using Library.Infrastructure.Configuration;
@@ -36,8 +37,8 @@ public sealed class PostgresLibraryStoreTests(PostgresFixture postgres) : IAsync
 
         var chapter = new Chapter(0, bookId, 1, "1 One", "store-test/01-one.md", 500, false);
         var chunks = Enumerable.Range(0, 3).Select(i => Make("store-test", 1, i, $"Text {i}")).ToList();
-        await store.ReplaceChapterAsync(bookId, chapter, chunks, CancellationToken.None);
-        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 0, "Front matter", "store-test/00.md", 10, true), [], CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, chapter, chunks, "english", CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 0, "Front matter", "store-test/00.md", 10, true), [], "english", CancellationToken.None);
 
         var book = await store.GetBookAsync("store-test", CancellationToken.None);
         book.ShouldNotBeNull();
@@ -54,7 +55,7 @@ public sealed class PostgresLibraryStoreTests(PostgresFixture postgres) : IAsync
         read[0].BookTitle.ShouldBe("Store Test, 2nd");
 
         // Replacing with fewer chunks removes the rest; the diff view sees the new hashes.
-        await store.ReplaceChapterAsync(bookId, chapter, [Make("store-test", 1, 0, "Changed")], CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, chapter, [Make("store-test", 1, 0, "Changed")], "english", CancellationToken.None);
         var hashes = await store.GetChunkHashesAsync(bookId, CancellationToken.None);
         hashes.Count.ShouldBe(1);
         hashes[0].Chapter.ShouldBe(1);
@@ -84,7 +85,7 @@ public sealed class PostgresLibraryStoreTests(PostgresFixture postgres) : IAsync
     {
         var bookId = await store.UpsertBookAsync(new BookMetadata("vec-test", "Vectors", [], null, "en", null, "v.pdf", "sha-v"), CancellationToken.None);
         var chunk = Make("vec-test", 1, 0, "vector text");
-        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1", "vec-test/01.md", 1, false), [chunk], CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1", "vec-test/01.md", 1, false), [chunk], "english", CancellationToken.None);
 
         var stored = await store.GetEmbeddingsAsync([chunk.Chunk.Id, "missing-id"], CancellationToken.None);
 
@@ -96,6 +97,17 @@ public sealed class PostgresLibraryStoreTests(PostgresFixture postgres) : IAsync
         {
             Math.Abs(actual[i] - expected[i]).ShouldBeLessThan(1e-3f);
         }
+    }
+
+    [Fact]
+    public async Task Chunks_take_the_books_text_search_configuration()
+    {
+        var bookId = await store.UpsertBookAsync(new BookMetadata("lang-test", "Sprache", [], null, "de", null, "d.epub", "sha-de"), CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1", "lang-test/01.md", 1, false), [Make("lang-test", 1, 0, "Die Häuser sind groß")], "german", CancellationToken.None);
+
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        var lang = await connection.ExecuteScalarAsync<string>("select lang::text from chunk c join chapter ch on ch.id = c.chapter_id where ch.book_id = @bookId", new { bookId });
+        lang.ShouldBe("german");
     }
 
     [Fact]

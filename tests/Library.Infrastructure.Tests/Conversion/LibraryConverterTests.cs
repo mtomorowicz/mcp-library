@@ -2,7 +2,9 @@ using System.Xml;
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Infrastructure.Conversion;
+using Library.Infrastructure.Conversion.Epub;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Library.Infrastructure.Tests.Conversion;
 
@@ -19,13 +21,13 @@ public sealed class LibraryConverterTests : IDisposable
         Directory.CreateDirectory(raw);
         File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "a-bad.epub"));
         File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "b-good.epub"));
-        var converter = new LibraryConverter([new FakeEpubConverter()], NullLogger<LibraryConverter>.Instance);
+        var converter = Converter();
 
         var reports = await converter.ConvertAsync(raw, Path.Combine(root, "md"), force: false, CancellationToken.None);
 
         reports.Select(r => r.Outcome).ShouldBe([ConversionOutcome.Failed, ConversionOutcome.Converted]);
         reports[0].Error.ShouldStartWith("XmlException");
-        reports[1].Slug.ShouldBe("b-good");
+        reports[1].Slug.ShouldBe("flatland");
     }
 
     [Fact]
@@ -41,7 +43,7 @@ public sealed class LibraryConverterTests : IDisposable
         var locked = Path.Combine(raw, "a-locked.epub");
         File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), locked);
         File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "b-good.epub"));
-        var converter = new LibraryConverter([new FakeEpubConverter()], NullLogger<LibraryConverter>.Instance);
+        var converter = Converter();
 
         using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
@@ -66,33 +68,114 @@ public sealed class LibraryConverterTests : IDisposable
             BookManifestFile.Write(Path.Combine(md, slug), Manifest(slug, sha));
         }
 
-        var converter = new LibraryConverter([new FakeEpubConverter()], NullLogger<LibraryConverter>.Instance);
+        var converter = Converter();
         var reports = await converter.ConvertAsync(source, md, force: false, CancellationToken.None);
 
         reports.Single().Outcome.ShouldBe(ConversionOutcome.Unchanged);
         reports.Single().Slug.ShouldBe("flatland");
     }
 
+    [Fact]
+    public async Task Another_copy_of_a_book_on_the_shelf_is_a_duplicate_unless_it_is_an_epub_replacing_a_pdf_or_force_is_given()
+    {
+        var md = Path.Combine(root, "md");
+        Directory.CreateDirectory(Path.Combine(md, "alice-from-pdf"));
+        BookManifestFile.Write(Path.Combine(md, "alice-from-pdf"), Manifest("alice-from-pdf", "sha-of-the-pdf", "Alice's Adventures In Wonderland", ["Carroll, Lewis"], BookFormat.Pdf));
+        Directory.CreateDirectory(Path.Combine(md, "flatland"));
+        BookManifestFile.Write(Path.Combine(md, "flatland"), Manifest("flatland", "sha-of-another-epub", "Flatland: A Romance of Many Dimensions", ["Edwin Abbott Abbott"], BookFormat.Epub));
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "alice.epub"));
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "flatland.epub"));
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "flatland-copy.epub"));
+        var converter = Converter();
+
+        var reports = await converter.ConvertAsync(raw, md, force: false, CancellationToken.None);
+
+        // The EPUB of the book held as a PDF takes the PDF's slug; the EPUB already on the shelf (other hash, same title and author) is a duplicate;
+        // the second copy in the same batch repeats the first and is reported against its file name.
+        reports.Select(r => (Path.GetFileName(r.Source), r.Outcome)).ShouldBe(
+        [
+            ("alice.epub", ConversionOutcome.Converted),
+            ("flatland-copy.epub", ConversionOutcome.Duplicate),
+            ("flatland.epub", ConversionOutcome.Duplicate),
+        ]);
+        reports[0].Slug.ShouldBe("alice-from-pdf");
+        reports[0].Note.ShouldBe("replaces the PDF alice-from-pdf");
+        reports[1].Note.ShouldBe("duplicate of flatland");
+        reports[2].Note.ShouldBe("duplicate of flatland");
+
+        var forced = await converter.ConvertAsync(Path.Combine(raw, "flatland.epub"), md, force: true, CancellationToken.None);
+        forced.Single().Outcome.ShouldBe(ConversionOutcome.Converted);
+        forced.Single().Slug.ShouldBe("flatland-2");
+    }
+
+    [Fact]
+    public async Task Epubs_convert_in_parallel_and_reports_keep_the_source_order()
+    {
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "a.epub"));
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "b.epub"));
+        var fake = new FakeEpubConverter { Delay = TimeSpan.FromMilliseconds(300) };
+        var converter = new LibraryConverter([fake], Options.Create(new ConversionOptions { Parallelism = 2 }), NullLogger<LibraryConverter>.Instance);
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var reports = await converter.ConvertAsync(raw, Path.Combine(root, "md"), force: false, CancellationToken.None);
+
+        System.Diagnostics.Stopwatch.GetElapsedTime(started).ShouldBeLessThan(TimeSpan.FromMilliseconds(550));
+        reports.Select(r => r.Slug).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
+        fake.MaxConcurrent.ShouldBe(2);
+    }
+
+    private static LibraryConverter Converter() => new([new FakeEpubConverter()], Options.Create(new ConversionOptions()), NullLogger<LibraryConverter>.Instance);
+
     private static Task<string> EpubConverterHash(string path) => Library.Infrastructure.Conversion.Epub.EpubConverter.HashAsync(path, CancellationToken.None);
 
-    private static BookManifest Manifest(string slug, string sha) =>
-        new(new BookMetadata(slug, slug, [], null, "en", null, slug + ".epub", sha), BookFormat.Epub, "fake", DateTimeOffset.UnixEpoch, []);
+    private static BookManifest Manifest(string slug, string sha, string? title = null, string[]? authors = null, BookFormat format = BookFormat.Epub) =>
+        new(new BookMetadata(slug, title ?? slug, authors ?? [], null, "en", null, slug + ".epub", sha), format, "fake", DateTimeOffset.UnixEpoch, []);
 
-    /// <summary>Throws the way a broken OPF does for files named *bad*, otherwise "converts" without touching the disk.</summary>
+    /// <summary>Probes the real EPUB metadata, throws the way a broken OPF does for files named *bad*, otherwise "converts" without touching the disk.</summary>
     private sealed class FakeEpubConverter : IConverter
     {
+        private int running;
+
         public BookFormat Format => BookFormat.Epub;
 
-        public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, CancellationToken cancellationToken)
+        public TimeSpan Delay { get; init; }
+
+        public int MaxConcurrent { get; private set; }
+
+        public BookProbe Probe(string sourcePath)
+        {
+            var metadata = EpubPackage.Open(sourcePath).Metadata;
+            return new BookProbe(metadata.Title, metadata.Creators, metadata.Isbn);
+        }
+
+        public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
         {
             if (Path.GetFileName(sourcePath).Contains("bad", StringComparison.Ordinal))
             {
                 throw new XmlException("'&' is an unexpected token");
             }
 
-            var slug = Path.GetFileNameWithoutExtension(sourcePath);
-            var sha = await EpubConverterHash(sourcePath);
-            return new ConversionResult(Manifest(slug, sha), Path.Combine(markdownRoot, slug));
+            var now = Interlocked.Increment(ref running);
+            lock (this)
+            {
+                MaxConcurrent = Math.Max(MaxConcurrent, now);
+            }
+
+            try
+            {
+                await Task.Delay(Delay, cancellationToken);
+                slug ??= Path.GetFileNameWithoutExtension(sourcePath);
+                var sha = await EpubConverterHash(sourcePath);
+                return new ConversionResult(Manifest(slug, sha), Path.Combine(markdownRoot, slug));
+            }
+            finally
+            {
+                Interlocked.Decrement(ref running);
+            }
         }
     }
 }
