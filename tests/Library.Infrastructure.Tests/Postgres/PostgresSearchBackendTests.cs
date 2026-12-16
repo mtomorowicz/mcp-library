@@ -74,6 +74,10 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
         partialChunks.Count.ShouldBe(2);
         partialChunks[0].Content.ShouldContain("harbour wall");
 
+        // Three or more terms: a partial match needs two of them. "zebra" or "harbour" alone no longer qualifies.
+        var pairs = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra harbour moon", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(pairs.Lexical, CancellationToken.None)).Single().Content.ShouldContain("Harbour tides follow the moon");
+
         // Operators switch the fallback off: a quoted phrase plus an absent word is a precise query with no answer.
         var phrase = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\"", seeded, SearchMode.Lexical, CancellationToken.None);
         (await backend.LoadChunksAsync(phrase.Lexical, CancellationToken.None)).Single().Content.ShouldContain("painted overnight");
