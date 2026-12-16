@@ -26,9 +26,24 @@ public static partial class PdfInfo
             tail = Encoding.Latin1.GetString(buffer);
         }
 
-        return (Find("Title", text) ?? (tail is null ? null : Find("Title", tail)),
+        return (CleanTitle(Find("Title", text) ?? (tail is null ? null : Find("Title", tail))),
                 Find("Author", text) ?? (tail is null ? null : Find("Author", tail)));
     }
+
+    /// <summary>Publishers leave their build marker in the Info title ("C# in Depth / v2", "Book Title - MEAP v10"); it is not part of the title.</summary>
+    internal static string? CleanTitle(string? title)
+    {
+        if (title is null)
+        {
+            return null;
+        }
+
+        var cleaned = BuildMarker().Replace(title, string.Empty).Trim();
+        return cleaned.Length == 0 ? title : cleaned;
+    }
+
+    [GeneratedRegex(@"\s*(?:/|-|–|—)?\s*(?:MEAP\s*)?v\d+(?:\.\d+)?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex BuildMarker();
 
     private static string? Find(string key, string text)
     {

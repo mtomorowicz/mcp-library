@@ -17,6 +17,9 @@ public static partial class Slugger
             main = title;
         }
 
+        // Language names would otherwise lose their symbol: "C# in Depth" must not become "c-in-depth".
+        main = Symbols().Replace(main, m => m.Groups["letter"].Value + (m.Groups["symbol"].Value == "#" ? " sharp" : " plus plus"));
+
         // Invariant globalization makes Normalize(FormD) a no-op for accents, hence the explicit fold.
         var folded = AsciiFold.Fold(main);
         var builder = new StringBuilder(folded.Length);
@@ -65,4 +68,7 @@ public static partial class Slugger
 
     [GeneratedRegex("-{2,}")]
     private static partial Regex Dashes();
+
+    [GeneratedRegex(@"(?<![\p{L}\d])(?<letter>[A-Za-z])(?<symbol>#|\+\+)(?![\p{L}\d])")]
+    private static partial Regex Symbols();
 }

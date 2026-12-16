@@ -10,6 +10,10 @@ public sealed class SluggerTests
     [InlineData("Alice's Adventures in Wonderland", "alice-s-adventures-in-wonderland")]
     [InlineData("Uczenie maszynowe: Wprowadzenie", "uczenie-maszynowe")]
     [InlineData("  ---  ", "untitled")]
+    [InlineData("C# in Depth, Fourth Edition", "c-sharp-in-depth-fourth-edition")]
+    [InlineData("Programming F#", "programming-f-sharp")]
+    [InlineData("Effective Modern C++", "effective-modern-c-plus-plus")]
+    [InlineData("Issue #4 of the C programming journal", "issue-4-of-the-c-programming-journal")]
     [InlineData("X: A very long subtitle that should be used because the main title is too short", "x-a-very-long-subtitle-that-should-be-used-because-the-main")]
     public void Builds_kebab_case_from_the_main_title(string title, string expected)
     {

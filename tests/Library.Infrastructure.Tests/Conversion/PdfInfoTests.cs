@@ -37,4 +37,15 @@ public sealed class PdfInfoTests
         MarkerConverter.Humanise("Inside_AI").ShouldBe("Inside AI");
         MarkerConverter.Humanise("some-book_v2").ShouldBe("some book v2");
     }
+
+    [Theory]
+    [InlineData("C# in Depth, Fourth Edition / v2", "C# in Depth, Fourth Edition")]
+    [InlineData("Fabulous Adventures - MEAP v10", "Fabulous Adventures")]
+    [InlineData("Grokking Algorithms v1.2", "Grokking Algorithms")]
+    [InlineData("Python 3 Essentials", "Python 3 Essentials")]
+    [InlineData("v2", "v2")]
+    public void The_publisher_build_marker_is_cut_from_the_info_title(string raw, string expected)
+    {
+        PdfInfo.CleanTitle(raw).ShouldBe(expected);
+    }
 }
