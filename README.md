@@ -107,6 +107,20 @@ Tool arguments are camelCase (`topK`, `fromChunk`, `headingPath`, `maxTokens`). 
 
 Traces and metrics are exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; the `Library` meter records `library.search.duration` and `library.rerank.duration`.
 
+## Deploying to the server
+
+The base compose file is the server stack. Everything host-specific is in `deploy/.env`: `LIBRARY_DATA_ROOT` and `TEI_MODELS` for the two directories, `TEI_GPU` as a UUID from `nvidia-smi -L`, `BIND_ADDRESS` for the interface the MCP server and TEI listen on, and `PG_BIND_ADDRESS`, which stays on loopback unless a workstation runs the evaluation against the server. A fresh server starts from a backup rather than from re-indexing:
+
+```bash
+git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
+cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
+docker compose -f deploy/docker-compose.yml up -d postgres
+docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`.
+
 ## Operations
 
 **Backups.** The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `/data/library/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14). The raw and Markdown trees are plain files and belong in the host backup. To dump right now, or before a risky change:

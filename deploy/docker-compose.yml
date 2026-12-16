@@ -1,4 +1,6 @@
 # Server-side stack for node B. For development on node A add -f docker-compose.local.yml.
+# Host-specific values come from deploy/.env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
+# BIND_ADDRESS (LAN interface the services listen on) and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
 name: mcp-library
 
 services:
@@ -10,9 +12,9 @@ services:
       POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in deploy/.env}
     command: postgres -c shared_buffers=4GB -c maintenance_work_mem=2GB -c max_parallel_workers_per_gather=4
     volumes:
-      - /data/library/db:/var/lib/postgresql/data
+      - ${LIBRARY_DATA_ROOT:-/data/library}/db:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5433:5432"
+      - "${PG_BIND_ADDRESS:-127.0.0.1}:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U library -d library"]
       interval: 10s
@@ -27,9 +29,9 @@ services:
     # EMBED_MODEL must agree with Models__EmbedModel below; changing it means `reindex --reason model`.
     command: --model-id ${EMBED_MODEL:-BAAI/bge-m3} --max-batch-tokens 32768 --max-client-batch-size 64 --auto-truncate
     volumes:
-      - /data/models/tei:/data
+      - ${TEI_MODELS:-/data/models/tei}:/data
     ports:
-      - "8081:80"
+      - "${BIND_ADDRESS:-0.0.0.0}:8081:80"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost/health"]
       interval: 15s
@@ -41,7 +43,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["1"]
+              device_ids: ["${TEI_GPU:-0}"]
               capabilities: [gpu]
     restart: unless-stopped
 
@@ -49,9 +51,9 @@ services:
     image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
     command: --model-id BAAI/bge-reranker-v2-m3 --max-batch-tokens 16384
     volumes:
-      - /data/models/tei:/data
+      - ${TEI_MODELS:-/data/models/tei}:/data
     ports:
-      - "8082:80"
+      - "${BIND_ADDRESS:-0.0.0.0}:8082:80"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost/health"]
       interval: 15s
@@ -63,7 +65,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["1"]
+              device_ids: ["${TEI_GPU:-0}"]
               capabilities: [gpu]
     restart: unless-stopped
 
@@ -78,9 +80,9 @@ services:
       Models__EmbedModel: ${EMBED_MODEL:-BAAI/bge-m3}
       Models__RerankUrl: http://tei-rerank
     volumes:
-      - /data/library:/data/library:ro
+      - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library:ro
     ports:
-      - "8321:8080"
+      - "${BIND_ADDRESS:-0.0.0.0}:8321:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,14 +109,14 @@ services:
       Models__RerankUrl: http://tei-rerank
       Library__DataRoot: /data/library
     volumes:
-      - /data/library:/data/library
+      - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library
       - marker-models:/models
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["1"]
+              device_ids: ["${TEI_GPU:-0}"]
               capabilities: [gpu]
     depends_on:
       postgres:
@@ -133,7 +135,7 @@ services:
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
       - ./backup/backup.sh:/backup/backup.sh:ro
-      - /data/library/backups:/backups
+      - ${LIBRARY_DATA_ROOT:-/data/library}/backups:/backups
     depends_on:
       postgres:
         condition: service_healthy
