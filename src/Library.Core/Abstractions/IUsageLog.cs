@@ -8,4 +8,7 @@ public interface IUsageLog
 
     /// <param name="followUpWindow">How soon after a search a read_section in the same session counts as following it.</param>
     Task<UsageReport> ReportAsync(DateTimeOffset since, TimeSpan followUpWindow, CancellationToken cancellationToken);
+
+    /// <summary>Every distinct search_library query since the date, with the reads that followed it, for drafting evaluation queries.</summary>
+    Task<IReadOnlyList<UsageCandidate>> CandidatesAsync(DateTimeOffset since, TimeSpan followUpWindow, CancellationToken cancellationToken);
 }

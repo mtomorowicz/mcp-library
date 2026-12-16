@@ -7,13 +7,13 @@ endobj
 << /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
 endobj
 3 0 obj
-<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
 endobj
 4 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 122 >>
+<< /Length 123 >>
 stream
 BT /F1 18 Tf 72 720 Td 22 TL
 (The Little Fixture Book) Tj T*
@@ -26,10 +26,10 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 266 >>
+<< /Length 278 >>
 stream
 BT /F1 18 Tf 72 720 Td 22 TL
-(Copyright \(c\) 2031 by Ada Fixture. All rights reserved.) Tj T*
+(Copyright \(c\) 2029, \251 2031 by Ada Fixture. All rights reserved.) Tj T*
 (Published by Fixture House, Nowhere.) Tj T*
 (ISBN 979-8-9900000-0-1 \(paperback\)) Tj T*
 (ISBN-10: 9-9000-0000-5 \(ebook\)) Tj T*
@@ -43,12 +43,12 @@ xref
 0000000015 00000 n 
 0000000064 00000 n 
 0000000127 00000 n 
-0000000197 00000 n 
-0000000323 00000 n 
-0000000496 00000 n 
-0000000622 00000 n 
+0000000224 00000 n 
+0000000350 00000 n 
+0000000523 00000 n 
+0000000649 00000 n 
 trailer
 << /Size 8 /Root 1 0 R >>
 startxref
-939
+977
 %%EOF

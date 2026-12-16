@@ -8,8 +8,12 @@ public sealed record EvalTarget(string Book, int Chapter);
 /// <param name="Books">Restricts the search to these slugs; null searches the whole shelf.</param>
 /// <param name="Accept">Every chapter that counts as a hit. Empty means any chapter of <paramref name="Books"/> counts.</param>
 /// <param name="Note">An audit finding carried into every report, such as why a miss is accepted as known.</param>
-public sealed record EvalQuery(string Id, string Query, IReadOnlyList<string>? Books, IReadOnlyList<EvalTarget> Accept, IReadOnlyList<string> Tags, string? Note = null)
+/// <param name="Source">Where the query came from: written by hand, or drafted from the usage log.</param>
+public sealed record EvalQuery(string Id, string Query, IReadOnlyList<string>? Books, IReadOnlyList<EvalTarget> Accept, IReadOnlyList<string> Tags, string? Note = null, string Source = EvalQuery.Manual)
 {
+    public const string Manual = "manual";
+    public const string Usage = "usage";
+
     public bool Accepts(string book, int chapter) =>
         Accept.Count == 0
             ? AcceptsBook(book)
@@ -79,13 +83,19 @@ public static class EvalQuerySet
                 throw new FormatException($"{label} needs books or accept");
             }
 
-            queries.Add(new EvalQuery(e.Id, e.Query.Trim(), books, accept, e.Tags ?? [], string.IsNullOrWhiteSpace(e.Note) ? null : e.Note.Trim()));
+            var source = string.IsNullOrWhiteSpace(e.Source) ? EvalQuery.Manual : e.Source.Trim().ToLowerInvariant();
+            if (source is not (EvalQuery.Manual or EvalQuery.Usage))
+            {
+                throw new FormatException($"{label}: source must be {EvalQuery.Manual} or {EvalQuery.Usage}");
+            }
+
+            queries.Add(new EvalQuery(e.Id, e.Query.Trim(), books, accept, e.Tags ?? [], string.IsNullOrWhiteSpace(e.Note) ? null : e.Note.Trim(), source));
         }
 
         return queries;
     }
 
-    private sealed record Entry(string? Id, string? Query, List<string>? Books, List<Target>? Accept, List<string>? Tags, string? Note);
+    private sealed record Entry(string? Id, string? Query, List<string>? Books, List<Target>? Accept, List<string>? Tags, string? Note, string? Source);
 
     private sealed record Target(string? Book, [property: JsonPropertyName("chapter")] int? Chapter);
 }

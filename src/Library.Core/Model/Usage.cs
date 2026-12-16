@@ -5,6 +5,7 @@ namespace Library.Core.Model;
 /// <param name="ArgumentsJson">The call's arguments as a JSON object; for initialize, the client's name and version.</param>
 /// <param name="ResultSize">Characters in the result, null for initialize.</param>
 /// <param name="BooksMatchedJson">For search_library: a JSON array of <c>{slug, bestScore}</c> in rank order.</param>
+/// <param name="ProtocolVersion">The MCP revision the call was made under; null when the client said nothing.</param>
 public sealed record ToolCall(
     DateTimeOffset At,
     string SessionKey,
@@ -15,7 +16,8 @@ public sealed record ToolCall(
     int? ResultSize,
     string? BooksMatchedJson,
     int LatencyMs,
-    bool IsError)
+    bool IsError,
+    string? ProtocolVersion = null)
 {
     public const string Initialize = "initialize";
 }
@@ -28,7 +30,20 @@ public sealed record UsageReport(
     int Searches,
     int SearchesFollowedByRead,
     int Sessions,
-    int SessionsWithoutCalls);
+    int SessionsWithoutCalls,
+    IReadOnlyList<CallsPerProtocol> PerProtocol);
+
+/// <param name="ProtocolVersion">"unknown" when the client never said.</param>
+public sealed record CallsPerProtocol(string ProtocolVersion, int Calls);
+
+/// <summary>A logged search that is not in the evaluation set yet: the draft of a new query, with the read that followed it when there was one.</summary>
+/// <param name="Reads">Book and chapter of every read_section that followed one of the calls within the window, most frequent first.</param>
+/// <param name="BooksMatched">The books the latest call matched, best first, as logged.</param>
+public sealed record UsageCandidate(string Query, int Calls, DateTimeOffset LastAt, IReadOnlyList<CandidateRead> Reads, IReadOnlyList<CandidateBook> BooksMatched);
+
+public sealed record CandidateRead(string Book, int Chapter, int Count);
+
+public sealed record CandidateBook(string Slug, double? BestScore);
 
 public sealed record ToolCallsPerDay(DateOnly Day, string Tool, int Calls);
 

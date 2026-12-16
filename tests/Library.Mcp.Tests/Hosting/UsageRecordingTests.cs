@@ -27,6 +27,15 @@ public sealed class UsageRecordingTests(McpServerFixture server)
         search.IsError.ShouldNotBe(true);
         await client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = "flatland", ["chapter"] = 2 });
 
+        // An older client names its revision in a header on every call after initialize.
+        using var headerCall = new HttpRequestMessage(HttpMethod.Post, new Uri("/mcp", UriKind.Relative))
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_books","arguments":{}}}""", Encoding.UTF8, "application/json"),
+        };
+        headerCall.Headers.Add("MCP-Protocol-Version", "2025-06-18");
+        using var headerResponse = await http.SendAsync(headerCall);
+        headerResponse.EnsureSuccessStatusCode();
+
         var report = await server.Factory.Services.GetRequiredService<IUsageLog>().ReportAsync(since, TimeSpan.FromMinutes(10), CancellationToken.None);
 
         report.Sessions.ShouldBeGreaterThanOrEqualTo(1);
@@ -34,5 +43,8 @@ public sealed class UsageRecordingTests(McpServerFixture server)
         report.SearchesFollowedByRead.ShouldBeGreaterThanOrEqualTo(1);
         report.PerDay.ShouldContain(r => r.Tool == "read_section" && r.Calls >= 1);
         report.PerDay.ShouldContain(r => r.Tool == "initialize" && r.Calls >= 1);
+        report.PerProtocol.ShouldContain(p => p.ProtocolVersion == "2025-06-18" && p.Calls >= 1);
+        client.NegotiatedProtocolVersion.ShouldNotBeNull();
+        report.PerProtocol.ShouldContain(p => p.ProtocolVersion == client.NegotiatedProtocolVersion && p.Calls >= 2, $"versions seen: {string.Join(", ", report.PerProtocol.Select(p => p.ProtocolVersion + "=" + p.Calls))}");
     }
 }

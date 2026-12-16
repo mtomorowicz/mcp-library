@@ -22,7 +22,8 @@ public sealed record EvalReport(
     IReadOnlyList<EvalQuery> Queries,
     IReadOnlyList<ModeSummary> Summaries,
     IReadOnlyList<QueryRun> Runs,
-    GateResult Gate)
+    GateResult Gate,
+    IReadOnlyList<ModeSummary> BySource)
 {
     public ModeSummary Production => Summaries.Single(s => s.Mode == ProductionMode);
 
@@ -90,6 +91,13 @@ public sealed class EvalRunner(SearchService search, ILibraryStore store, IOptio
         }
 
         var production = summaries.Single(s => s.Mode == ProductionMode);
+        // One extra row per query source, so hand-written and usage-drafted queries can be read apart; omitted when there is only one source.
+        var sources = queries.Select(q => q.Source).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var bySource = sources.Count < 2
+            ? []
+            : sources.Select(source => EvalScoring.Summarise(
+                $"{ProductionMode} [{source}]",
+                runs.Where(r => r.Mode == ProductionMode && r.Query.Source == source).Select(r => r.Outcome).ToList())).ToList();
         return new EvalReport(
             clock.GetUtcNow(),
             status.Count,
@@ -100,6 +108,7 @@ public sealed class EvalRunner(SearchService search, ILibraryStore store, IOptio
             queries,
             summaries,
             runs,
-            EvalGate.Check(production));
+            EvalGate.Check(production),
+            bySource);
     }
 }

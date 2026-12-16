@@ -16,17 +16,34 @@ public sealed partial class CommandTests(IngestCliFixture cli)
         var t0 = new DateTimeOffset(2032, 5, 1, 10, 0, 0, TimeSpan.Zero);
         var key = "client:cli-usage-" + Guid.NewGuid().ToString("N")[..6];
         await log.RecordAsync(new ToolCall(t0, key, "claude-code", "2.0", ToolCall.Initialize, "{}", null, null, 0, false), CancellationToken.None);
-        await log.RecordAsync(new ToolCall(t0.AddMinutes(1), key, null, null, "search_library", """{"query": "Flatland dimensions"}""", 900, null, 150, false), CancellationToken.None);
-        await log.RecordAsync(new ToolCall(t0.AddMinutes(3), key, null, null, "read_section", """{"book": "flatland", "chapter": 2}""", 5000, null, 20, false), CancellationToken.None);
+        await log.RecordAsync(new ToolCall(t0.AddMinutes(1), key, null, null, "search_library", """{"query": "Flatland dimensions"}""", 900, """[{"slug":"flatland","bestScore":0.91}]""", 150, false, "2025-06-18"), CancellationToken.None);
+        await log.RecordAsync(new ToolCall(t0.AddMinutes(3), key, null, null, "read_section", """{"book": "flatland", "chapter": 2}""", 5000, null, 20, false, "2025-06-18"), CancellationToken.None);
+        await log.RecordAsync(new ToolCall(t0.AddMinutes(5), key, null, null, "search_library", """{"query": "who is the square"}""", 900, """[{"slug":"flatland","bestScore":0.7}]""", 150, false), CancellationToken.None);
 
         var (exit, output) = await cli.RunAsync("usage", "--since", "2032-05-01");
 
         exit.ShouldBe(0, output);
-        output.ShouldContain("2 tool calls, 1 sessions");
-        output.ShouldContain("2032-05-01  search_library       1");
+        output.ShouldContain("3 tool calls, 1 sessions");
+        output.ShouldContain("2032-05-01  search_library       2");
+        output.ShouldContain("2025-06-18           2");
+        output.ShouldContain("unknown              1");
         output.ShouldContain("flatland dimensions");
-        output.ShouldContain("search_library followed by read_section within 10 min in the same session: 1 of 1 (100");
+        output.ShouldContain("search_library followed by read_section within 10 min in the same session: 1 of 2 (50");
         output.ShouldContain("sessions with no library call: 0 of 1 (0");
+
+        var audit = Path.Combine(cli.DataRoot, "eval", "candidates-test.md");
+        (exit, output) = await cli.RunAsync("usage", "--candidates", "--since", "2032-05-01", "--audit", audit);
+        exit.ShouldBe(0, output);
+        // The fixture captures stderr too, where the summary line follows the JSON.
+        var drafts = System.Text.Json.JsonDocument.Parse(output[output.IndexOf('[', StringComparison.Ordinal)..(output.LastIndexOf(']') + 1)]).RootElement.EnumerateArray().ToList();
+        var dimensions = drafts.Single(d => d.GetProperty("query").GetString() == "Flatland dimensions");
+        dimensions.GetProperty("source").GetString().ShouldBe("usage");
+        dimensions.GetProperty("accept")[0].GetProperty("book").GetString().ShouldBe("flatland");
+        dimensions.GetProperty("accept")[0].GetProperty("chapter").GetInt32().ShouldBe(2);
+        var square = drafts.Single(d => d.GetProperty("query").GetString() == "who is the square");
+        square.GetProperty("accept").GetArrayLength().ShouldBe(0);
+        square.GetProperty("note").GetString()!.ShouldContain("flatland (0.70)");
+        File.ReadAllText(audit).ShouldContain("| Flatland dimensions | 1 |");
 
         (exit, output) = await cli.RunAsync("usage", "--since", "2040-01-01");
         exit.ShouldBe(0);

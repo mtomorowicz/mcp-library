@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +17,12 @@ namespace Library.Mcp.Hosting;
 internal sealed partial class UsageRecorder(IUsageLog log, IHttpContextAccessor http, TimeProvider clock, ILogger<UsageRecorder> logger)
 {
     private const string SessionHeader = "Mcp-Session-Id";
+    private const string ProtocolHeader = "MCP-Protocol-Version";
+    private const string ProtocolMetaKey = "io.modelcontextprotocol/protocolVersion";
+    private const int MaxRememberedSessions = 4096;
+
+    // The revision each session negotiated at initialize, for calls that carry neither _meta nor the header.
+    private readonly ConcurrentDictionary<string, string> negotiated = new(StringComparer.Ordinal);
 
     public McpRequestHandler<CallToolRequestParams, CallToolResult> WrapCallTool(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, cancellationToken) =>
@@ -42,12 +49,23 @@ internal sealed partial class UsageRecorder(IUsageLog log, IHttpContextAccessor 
         };
 
     /// <summary>The stateless transport answers initialize before any server-side pipeline runs, so the HTTP middleware reports it here.</summary>
-    public Task RecordInitializeAsync(JsonElement? clientInfo)
+    public Task RecordInitializeAsync(JsonElement? clientInfo, string? protocolVersion)
     {
         string? Field(string name) => clientInfo is { ValueKind: JsonValueKind.Object } info && info.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var session = SessionKey();
+        if (protocolVersion is not null)
+        {
+            if (negotiated.Count >= MaxRememberedSessions)
+            {
+                negotiated.Clear();
+            }
+
+            negotiated[session] = protocolVersion;
+        }
+
         return RecordSafeAsync(new ToolCall(
-            clock.GetUtcNow(), SessionKey(), Field("name"), Field("version"), ToolCall.Initialize,
-            clientInfo is { ValueKind: JsonValueKind.Object } ? clientInfo.Value.GetRawText() : "{}", null, null, 0, false));
+            clock.GetUtcNow(), session, Field("name"), Field("version"), ToolCall.Initialize,
+            clientInfo is { ValueKind: JsonValueKind.Object } ? clientInfo.Value.GetRawText() : "{}", null, null, 0, false, protocolVersion));
     }
 
     private ToolCall Describe(RequestContext<CallToolRequestParams> context, CallToolResult? result, bool threw, DateTimeOffset at, int latencyMs)
@@ -64,7 +82,24 @@ internal sealed partial class UsageRecorder(IUsageLog log, IHttpContextAccessor 
                 b.TryGetProperty("bestScore", out var score) && score.ValueKind == JsonValueKind.Number ? score.GetDouble() : null)));
         }
 
-        return new ToolCall(at, SessionKey(), context.Server.ClientInfo?.Name, context.Server.ClientInfo?.Version, tool, arguments, size, books, latencyMs, threw || result?.IsError == true);
+        var session = SessionKey();
+        return new ToolCall(at, session, context.Server.ClientInfo?.Name, context.Server.ClientInfo?.Version, tool, arguments, size, books, latencyMs, threw || result?.IsError == true, ProtocolVersion(context, session));
+    }
+
+    /// <summary>2026-07-28 clients say it on every request in _meta; older ones in the header after initialize, or only at initialize.</summary>
+    private string? ProtocolVersion(RequestContext<CallToolRequestParams> context, string session)
+    {
+        if (context.Params?.Meta?[ProtocolMetaKey] is { } meta && meta.GetValueKind() == JsonValueKind.String)
+        {
+            return meta.GetValue<string>();
+        }
+
+        if (http.HttpContext?.Request.Headers.TryGetValue(ProtocolHeader, out var header) == true && !string.IsNullOrEmpty(header))
+        {
+            return header.ToString();
+        }
+
+        return negotiated.TryGetValue(session, out var version) ? version : null;
     }
 
     private string SessionKey()

@@ -14,8 +14,8 @@ internal sealed class PostgresUsageLog(NpgsqlDataSource dataSource) : IUsageLog
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
             """
-            INSERT INTO tool_call (at, session_key, client_name, client_version, tool, arguments, result_size, books_matched, latency_ms, error)
-            VALUES (@At, @SessionKey, @ClientName, @ClientVersion, @Tool, @ArgumentsJson::jsonb, @ResultSize, @BooksMatchedJson::jsonb, @LatencyMs, @IsError)
+            INSERT INTO tool_call (at, session_key, client_name, client_version, tool, arguments, result_size, books_matched, latency_ms, error, protocol_version)
+            VALUES (@At, @SessionKey, @ClientName, @ClientVersion, @Tool, @ArgumentsJson::jsonb, @ResultSize, @BooksMatchedJson::jsonb, @LatencyMs, @IsError, @ProtocolVersion)
             """,
             // Npgsql writes timestamptz only from a UTC DateTimeOffset.
             toolCall with { At = toolCall.At.ToUniversalTime() },
@@ -64,6 +64,13 @@ internal sealed class PostgresUsageLog(NpgsqlDataSource dataSource) : IUsageLog
             FROM starts
             """, parameters, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
+        var perProtocol = (await connection.QueryAsync<(string ProtocolVersion, int Calls)>(new CommandDefinition(
+            """
+            SELECT coalesce(protocol_version, 'unknown'), count(*)::int
+            FROM tool_call WHERE at >= @since AND tool <> 'initialize'
+            GROUP BY 1 ORDER BY 2 DESC, 1
+            """, parameters, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
+
         return new UsageReport(
             since,
             perDay.Where(r => r.Tool != ToolCall.Initialize).Sum(r => r.Calls),
@@ -72,7 +79,73 @@ internal sealed class PostgresUsageLog(NpgsqlDataSource dataSource) : IUsageLog
             searches.Searches,
             searches.Followed,
             sessions.Sessions,
-            sessions.Silent);
+            sessions.Silent,
+            perProtocol.Select(r => new CallsPerProtocol(r.ProtocolVersion, r.Calls)).ToList());
+    }
+
+    public async Task<IReadOnlyList<UsageCandidate>> CandidatesAsync(DateTimeOffset since, TimeSpan followUpWindow, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var parameters = new { since = since.ToUniversalTime() };
+
+        // Two small result sets joined in memory: the searches with their matched books, and every read since the date.
+        var searches = (await connection.QueryAsync<SearchRow>(new CommandDefinition(
+            """
+            SELECT at AS At, session_key AS SessionKey, trim(arguments->>'query') AS Query, books_matched::text AS BooksMatchedJson
+            FROM tool_call WHERE at >= @since AND tool = 'search_library' AND nullif(trim(arguments->>'query'), '') IS NOT NULL
+            ORDER BY at
+            """, parameters, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
+        var reads = (await connection.QueryAsync<ReadRow>(new CommandDefinition(
+            """
+            SELECT at AS At, session_key AS SessionKey, arguments->>'book' AS Book, (arguments->>'chapter')::int AS Chapter
+            FROM tool_call WHERE at >= @since AND tool = 'read_section' AND arguments->>'book' IS NOT NULL AND arguments->>'chapter' ~ '^[0-9]+$'
+            ORDER BY at
+            """, parameters, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
+
+        var candidates = new List<UsageCandidate>();
+        foreach (var group in searches.GroupBy(s => s.Query.ToLowerInvariant()).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(s => s.At)))
+        {
+            var followed = group
+                .SelectMany(s => reads.Where(r => r.SessionKey == s.SessionKey && r.At > s.At && r.At <= s.At + followUpWindow))
+                .GroupBy(r => (r.Book, r.Chapter))
+                .Select(g => new CandidateRead(g.Key.Book, g.Key.Chapter, g.Count()))
+                .OrderByDescending(r => r.Count)
+                .ThenBy(r => r.Book, StringComparer.Ordinal)
+                .ThenBy(r => r.Chapter)
+                .ToList();
+            var latest = group.MaxBy(s => s.At)!;
+            candidates.Add(new UsageCandidate(latest.Query, group.Count(), latest.At, followed, ParseBooks(latest.BooksMatchedJson)));
+        }
+
+        return candidates;
+    }
+
+    private static List<CandidateBook> ParseBooks(string? json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            return document.RootElement.EnumerateArray()
+                .Where(b => b.TryGetProperty("slug", out var slug) && slug.ValueKind == System.Text.Json.JsonValueKind.String)
+                .Select(b => new CandidateBook(
+                    b.GetProperty("slug").GetString()!,
+                    b.TryGetProperty("bestScore", out var score) && score.ValueKind == System.Text.Json.JsonValueKind.Number ? score.GetDouble() : null))
+                .ToList();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
     }
 
     private sealed class PerDayRow
@@ -82,6 +155,28 @@ internal sealed class PostgresUsageLog(NpgsqlDataSource dataSource) : IUsageLog
         public string Tool { get; set; } = "";
 
         public int Calls { get; set; }
+    }
+
+    private sealed class SearchRow
+    {
+        public DateTimeOffset At { get; set; }
+
+        public string SessionKey { get; set; } = "";
+
+        public string Query { get; set; } = "";
+
+        public string? BooksMatchedJson { get; set; }
+    }
+
+    private sealed class ReadRow
+    {
+        public DateTimeOffset At { get; set; }
+
+        public string SessionKey { get; set; } = "";
+
+        public string Book { get; set; } = "";
+
+        public int Chapter { get; set; }
     }
 
     private sealed class TopQueryRow

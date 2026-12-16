@@ -12,7 +12,7 @@ public static class EvalReportMarkdown
         ArgumentNullException.ThrowIfNull(report);
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"{"mode",-24} {"hit@3",7} {"MRR",6} {"book@3",7} {"ch@3/book",9} {"p50 ms",7} {"p95 ms",7}\n");
-        foreach (var s in report.Summaries)
+        foreach (var s in report.Summaries.Concat(report.BySource))
         {
             sb.Append(CultureInfo.InvariantCulture, $"{s.Mode,-24} {s.HitAt3,3}/{s.Queries,-3} {s.Mrr,6:F3} {s.BookInTop3,3}/{s.Queries,-3} {s.ChapterInTop3WithinBook,5}/{s.Queries,-3} {s.P50Ms,7:F0} {s.P95Ms,7:F0}\n");
         }
@@ -28,7 +28,7 @@ public static class EvalReportMarkdown
         sb.Append(CultureInfo.InvariantCulture, $"Shelf: {report.Books} books, {report.Chunks:N0} chunks, embedding model `{report.EmbedModel}`. Queries: {report.Queries.Count}, top {report.TopK} hits per mode.\n\n");
 
         sb.Append("## Summary\n\n| mode | hit@3 | MRR | book in top 3 | chapter in top 3 within book | p50 ms | p95 ms |\n|---|---|---|---|---|---|---|\n");
-        foreach (var s in report.Summaries)
+        foreach (var s in report.Summaries.Concat(report.BySource))
         {
             sb.Append(CultureInfo.InvariantCulture, $"| {s.Mode} | {s.HitAt3}/{s.Queries} ({s.HitAt3Rate:P0}) | {s.Mrr:F3} | {s.BookInTop3}/{s.Queries} | {s.ChapterInTop3WithinBook}/{s.Queries} | {s.P50Ms:F0} | {s.P95Ms:F0} |\n");
         }
@@ -69,7 +69,7 @@ public static class EvalReportMarkdown
         foreach (var query in report.Queries)
         {
             sb.Append(CultureInfo.InvariantCulture, $"\n### {query.Id} — {Escape(query.Query)}\n\n");
-            sb.Append(CultureInfo.InvariantCulture, $"tags: {(query.Tags.Count == 0 ? "—" : string.Join(", ", query.Tags))} · books: {(query.Books is null ? "all" : string.Join(", ", query.Books))} · accept: {AcceptText(query)}\n\n");
+            sb.Append(CultureInfo.InvariantCulture, $"source: {query.Source} · tags: {(query.Tags.Count == 0 ? "—" : string.Join(", ", query.Tags))} · books: {(query.Books is null ? "all" : string.Join(", ", query.Books))} · accept: {AcceptText(query)}\n\n");
             if (query.Note is not null)
             {
                 sb.Append(CultureInfo.InvariantCulture, $"note: {Escape(query.Note)}\n\n");

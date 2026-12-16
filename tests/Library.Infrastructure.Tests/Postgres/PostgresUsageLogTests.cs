@@ -30,28 +30,42 @@ public sealed class PostgresUsageLogTests(PostgresFixture postgres) : IAsyncLife
         var a = "client:usage-a-" + Guid.NewGuid().ToString("N")[..6];
         var b = "client:usage-b-" + Guid.NewGuid().ToString("N")[..6];
         await Record(t0, a, ToolCall.Initialize, "{}");
-        await Record(t0.AddMinutes(1), a, "search_library", """{"query": "What is RRF?", "topK": 8}""", books: """[{"slug":"flatland","bestScore":0.9}]""");
-        await Record(t0.AddMinutes(2), a, "read_section", """{"book": "flatland", "chapter": 2}""");
+        await Record(t0.AddMinutes(1), a, "search_library", """{"query": "What is RRF?", "topK": 8}""", books: """[{"slug":"flatland","bestScore":0.9},{"slug":"alice","bestScore":0.4}]""", protocol: "2025-06-18");
+        await Record(t0.AddMinutes(2), a, "read_section", """{"book": "flatland", "chapter": 2}""", protocol: "2025-06-18");
         await Record(t0.AddMinutes(30), a, "search_library", """{"query": "what is rrf?"}""");
         await Record(t0.AddMinutes(50), a, "read_section", """{"book": "flatland", "chapter": 3}""");
         await Record(t0.AddDays(1), b, ToolCall.Initialize, "{}");
         await Record(t0.AddDays(1).AddHours(2), b, ToolCall.Initialize, "{}");
-        await Record(t0.AddDays(1).AddHours(2).AddMinutes(1), b, "list_books", "{}");
+        await Record(t0.AddDays(1).AddHours(2).AddMinutes(1), b, "list_books", "{}", protocol: "2026-07-28");
+        await Record(t0.AddDays(1).AddHours(2).AddMinutes(2), b, "search_library", """{"query": "flatland dimensions"}""", books: """[{"slug":"flatland","bestScore":0.8}]""", protocol: "2026-07-28");
 
         var report = await log.ReportAsync(t0, TimeSpan.FromMinutes(10), CancellationToken.None);
 
         report.Sessions.ShouldBe(3);
         report.SessionsWithoutCalls.ShouldBe(1);
-        report.Searches.ShouldBe(2);
+        report.Searches.ShouldBe(3);
         report.SearchesFollowedByRead.ShouldBe(1);
         report.Calls.ShouldBeGreaterThanOrEqualTo(5);
         report.TopQueries.ShouldContain(q => q.Query == "what is rrf?" && q.Calls == 2);
         report.PerDay.ShouldContain(r => r.Day == new DateOnly(2031, 3, 10) && r.Tool == "search_library" && r.Calls == 2);
         report.PerDay.ShouldContain(r => r.Day == new DateOnly(2031, 3, 11) && r.Tool == "list_books" && r.Calls == 1);
 
+        report.PerProtocol.ShouldContain(p => p.ProtocolVersion == "2025-06-18" && p.Calls == 2);
+        report.PerProtocol.ShouldContain(p => p.ProtocolVersion == "2026-07-28" && p.Calls == 2);
+        report.PerProtocol.ShouldContain(p => p.ProtocolVersion == "unknown" && p.Calls >= 2);
+
+        var candidates = await log.CandidatesAsync(t0, TimeSpan.FromMinutes(10), CancellationToken.None);
+        var rrf = candidates.Single(c => c.Query.Equals("what is rrf?", StringComparison.OrdinalIgnoreCase));
+        rrf.Calls.ShouldBe(2);
+        rrf.Reads.ShouldBe([new CandidateRead("flatland", 2, 1)]);
+        rrf.BooksMatched.ShouldBeEmpty("the latest call logged no books");
+        var dimensions = candidates.Single(c => c.Query == "flatland dimensions");
+        dimensions.Reads.ShouldBeEmpty();
+        dimensions.BooksMatched.ShouldBe([new CandidateBook("flatland", 0.8)]);
+
         (await log.ReportAsync(t0.AddYears(1), TimeSpan.FromMinutes(10), CancellationToken.None)).Calls.ShouldBe(0);
     }
 
-    private Task Record(DateTimeOffset at, string session, string tool, string arguments, string? books = null) =>
-        log.RecordAsync(new ToolCall(at, session, "test", "1", tool, arguments, tool == ToolCall.Initialize ? null : 100, books, 12, false), CancellationToken.None);
+    private Task Record(DateTimeOffset at, string session, string tool, string arguments, string? books = null, string? protocol = null) =>
+        log.RecordAsync(new ToolCall(at, session, "test", "1", tool, arguments, tool == ToolCall.Initialize ? null : 100, books, 12, false, protocol), CancellationToken.None);
 }

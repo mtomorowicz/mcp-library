@@ -15,17 +15,17 @@ internal sealed class InitializeLogMiddleware(RequestDelegate next)
     {
         if (HttpMethods.IsPost(context.Request.Method) && context.Request.Path.StartsWithSegments("/mcp") && context.Request.ContentLength is null or <= MaxPeekBytes)
         {
-            var clientInfo = await PeekInitializeAsync(context).ConfigureAwait(false);
-            if (clientInfo is not null)
+            var initialize = await PeekInitializeAsync(context).ConfigureAwait(false);
+            if (initialize is { } handshake)
             {
-                await recorder.RecordInitializeAsync(clientInfo).ConfigureAwait(false);
+                await recorder.RecordInitializeAsync(handshake.ClientInfo, handshake.ProtocolVersion).ConfigureAwait(false);
             }
         }
 
         await next(context).ConfigureAwait(false);
     }
 
-    private static async Task<JsonElement?> PeekInitializeAsync(HttpContext context)
+    private static async Task<(JsonElement? ClientInfo, string? ProtocolVersion)?> PeekInitializeAsync(HttpContext context)
     {
         context.Request.EnableBuffering();
         try
@@ -34,7 +34,14 @@ internal sealed class InitializeLogMiddleware(RequestDelegate next)
             if (document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty("method", out var method) && method.ValueEquals("initialize"))
             {
-                return document.RootElement.TryGetProperty("params", out var p) && p.TryGetProperty("clientInfo", out var info) ? info.Clone() : default(JsonElement);
+                if (!document.RootElement.TryGetProperty("params", out var p) || p.ValueKind != JsonValueKind.Object)
+                {
+                    return (null, null);
+                }
+
+                return (
+                    p.TryGetProperty("clientInfo", out var info) ? info.Clone() : null,
+                    p.TryGetProperty("protocolVersion", out var version) && version.ValueKind == JsonValueKind.String ? version.GetString() : null);
             }
 
             return null;
