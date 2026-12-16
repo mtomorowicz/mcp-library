@@ -5,7 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-var builder = Host.CreateApplicationBuilder(args);
+// The container starts in the data root, not beside the binaries, so appsettings.json is found only with an explicit content root.
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
 builder.Configuration.AddEnvironmentAliases(
     ("PG_CONNECTION", "Library:ConnectionString"),
     ("LITELLM_URL", "Summaries:BaseUrl"),

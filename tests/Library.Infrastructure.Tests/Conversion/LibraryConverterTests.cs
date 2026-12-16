@@ -130,6 +130,36 @@ public sealed class LibraryConverterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_with_no_title_and_no_isbn_needs_metadata_and_overrides_push_it_through_alone()
+    {
+        var md = Path.Combine(root, "md");
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        var untitled = Path.Combine(raw, "untitled-scan.epub");
+        File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), untitled);
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "flatland.epub"));
+        var converter = Converter();
+
+        var reports = await converter.ConvertAsync(raw, md, force: false, CancellationToken.None);
+
+        reports.Select(r => (Path.GetFileName(r.Source), r.Outcome)).ShouldBe([("flatland.epub", ConversionOutcome.Converted), ("untitled-scan.epub", ConversionOutcome.NeedsMetadata)]);
+        reports[1].Note!.ShouldContain("--title, --author and --slug");
+        Directory.Exists(Path.Combine(md, "untitled-scan")).ShouldBeFalse();
+
+        var overrides = new BookOverrides("alice-by-hand", "Alice, Named by Hand", ["Lewis Carroll"]);
+        var planned = await converter.ConvertAsync(untitled, md, force: false, dryRun: true, overrides, CancellationToken.None);
+        planned.Single().Outcome.ShouldBe(ConversionOutcome.Planned);
+        planned.Single().Note.ShouldBe("would convert as alice-by-hand");
+
+        var converted = await converter.ConvertAsync(untitled, md, force: false, dryRun: false, overrides, CancellationToken.None);
+        converted.Single().Outcome.ShouldBe(ConversionOutcome.Converted);
+        converted.Single().Slug.ShouldBe("alice-by-hand");
+        converter.LastOverrides.ShouldBe(overrides);
+
+        await Should.ThrowAsync<ArgumentException>(() => converter.ConvertAsync(raw, md, force: false, dryRun: false, overrides, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Epubs_convert_in_parallel_and_reports_keep_the_source_order()
     {
         var raw = Path.Combine(root, "raw");
@@ -147,14 +177,34 @@ public sealed class LibraryConverterTests : IDisposable
         fake.MaxConcurrent.ShouldBe(2);
     }
 
-    private static LibraryConverter Converter() => new([new FakeEpubConverter()], Options.Create(new ConversionOptions()), NullLogger<LibraryConverter>.Instance);
+    private static TestConverter Converter() => new(new FakeEpubConverter());
+
+    /// <summary>The library converter over one fake, with the overrides the fake last received.</summary>
+    private sealed class TestConverter(FakeEpubConverter fake)
+    {
+        private readonly LibraryConverter inner = new([fake], Options.Create(new ConversionOptions()), NullLogger<LibraryConverter>.Instance);
+
+        public BookOverrides? LastOverrides => fake.LastOverrides;
+
+        public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string path, string markdownRoot, bool force, CancellationToken cancellationToken) =>
+            inner.ConvertAsync(path, markdownRoot, force, cancellationToken);
+
+        public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string path, string markdownRoot, bool force, bool dryRun, CancellationToken cancellationToken) =>
+            inner.ConvertAsync(path, markdownRoot, force, dryRun, cancellationToken);
+
+        public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string path, string markdownRoot, bool force, bool dryRun, BookOverrides? overrides, CancellationToken cancellationToken) =>
+            inner.ConvertAsync(path, markdownRoot, force, dryRun, overrides, cancellationToken);
+    }
 
     private static Task<string> EpubConverterHash(string path) => Library.Infrastructure.Conversion.Epub.EpubConverter.HashAsync(path, CancellationToken.None);
 
     private static BookManifest Manifest(string slug, string sha, string? title = null, string[]? authors = null, BookFormat format = BookFormat.Epub) =>
         new(new BookMetadata(slug, title ?? slug, authors ?? [], null, "en", null, slug + ".epub", sha), format, "fake", DateTimeOffset.UnixEpoch, []);
 
-    /// <summary>Probes the real EPUB metadata, throws the way a broken OPF does for files named *bad*, otherwise "converts" without touching the disk.</summary>
+    /// <summary>
+    /// Probes the real EPUB metadata (a file named *untitled* probes as having none, like a scanned PDF), throws the way a
+    /// broken OPF does for files named *bad*, otherwise "converts" without touching the disk.
+    /// </summary>
     private sealed class FakeEpubConverter : IConverter
     {
         private int running;
@@ -165,14 +215,23 @@ public sealed class LibraryConverterTests : IDisposable
 
         public int MaxConcurrent { get; private set; }
 
+        public BookOverrides? LastOverrides { get; private set; }
+
         public ValueTask<BookProbe> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
         {
+            if (Path.GetFileName(sourcePath).Contains("untitled", StringComparison.Ordinal))
+            {
+                return ValueTask.FromResult(new BookProbe(null, [], []));
+            }
+
             var metadata = EpubPackage.Open(sourcePath).Metadata;
-            return ValueTask.FromResult(new BookProbe(metadata.Title, metadata.Creators, metadata.Isbn is null ? [] : [metadata.Isbn]));
+            return ValueTask.FromResult(new BookProbe(metadata.Title, metadata.Creators, metadata.Isbn is null ? [] : [metadata.Isbn], metadata.Year));
         }
 
-        public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
+        public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, BookOverrides? manual, CancellationToken cancellationToken)
         {
+            LastOverrides = manual;
+            var slug = manual?.Slug;
             if (Path.GetFileName(sourcePath).Contains("bad", StringComparison.Ordinal))
             {
                 throw new XmlException("'&' is an unexpected token");

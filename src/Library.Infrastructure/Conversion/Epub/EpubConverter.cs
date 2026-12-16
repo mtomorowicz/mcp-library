@@ -20,21 +20,21 @@ internal sealed partial class EpubConverter(
     public ValueTask<BookProbe> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
     {
         var metadata = EpubPackage.Open(sourcePath).Metadata;
-        return ValueTask.FromResult(new BookProbe(TitleOf(metadata, sourcePath), metadata.Creators, metadata.Isbn is null ? [] : [metadata.Isbn]));
+        return ValueTask.FromResult(new BookProbe(TitleOf(metadata, sourcePath), metadata.Creators, metadata.Isbn is null ? [] : [metadata.Isbn], metadata.Year));
     }
 
     private static string TitleOf(EpubMetadata metadata, string sourcePath) =>
         metadata.Title.Length > 0 ? metadata.Title : Path.GetFileNameWithoutExtension(sourcePath);
 
-    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
+    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, BookOverrides? manual, CancellationToken cancellationToken)
     {
         var pandoc = ToolLocator.Find(options.Value.PandocPath)
             ?? throw new ToolException($"pandoc not found (looked for '{options.Value.PandocPath}'); install it or set Conversion:PandocPath");
 
         var package = EpubPackage.Open(sourcePath);
         var sha256 = await HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
-        var title = TitleOf(package.Metadata, sourcePath);
-        slug ??= Slugger.Unique(markdownRoot, title, sha256);
+        var title = manual?.Title ?? TitleOf(package.Metadata, sourcePath);
+        var slug = manual?.Slug ?? Slugger.Unique(markdownRoot, title, sha256);
         var bookDirectory = Path.Combine(markdownRoot, slug);
         var output = BookOutput.Stage(markdownRoot, slug);
 
@@ -76,7 +76,7 @@ internal sealed partial class EpubConverter(
             var metadata = new BookMetadata(
                 slug,
                 title,
-                package.Metadata.Creators,
+                manual?.Authors ?? package.Metadata.Creators,
                 package.Metadata.Year,
                 language,
                 package.Metadata.Isbn,

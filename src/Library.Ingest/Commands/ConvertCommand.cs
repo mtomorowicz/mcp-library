@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Library.Core.Abstractions;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Conversion;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,11 +17,17 @@ internal static class ConvertCommand
             Arity = ArgumentArity.ZeroOrOne,
         };
         var forceOption = new Option<bool>("--force") { Description = "Convert again even when the source hash already has a manifest, and convert duplicates under a numbered slug instead of skipping them" };
-        var dryRunOption = new Option<bool>("--dry-run") { Description = "Hash and probe every file and print what would happen (Planned, Unchanged, Duplicate) without converting anything" };
+        var dryRunOption = new Option<bool>("--dry-run") { Description = "Hash and probe every file and print what would happen (Planned, Unchanged, Duplicate, NeedsMetadata) without converting anything" };
+        var titleOption = new Option<string?>("--title") { Description = "Title to use instead of the file's own; a single file only" };
+        var authorOption = new Option<string[]>("--author") { Description = "Author to use instead of the file's own; repeat for several; a single file only", AllowMultipleArgumentsPerToken = false };
+        var slugOption = new Option<string?>("--slug") { Description = "Directory name under md/ to write; a single file only" };
         var command = new Command("convert", "Convert raw EPUB and PDF files into chapter Markdown under <DataRoot>/md. Already converted files are skipped by content hash; another copy of a book on the shelf (same ISBN, or near-identical title and author) is reported as a duplicate, except that an EPUB replaces a PDF of the same book under its slug.");
         command.Add(pathArgument);
         command.Add(forceOption);
         command.Add(dryRunOption);
+        command.Add(titleOption);
+        command.Add(authorOption);
+        command.Add(slugOption);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             var options = services.GetRequiredService<IOptions<LibraryOptions>>().Value;
@@ -32,7 +39,17 @@ internal static class ConvertCommand
                 return 2;
             }
 
-            var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, parseResult.GetValue(forceOption), parseResult.GetValue(dryRunOption), cancellationToken);
+            var authors = parseResult.GetValue(authorOption) ?? [];
+            var overrides = parseResult.GetValue(titleOption) is null && authors.Length == 0 && parseResult.GetValue(slugOption) is null
+                ? null
+                : new BookOverrides(parseResult.GetValue(slugOption), parseResult.GetValue(titleOption), authors.Length == 0 ? null : authors);
+            if (overrides is not null && Directory.Exists(path))
+            {
+                Console.Error.WriteLine("convert: --title, --author and --slug apply to a single file, not to a directory");
+                return 2;
+            }
+
+            var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, parseResult.GetValue(forceOption), parseResult.GetValue(dryRunOption), overrides, cancellationToken);
             foreach (var report in reports)
             {
                 var detail = report.Outcome switch
@@ -41,6 +58,7 @@ internal static class ConvertCommand
                     ConversionOutcome.Unchanged => $"{report.Slug} (unchanged)",
                     ConversionOutcome.Duplicate => report.Note ?? "duplicate",
                     ConversionOutcome.Planned => report.Note ?? "would convert",
+                    ConversionOutcome.NeedsMetadata => report.Note ?? "needs metadata",
                     ConversionOutcome.Unsupported => report.Error ?? "unsupported",
                     _ => report.Error ?? "failed",
                 };

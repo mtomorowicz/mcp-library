@@ -3,11 +3,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Library.Infrastructure.Conversion.Pdf;
 
-/// <summary>The first pages of a PDF as plain text through pdftotext: enough for the ISBNs on the copyright page and a title when the Info dictionary has none.</summary>
+/// <summary>The first pages of a PDF as plain text through pdftotext: enough for the ISBNs and the copyright year on the copyright page.</summary>
 internal sealed partial class PdfText(ProcessRunner runner, ILogger<PdfText> logger)
 {
     public const int Pages = 15;
-    private const int TitleMaxLength = 120;
 
     private int warned;
 
@@ -34,39 +33,43 @@ internal sealed partial class PdfText(ProcessRunner runner, ILogger<PdfText> log
         return result.StandardOutput;
     }
 
-    /// <summary>The first line of the first page that reads like a title: a few words, not a publisher or web address.</summary>
-    public static string? GuessTitle(string? text)
+    public static IReadOnlyList<string> Isbns(string? text) => text is null ? [] : Isbn.FindAll(text);
+
+    /// <summary>
+    /// The publication year: the latest four-digit year on a copyright line of the page that carries the ISBN. Other pages
+    /// are ignored, because a preface or a quoted licence names years that are not the book's.
+    /// </summary>
+    public static int? CopyrightYear(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return null;
         }
 
-        var firstPage = text.Split('\f', 2)[0];
-        foreach (var raw in firstPage.Split('\n'))
+        var page = text.Split('\f').FirstOrDefault(p => Isbn.FindAll(p).Count > 0);
+        if (page is null)
         {
-            var line = raw.Trim();
-            if (line.Length < 4 || !line.Any(char.IsLetter) || Boilerplate().IsMatch(line))
-            {
-                continue;
-            }
-
-            if (line.Length > TitleMaxLength)
-            {
-                var cut = line.LastIndexOf(' ', TitleMaxLength);
-                line = line[..(cut > 0 ? cut : TitleMaxLength)];
-            }
-
-            return line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2 ? line : null;
+            return null;
         }
 
-        return null;
+        int? latest = null;
+        foreach (System.Text.RegularExpressions.Match line in CopyrightLine().Matches(page))
+        {
+            foreach (System.Text.RegularExpressions.Match year in Year().Matches(line.Value))
+            {
+                var value = int.Parse(year.Value, System.Globalization.CultureInfo.InvariantCulture);
+                latest = latest is null ? value : Math.Max(latest.Value, value);
+            }
+        }
+
+        return latest;
     }
 
-    public static IReadOnlyList<string> Isbns(string? text) => text is null ? [] : Isbn.FindAll(text);
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:©|\(c\)|copyright)[^\n]{0,120}", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex CopyrightLine();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(wiley|manning|o'reilly|packt|apress|springer|pearson|copyright|©|www\.|https?://|isbn|\d+$|page \d+|[ivxlc]+$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
-    private static partial System.Text.RegularExpressions.Regex Boilerplate();
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\d)(?:19|20)\d{2}(?!\d)")]
+    private static partial System.Text.RegularExpressions.Regex Year();
 
     private static partial class Log
     {

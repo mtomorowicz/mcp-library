@@ -13,6 +13,7 @@ public enum ConversionOutcome
     Unchanged,
     Duplicate,
     Planned,
+    NeedsMetadata,
     Unsupported,
     Failed,
 }
@@ -29,11 +30,20 @@ public sealed record ConversionReport(string Source, ConversionOutcome Outcome, 
 public sealed partial class LibraryConverter(IEnumerable<IConverter> converters, IOptions<ConversionOptions> options, ILogger<LibraryConverter> logger)
 {
     public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, CancellationToken cancellationToken) =>
-        ConvertAsync(pathOrDirectory, markdownRoot, force, dryRun: false, cancellationToken);
+        ConvertAsync(pathOrDirectory, markdownRoot, force, dryRun: false, overrides: null, cancellationToken);
+
+    public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, CancellationToken cancellationToken) =>
+        ConvertAsync(pathOrDirectory, markdownRoot, force, dryRun, overrides: null, cancellationToken);
 
     /// <param name="dryRun">Plan only: every file is hashed and probed and reported, but nothing is converted or written.</param>
-    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, CancellationToken cancellationToken)
+    /// <param name="overrides">Slug, title or authors fixed by hand; only for a single file, whose own metadata they replace.</param>
+    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, BookOverrides? overrides, CancellationToken cancellationToken)
     {
+        if (overrides is not null && Directory.Exists(pathOrDirectory))
+        {
+            throw new ArgumentException("Overrides apply to one file, not to a directory", nameof(overrides));
+        }
+
         var sources = Directory.Exists(pathOrDirectory)
             ? Directory.EnumerateFiles(pathOrDirectory).Order(StringComparer.OrdinalIgnoreCase).ToList()
             : [pathOrDirectory];
@@ -54,7 +64,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
         var planned = new List<Plan>();
         for (var i = 0; i < sources.Count; i++)
         {
-            var (report, plan) = await PlanAsync(i, sources[i], markdownRoot, bySha, shelf, planned, cancellationToken).ConfigureAwait(false);
+            var (report, plan) = await PlanAsync(i, sources[i], markdownRoot, bySha, shelf, planned, overrides, cancellationToken).ConfigureAwait(false);
             if (plan is not null)
             {
                 planned.Add(plan);
@@ -87,7 +97,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
     }
 
     private async Task<(ConversionReport? Report, Plan? Plan)> PlanAsync(
-        int index, string source, string markdownRoot, Dictionary<string, BookManifest> bySha, IReadOnlyList<BookManifest> shelf, List<Plan> planned, CancellationToken cancellationToken)
+        int index, string source, string markdownRoot, Dictionary<string, BookManifest> bySha, IReadOnlyList<BookManifest> shelf, List<Plan> planned, BookOverrides? overrides, CancellationToken cancellationToken)
     {
         // Sniffing, hashing and probing open the file: a locked or half-copied source must be a Failed row, not a crash.
         try
@@ -108,7 +118,15 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             }
 
             var probe = await converter.ProbeAsync(source, cancellationToken).ConfigureAwait(false);
-            var identity = BookIdentity.FromAll(probe.Title, probe.Authors, probe.Isbns);
+            var title = overrides?.Title ?? probe.Title;
+            if (title is null)
+            {
+                Log.NeedsMetadata(logger, source);
+                return (new ConversionReport(source, ConversionOutcome.NeedsMetadata, null, 0, null, "no ISBN and no title in the file; convert it alone with --title, --author and --slug"), null);
+            }
+
+            var authors = overrides?.Authors ?? probe.Authors;
+            var identity = BookIdentity.FromAll(title, authors, probe.Isbns);
 
             var earlier = planned.FirstOrDefault(p => p.Identity.IsSameBookAs(identity));
             if (earlier is not null)
@@ -125,14 +143,14 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             }
 
             // Slugs are fixed here, before the parallel phase, so two new books with one title cannot race for a directory.
-            var slug = same?.Book.Slug ?? Slugger.Unique(markdownRoot, probe.Title, sha256);
+            var slug = overrides?.Slug ?? same?.Book.Slug ?? Slugger.Unique(markdownRoot, title, sha256);
             var taken = planned.Select(p => p.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
             for (var n = 2; taken.Contains(slug); n++)
             {
-                slug = FormattableString.Invariant($"{Slugger.FromTitle(probe.Title)}-{n}");
+                slug = FormattableString.Invariant($"{Slugger.FromTitle(title)}-{n}");
             }
 
-            return (null, new Plan(index, source, converter, sha256, identity, slug, same is null ? null : $"replaces the PDF {same.Book.Slug}"));
+            return (null, new Plan(index, source, converter, sha256, identity, slug, same is null ? null : $"replaces the PDF {same.Book.Slug}", new BookOverrides(slug, overrides?.Title, overrides?.Authors)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -147,7 +165,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
         try
         {
             Log.Converting(logger, plan.Source, plan.Converter.Format);
-            var result = await plan.Converter.ConvertAsync(plan.Source, markdownRoot, plan.Slug, cancellationToken).ConfigureAwait(false);
+            var result = await plan.Converter.ConvertAsync(plan.Source, markdownRoot, plan.Overrides, cancellationToken).ConfigureAwait(false);
             return new ConversionReport(plan.Source, ConversionOutcome.Converted, result.Manifest.Book.Slug, result.Manifest.Chapters.Count, null, plan.Note);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -157,7 +175,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
         }
     }
 
-    private sealed record Plan(int Index, string Source, IConverter Converter, string Sha256, BookIdentity Identity, string Slug, string? Note);
+    private sealed record Plan(int Index, string Source, IConverter Converter, string Sha256, BookIdentity Identity, string Slug, string? Note, BookOverrides Overrides);
 
     private static partial class Log
     {
@@ -169,6 +187,9 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: the same book as {Other}; skipped")]
         public static partial void Duplicate(ILogger logger, string source, string other);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: no ISBN and no title in the file; skipped until --title, --author and --slug are given for it")]
+        public static partial void NeedsMetadata(ILogger logger, string source);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: unsupported format {Format}")]
         public static partial void Unsupported(ILogger logger, string source, BookFormat format);

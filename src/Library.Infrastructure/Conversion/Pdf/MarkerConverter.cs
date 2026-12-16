@@ -19,27 +19,29 @@ internal sealed partial class MarkerConverter(
     public BookFormat Format => BookFormat.Pdf;
 
     /// <summary>
-    /// Info dictionary first; then the first pages through pdftotext for the ISBNs on the copyright page. When neither
-    /// gives a title, the first title-like line of page one is used, and the file name is the last resort.
+    /// Info dictionary first; then the first pages through pdftotext for the ISBNs and the copyright year. A file with an
+    /// ISBN but no Info title is known by the ISBN and labelled after its file name; with neither, the title is null and
+    /// the caller reports the file as needing metadata (guessing it from the first page was tried and dropped: a wrong
+    /// title makes a stray slug).
     /// </summary>
     public async ValueTask<BookProbe> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
     {
         var (infoTitle, infoAuthor) = PdfInfo.Read(sourcePath);
         var text = await pdfText.ReadAsync(options.Value.PdftotextPath, sourcePath, cancellationToken).ConfigureAwait(false);
         var isbns = PdfText.Isbns(text);
-        var title = infoTitle ?? (isbns.Count == 0 ? PdfText.GuessTitle(text) : null) ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath));
-        return new BookProbe(title, AuthorNames.Split(infoAuthor), isbns);
+        var title = infoTitle ?? (isbns.Count > 0 ? Humanise(Path.GetFileNameWithoutExtension(sourcePath)) : null);
+        return new BookProbe(title, AuthorNames.Split(infoAuthor), isbns, PdfText.CopyrightYear(text));
     }
 
-    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, string? slug, CancellationToken cancellationToken)
+    public async Task<ConversionResult> ConvertAsync(string sourcePath, string markdownRoot, BookOverrides? manual, CancellationToken cancellationToken)
     {
         var marker = ToolLocator.Find(options.Value.MarkerPath)
             ?? throw new ToolException($"marker_single not found (looked for '{options.Value.MarkerPath}'); run inside the ingest container or set Conversion:MarkerPath");
 
         var sha256 = await EpubConverter.HashAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         var probe = await ProbeAsync(sourcePath, cancellationToken).ConfigureAwait(false);
-        var title = probe.Title;
-        slug ??= Slugger.Unique(markdownRoot, title, sha256);
+        var title = manual?.Title ?? probe.Title ?? Humanise(Path.GetFileNameWithoutExtension(sourcePath));
+        var slug = manual?.Slug ?? Slugger.Unique(markdownRoot, title, sha256);
         var bookDirectory = Path.Combine(markdownRoot, slug);
         string? output = null;
 
@@ -95,8 +97,8 @@ internal sealed partial class MarkerConverter(
             var metadata = new BookMetadata(
                 slug,
                 title,
-                probe.Authors,
-                Year: null,
+                manual?.Authors ?? probe.Authors,
+                probe.Year,
                 language,
                 Isbn: probe.Isbns.Count > 0 ? probe.Isbns[0] : null,
                 Path.GetFileName(sourcePath),

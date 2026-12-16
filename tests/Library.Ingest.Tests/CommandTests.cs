@@ -239,6 +239,24 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     }
 
     [Fact]
+    public async Task Convert_overrides_apply_to_one_file_and_a_dry_run_shows_the_chosen_slug()
+    {
+        var raw = Path.Combine(cli.DataRoot, "raw-override");
+        Directory.CreateDirectory(raw);
+        var file = Path.Combine(raw, "renamed.epub");
+        File.Copy(Path.Combine(cli.FixturesRoot, "epub", "flatland.epub"), file, overwrite: true);
+
+        // The fixture shelf already holds flatland under this hash; --force plans it again, which is what a hand-named re-import does.
+        var (exit, output) = await cli.RunAsync("convert", file, "--dry-run", "--force", "--slug", "flatland-by-hand", "--title", "Flatland, Named by Hand", "--author", "E. A. Abbott");
+        exit.ShouldBe(0, output);
+        output.ShouldContain("would convert as flatland-by-hand", customMessage: output);
+
+        (exit, output) = await cli.RunAsync("convert", raw, "--slug", "flatland-by-hand");
+        exit.ShouldBe(2);
+        output.ShouldContain("single file");
+    }
+
+    [Fact]
     [Trait("Category", "Converter")]
     public async Task Convert_turns_the_fixture_epub_into_chapters_and_a_second_run_is_a_noop()
     {
