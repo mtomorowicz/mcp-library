@@ -28,6 +28,8 @@ scripts/stack.sh up
 
 The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`. Later updates are `git pull`, `scripts/build-images.sh` and `scripts/stack.sh up`.
 
+Every long-running service has the `unless-stopped` restart policy, so with Docker enabled at boot the stack comes back after a reboot on its own. A service stopped by hand stays down until started again, and `scripts/stack.sh down` removes the containers, after which only `scripts/stack.sh up` brings them back.
+
 The local override (`docker-compose.local.yml`) is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID.
 
 ## Models
