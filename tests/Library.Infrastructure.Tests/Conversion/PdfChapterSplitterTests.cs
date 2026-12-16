@@ -33,6 +33,96 @@ public sealed class PdfChapterSplitterTests
     }
 
     [Fact]
+    public void Contents_entries_rendered_as_headings_are_not_chapters()
+    {
+        const string markdown = """
+            ## Praise for this book
+
+            Lovely.
+
+            ## contents
+
+            ## PART 1
+
+            ## GETTING STARTED .......................... 1
+
+            ## 1 Survival of the sharpest 3
+
+            ## 1.1 An evolving language 3
+
+            ## 2 Generics 25
+
+            ## 3
+
+            ## Writing asynchronous code 50
+
+            ## foreword
+
+            A word before.
+
+            ## Survival of the sharpest
+
+            ## This chapter covers
+
+            Body one.
+
+            ## 1.1 An evolving language
+
+            Text.
+
+            ## 2 Generics
+
+            Body two.
+
+            ## 3 Writing asynchronous code
+
+            Body three.
+
+            ## index
+
+            a, 1
+            """;
+
+        var chapters = PdfChapterSplitter.Split(MarkerOutput.ReadLines(markdown));
+
+        chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+        [
+            (0, "Front matter", true),
+            (1, "1 Survival of the sharpest", false),
+            (2, "2 Generics", false),
+            (3, "3 Writing asynchronous code", false),
+            (4, "index", true),
+        ]);
+        chapters[0].Markdown.ShouldContain("1 Survival of the sharpest 3");
+        chapters[0].Markdown.ShouldContain("A word before.");
+    }
+
+    [Fact]
+    public void A_numbered_heading_with_a_page_number_and_no_body_is_a_contents_entry_even_without_a_contents_heading()
+    {
+        const string markdown = """
+            ## 1 Survival of the sharpest 3
+
+            ## 2 Generics 25
+
+            ## 1 Survival of the sharpest
+
+            ## This chapter covers
+
+            Body one, long enough to be a chapter when the stub above is not.
+
+            ## 2 Generics
+
+            Body two.
+            """;
+
+        var chapters = PdfChapterSplitter.Split(MarkerOutput.ReadLines(markdown));
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe(
+            [(0, "Front matter"), (1, "1 Survival of the sharpest"), (2, "2 Generics")]);
+    }
+
+    [Fact]
     public void Front_matter_and_part_dividers_follow_the_epub_rules()
     {
         const string markdown = """

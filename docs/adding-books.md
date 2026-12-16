@@ -59,7 +59,7 @@ The overrides are refused for a directory.
 
 ## Chapters, front matter, language, year
 
-- Front and back matter that the table of contents names as such (cover, title page, copyright, dedication, contents, acknowledgements, praise, about the author, index, bibliography, references, notes, glossary, licence pages, "also by" lists) is kept as a chapter but not indexed.
+- Front and back matter that the table of contents names as such (cover, title page, copyright, dedication, contents, acknowledgements, praise, about the author, index, bibliography, references, notes, glossary, licence pages, "also by" lists) is kept as a chapter but not indexed. In a PDF, contents pages whose lines marker renders as headings are folded into the front matter instead of becoming one stub chapter per entry.
 - The language comes from the EPUB's `dc:language`. When it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so; `en` when undecided. It is written to `book.json`, where it can be corrected, and `index` uses it to pick the PostgreSQL text-search configuration (`english`, `german`, ... or `simple` for languages without a stemmer), so each book's chunks are stemmed in their own language. The query itself is parsed with the English configuration. `status` shows the language per book.
 - The year of a PDF is the latest four-digit year on a copyright line of the page that carries the ISBN; other pages are ignored. EPUBs use their metadata date.
 

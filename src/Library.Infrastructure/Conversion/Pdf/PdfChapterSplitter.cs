@@ -26,7 +26,7 @@ public static partial class PdfChapterSplitter
     public static IReadOnlyList<PdfChapter> Split(IReadOnlyList<PagedLine> input)
     {
         var lines = StitchHeadings(input);
-        var headings = FindHeadings(lines);
+        var headings = WithoutContentsEntries(FindHeadings(lines), lines);
         var starts = FindStarts(lines, headings);
         AddStartsForUnnamedUnits(headings, starts);
         if (starts.Count == 0)
@@ -152,6 +152,79 @@ public static partial class PdfChapterSplitter
         starts.Sort((x, y) => x.Heading.Line.CompareTo(y.Heading.Line));
     }
 
+    /// <summary>
+    /// The table of contents, when marker renders its lines as headings, looks like a run of chapter openings
+    /// ("1 Survival of the sharpest 3", "1.1 An evolving language 3") and used to yield one stub chapter per
+    /// entry. Two signals remove them from the headings the chapter rules see: after a "contents" heading,
+    /// every heading that still looks like a contents line (a trailing page number, a bare number, dot leaders,
+    /// a part divider followed by another such line); and anywhere, a run of two or more such headings with no
+    /// body text between them. A single title that happens to end in a number ("Designing software with
+    /// ChatGPT 3") is left alone, and so are short ones such as "Part 3" or "C# 6". The "contents" heading itself stays, so the pages remain front matter.
+    /// </summary>
+    private static List<HeadingInfo> WithoutContentsEntries(List<HeadingInfo> headings, List<PagedLine> lines)
+    {
+        var drop = new bool[headings.Count];
+        var inContents = false;
+        for (var i = 0; i < headings.Count; i++)
+        {
+            var title = headings[i].Title;
+            if (ContentsTitle().IsMatch(title))
+            {
+                inContents = true;
+                continue;
+            }
+
+            if (inContents && (IsContentsEntry(title) || (ChapterPlanner.IsDivider(title) && i + 1 < headings.Count && IsContentsEntry(headings[i + 1].Title))))
+            {
+                drop[i] = true;
+                continue;
+            }
+
+            inContents = false;
+        }
+
+        var runStart = -1;
+        for (var i = 0; i <= headings.Count; i++)
+        {
+            var continues = i < headings.Count
+                && IsContentsEntry(headings[i].Title)
+                && (runStart < 0 || WordCount(lines, headings[i - 1].Line + 1, headings[i].Line) < ContentsRunGapWords);
+            if (continues)
+            {
+                runStart = runStart < 0 ? i : runStart;
+                continue;
+            }
+
+            if (runStart >= 0 && i - runStart >= 2)
+            {
+                for (var j = runStart; j < i; j++)
+                {
+                    drop[j] = true;
+                }
+            }
+
+            runStart = i < headings.Count && IsContentsEntry(headings[i].Title) ? i : -1;
+        }
+
+        return headings.Where((_, i) => !drop[i]).ToList();
+    }
+
+    private static bool IsContentsEntry(string title) =>
+        TrailingPageNumber().IsMatch(title) || BareNumber().IsMatch(title) || DotLeaders().IsMatch(title);
+
+    private const int ContentsRunGapWords = 20;
+
+    private static int WordCount(List<PagedLine> lines, int from, int to)
+    {
+        var words = 0;
+        for (var i = from; i < to; i++)
+        {
+            words += lines[i].Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        }
+
+        return words;
+    }
+
     internal static bool IsChapterTitle(string title)
     {
         var trimmed = title.Trim();
@@ -188,7 +261,10 @@ public static partial class PdfChapterSplitter
             {
                 // Books count forward one chapter at a time; "Chapter 2" under the references, or a garbled
                 // "15 0 2 G Google it", is not a chapter opening.
-                if (number > last && number <= last + 2 && !inBackMatter)
+                // A numbered heading still inside the previous chapter's sections ("4 Invalid" from a code sample
+                // between 3.3.2 and 3.3.3) is not a chapter opening either.
+                var nextSection = FirstSectionNumber(headings, heading.Line, int.MaxValue);
+                if (number > last && number <= last + 2 && !inBackMatter && !(nextSection < number))
                 {
                     starts.Add(new Start(heading, number, null, true));
                     last = number.Value;
@@ -466,6 +542,19 @@ public static partial class PdfChapterSplitter
 
     [GeneratedRegex(@"^(?:references|notes|endnotes|bibliography|index|glossary)\b", RegexOptions.IgnoreCase)]
     private static partial Regex BackMatter();
+
+    [GeneratedRegex(@"^(?:(?:brief\s+|detailed\s+)?contents|table\s+of\s+contents)$", RegexOptions.IgnoreCase)]
+    private static partial Regex ContentsTitle();
+
+    // At least two words before the page number: "Part 3" and "C# 6" are headings, "Survival of the sharpest 3" is an entry.
+    [GeneratedRegex(@"^\S+(?:\s+\S+)+\s+\d{1,4}$")]
+    private static partial Regex TrailingPageNumber();
+
+    [GeneratedRegex(@"^\d{1,3}$")]
+    private static partial Regex BareNumber();
+
+    [GeneratedRegex(@"\.{3,}")]
+    private static partial Regex DotLeaders();
 
     [GeneratedRegex(@"^(?:summary|figure|table|listing|note|tip|warning|exercise|key takeaways|conclusion)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Boilerplate();
