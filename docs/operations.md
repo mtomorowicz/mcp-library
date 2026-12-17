@@ -22,9 +22,48 @@ Everything specific to a machine is in `.env`, next to the compose files:
 
 Every long-running service has the `unless-stopped` restart policy, so with Docker enabled at boot the stack comes back after a reboot on its own. A service stopped by hand stays down until started again, and after `docker compose down` only `docker compose up -d` brings the stack back.
 
+### Hardware
+
+The GPU runs the two model servers, `tei-embed` and `tei-rerank`. Measured with the models and limits of the compose file:
+
+| | RTX 3090 | RTX 5080 | CPU only, 32 cores |
+|---|---|---|---|
+| GPU memory, idle | 2.8 GB | 2.9 GB | – |
+| GPU memory, peak under full load | 4.5 GB | 5.1 GB | – |
+| Embedding a question | 24 ms | 22 ms | 155 ms |
+| Reranking 20 passages of about 500 words | 236 ms | 143 ms | 36 s |
+
+- **GPU memory:** have about 6 GB free. A desktop and other programs on the same card need theirs on top.
+- **Without a GPU** the models do run, but a reranked search takes over half a minute, so it is not a supported setup.
+- **Driver:** the model server needs one that supports CUDA 12.2 or later; `nvidia-smi` shows the CUDA version.
+- **RAM:** each model server starts one tokenization worker per CPU thread, at about 0.25 GB each: 16 GB per server on a 64-thread machine. Eight workers need 2.7 GB per server and were as fast in the same test. To set that, add this to a compose file of your own at the end of `COMPOSE_FILE`:
+
+  ```yaml
+  services:
+    tei-embed:
+      environment:
+        TOKENIZATION_WORKERS: 8
+    tei-rerank:
+      environment:
+        TOKENIZATION_WORKERS: 8
+  ```
+
+- **PDFs** are converted on the CPU and need a few gigabytes of RAM more while that runs.
+
 ### Another GPU
 
-The compose file uses the Text Embeddings Inference image for Ampere 8.6 cards, such as the RTX 3090 or the A10. Other generations have [their own image tag](https://huggingface.co/docs/text-embeddings-inference/supported_models#supported-hardware). Put it in a file of your own, for example `docker-compose.mine.yml`, and add that file to the end of `COMPOSE_FILE`:
+The compose file uses the Text Embeddings Inference image for Ampere 8.6 cards, such as the RTX 3090 or the A10. Other generations have [their own image tag](https://huggingface.co/docs/text-embeddings-inference/supported_models#supported-hardware):
+
+| GPU | Tag | |
+|---|---|---|
+| RTX 20 series, T4 | `turing-1.9` | experimental upstream, not tested here |
+| RTX 30 series, A10, A40 | `86-1.9` | the default; runs in production |
+| A100, A30 | `1.9` | not tested here |
+| RTX 40 series | `89-1.9` | not tested here |
+| RTX 50 series | `120-1.9` | experimental upstream; tested on an RTX 5080 |
+| GTX 10 series, V100 and older | – | not supported |
+
+Put the tag in a file of your own, for example `docker-compose.mine.yml`, and add that file to the end of `COMPOSE_FILE`:
 
 ```yaml
 services:

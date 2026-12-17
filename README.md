@@ -27,7 +27,13 @@ mcp-library puts the shelf within its reach. Drop in your EPUBs and PDFs, connec
 
 ## Install
 
-You need Docker with Compose, and an NVIDIA GPU that Docker can use (on Linux through the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)). The embedding server image is the one for Ampere cards such as the RTX 30 series; [other GPUs](docs/operations.md#another-gpu) need one small change.
+You need:
+
+- **Docker with Compose.**
+- **An NVIDIA GPU** that Docker can use (on Linux through the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), with about 6 GB of free memory; 8 GB or more is comfortable. The RTX 30 series works as it is, and the RTX 20, 40 and 50 series need [one small change](docs/operations.md#another-gpu). The GTX 10 series and older do not work.
+- **RAM:** about 0.5 GB per CPU thread plus 1 GB for the two model servers, so 9 GB on a 16-thread machine. [One setting](docs/operations.md#hardware) lowers it on machines with many threads.
+
+[Hardware](docs/operations.md#hardware) has the measurements.
 
 1. Download `mcp-library-deploy-<version>.tar.gz` from the [releases](https://github.com/mtomorowicz/mcp-library/releases) and unpack it into a folder of its own:
 
