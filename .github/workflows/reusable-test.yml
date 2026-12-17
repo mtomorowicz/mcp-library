@@ -1,0 +1,56 @@
+name: Test
+
+# Shared by CI and Release, so a release passes exactly the tests a push does.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to test; empty means the commit that triggered the caller
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      # Eval needs indexed books and the TEI stack, Converter needs pandoc, pdftotext or marker on PATH.
+      - name: Test
+        run: >
+          dotnet test --no-build --configuration Release
+          --filter "Category!=Eval&Category!=Converter"
+          --logger "trx;LogFileName=results.trx"
+          --results-directory TestResults
+          --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-results
+          path: TestResults
+          retention-days: 14

@@ -41,7 +41,7 @@ The local override (`docker-compose.local.yml`) is for a Windows or Linux workst
 | Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort |
 | Summaries and tags | any chat model behind an OpenAI-compatible endpoint | `generate-index` only, never at query time | `LITELLM_URL`, `LITELLM_MODEL`, `LITELLM_API_KEY` |
 
-Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker for PDF, poppler's `pdftotext` for the identity probe. marker 2.x runs its layout and OCR models through onnxruntime on the CPU and never loads torch, so the image carries no CUDA libraries; the GPU is for the two TEI servers only. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
+Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker for PDF, poppler's `pdftotext` for the identity probe; the Python packages around marker are locked with hashes in `tools/convert.requirements.txt`. marker 2.x runs its layout and OCR models through onnxruntime on the CPU and never loads torch, so the image carries no CUDA libraries; the GPU is for the two TEI servers only. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
 
 Development and the Testcontainers suites run on a Windows workstation with a consumer GPU; production runs on a Linux server with two 24 GB GPUs, TEI on one. bge-m3 and the reranker together take a few gigabytes of GPU memory; marker uses CPU cores and a few gigabytes of RAM while a PDF converts.
 
@@ -116,3 +116,18 @@ PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Passwor
 Library__DataRoot=<data root> Models__EmbedUrl=http://<server>:8081 Models__RerankUrl=http://<server>:8082 \
 dotnet test tests/Library.Infrastructure.Tests -c Release --filter "Category=Eval"
 ```
+
+## Publishing a release
+
+Two kinds of tag start a workflow; nothing is published from a branch, and a published image tag is never moved.
+
+| Tag | Publishes |
+|---|---|
+| `convert-base-v<N>` | `library-convert:v<N>`, the conversion tools, and a release with the source of pandoc and Poppler. Needed only when a tool or a package in `tools/convert.requirements.txt` changes; afterwards set the new tag as `CONVERT_IMAGE` in `src/Library.Ingest/Dockerfile` |
+| `v<version>` | after the tests pass: `library-mcp` and `library-ingest` with that tag, then a release with the deploy archive, its checksum and the image digests. A version with a dash, such as `v0.2.0-rc1`, becomes a pre-release |
+
+A package is private after its first push: make it public once in its settings on GitHub. If a run fails after it has pushed an image, re-run only the failed jobs, or use a new version when the failed job is the one that pushes.
+
+The archive can be built and checked locally with `.github/scripts/build-deploy-archive.sh` and `.github/scripts/verify-deploy-archive.sh`, which needs `jq`.
+
+`.github/workflows/actions.lock` holds the commit of every GitHub action the workflows use. After changing a `uses:` line, run `gh actions-lock` and commit the result; CI fails when the file is out of date.

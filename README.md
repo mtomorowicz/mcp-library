@@ -85,15 +85,15 @@ This project stands on other people's work. Thank you to everyone who writes and
 
 | Component | Used for | Licence |
 |---|---|---|
-| [pandoc](https://pandoc.org) ([source](https://github.com/jgm/pandoc)) | EPUB to Markdown | GPL-2.0-or-later |
-| [Poppler](https://poppler.freedesktop.org) ([source](https://gitlab.freedesktop.org/poppler/poppler)), from Debian's `poppler-utils` | `pdftotext`, reading a PDF's identity | GPL-2.0 or GPL-3.0 |
+| [pandoc](https://pandoc.org) 3.14 | EPUB to Markdown | GPL-2.0-or-later |
+| [Poppler](https://poppler.freedesktop.org) 22.12.0, Debian's build 22.12.0-2+deb12u3 | `pdftotext`, reading a PDF's identity | GPL-2.0 or GPL-3.0 |
 | [marker](https://github.com/datalab-to/marker), [Surya](https://github.com/datalab-to/surya) and [Indra OCR](https://github.com/datalab-to/indra) by Datalab | PDF to Markdown | Apache-2.0 (code only, see the models below) |
 | [ONNX Runtime](https://onnxruntime.ai) | running the OCR and layout models | MIT |
 | [OpenCV](https://github.com/opencv/opencv), with [FFmpeg](https://ffmpeg.org) inside its Python package | image processing for marker | Apache-2.0; FFmpeg is LGPL-2.1 |
 | [PDFium](https://pdfium.googlesource.com/pdfium/) through [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | reading PDF pages | BSD-3-Clause and Apache-2.0 |
 | [Python](https://www.python.org) | running marker | PSF-2.0 |
 
-pandoc and Poppler are separate programs that the ingest CLI starts as child processes.
+pandoc and Poppler are separate programs that the ingest CLI starts as child processes. Their source, in exactly these versions, is attached to the release [`convert-base-v1`](https://github.com/mtomorowicz/mcp-library/releases/tag/convert-base-v1); their licence texts are in the image under `/licenses`.
 
 ### Models
 

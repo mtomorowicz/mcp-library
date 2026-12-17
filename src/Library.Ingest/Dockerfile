@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Ingest CLI: the .NET runtime and library-ingest on top of the conversion image (pandoc + marker + pdftotext).
 # Build context is the repository root:  docker build -f src/Library.Ingest/Dockerfile .
-ARG CONVERT_IMAGE=mcp-library/convert:local
+# Published by the Conversion Base workflow; docker-compose.dev.yml passes a locally built one instead.
+ARG CONVERT_IMAGE=ghcr.io/mtomorowicz/library-convert:v1
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

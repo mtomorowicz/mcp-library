@@ -26,14 +26,14 @@ jobs:
       contents: write
     steps:
       - name: Checkout Dependabot branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.ref }}
           # The token stays so the refreshed lock files can be pushed back to the Dependabot branch.
           persist-credentials: true
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        uses: actions/setup-dotnet@v6.1.0
         with:
           global-json-file: global.json
 
@@ -56,44 +56,44 @@ jobs:
     needs: lockfiles
     # Runs for everyone; for Dependabot only once the lock files are refreshed.
     if: always() && (needs.lockfiles.result == 'success' || needs.lockfiles.result == 'skipped')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reusable-test.yml
+    with:
+      # Dependabot PRs build the branch head, which carries the refreshed lock files; others build the usual merge commit.
+      ref: ${{ needs.lockfiles.result == 'success' && github.event.pull_request.head.ref || '' }}
+
+  # actions.lock holds the commit of every action, the ones called by other actions included, and the runner uses those.
+  # After changing a `uses:` line run `gh actions-lock` (gh extension install github/gh-actions-lock) and commit the result.
+  action-lock:
+    name: Action lock file
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
-          # Dependabot PRs build the branch head, which carries the refreshed lock files; others build the usual merge commit.
-          ref: ${{ needs.lockfiles.result == 'success' && github.event.pull_request.head.ref || '' }}
           persist-credentials: false
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Verify actions.lock
+        uses: github/gh-actions-lock@verify/v0.5.1
+
+  archive:
+    name: Deploy archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
         with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
+          persist-credentials: false
 
-      - name: Restore
-        run: dotnet restore --locked-mode
-
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
-
-      # Eval needs indexed books and the TEI stack, Converter needs pandoc, pdftotext or marker on PATH.
-      - name: Test
-        run: >
-          dotnet test --no-build --configuration Release
-          --filter "Category!=Eval&Category!=Converter"
-          --logger "trx;LogFileName=results.trx"
-          --results-directory TestResults
-          --collect:"XPlat Code Coverage"
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-results
-          path: TestResults
-          retention-days: 14
+      - name: Build and verify the archive
+        run: |
+          set -euo pipefail
+          .github/scripts/build-deploy-archive.sh ci dist
+          .github/scripts/verify-deploy-archive.sh dist/mcp-library-deploy-ci.tar.gz ci
