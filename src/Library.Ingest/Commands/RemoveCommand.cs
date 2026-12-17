@@ -17,6 +17,11 @@ internal static class RemoveCommand
         command.Add(filesOption);
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            if (!DatabaseGate.TryMigrate(services))
+            {
+                return 2;
+            }
+
             var slug = parseResult.GetValue(slugArgument)!;
             var removed = await services.GetRequiredService<ILibraryStore>().DeleteBookAsync(slug, cancellationToken);
             Console.WriteLine(removed ? $"{slug}: removed from the index" : $"{slug}: not in the index");

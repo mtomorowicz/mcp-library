@@ -44,6 +44,11 @@ internal static class EvalCommand
                 return 2;
             }
 
+            if (!DatabaseGate.TryRead(services))
+            {
+                return 2;
+            }
+
             EvalReport report;
             try
             {

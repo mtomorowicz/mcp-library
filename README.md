@@ -21,7 +21,7 @@ Every script exists as `scripts/*.sh` (bash) and `scripts/*.ps1` (PowerShell) wi
 | Script | Purpose |
 |---|---|
 | `stack up\|down\|restart\|status\|logs [service]` | the compose stack |
-| `ingest <command>` | one ingest CLI command in the container: `convert`, `index`, `status`, `search`, `eval`, `generate-index`, `usage`, `remove`, `reindex` |
+| `ingest <command>` | one ingest CLI command in the container: `add`, `convert`, `index`, `status`, `search`, `eval`, `generate-index`, `usage`, `remove`, `reindex` |
 | `add-books [--dry-run] [paths]` | copy books into `raw/`, then convert, index, summarise, status |
 | `build-images [--with-convert]` | build the application images; the conversion base image is built when missing, or rebuilt with the flag after a tool bump |
 | `backup` | dump the database now |
@@ -66,7 +66,7 @@ Conversion uses pandoc for EPUB, marker for PDF (ONNX models on the CPU) and pop
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
-src/Library.Ingest          CLI: convert | index | reindex | status | search | eval | generate-index | usage | remove
+src/Library.Ingest          CLI: add | convert | index | reindex | status | search | eval | generate-index | usage | remove
 src/Library.Mcp             MCP server (ASP.NET Core, Streamable HTTP)
 scripts/                    runner scripts, each as .sh and .ps1
 docs/                       the documentation above

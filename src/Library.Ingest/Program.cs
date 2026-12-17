@@ -1,7 +1,5 @@
 using Library.Infrastructure.Configuration;
-using Library.Infrastructure.Postgres;
 using Library.Ingest;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +14,4 @@ builder.Services.AddLibraryInfrastructure(builder.Configuration);
 builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 
 using var host = builder.Build();
-host.Services.GetRequiredService<MigrationRunner>().Run();
-
 return await IngestCli.Build(host.Services).Parse(args).InvokeAsync();

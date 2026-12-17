@@ -1,5 +1,6 @@
 using System.Globalization;
 using DbUp;
+using DbUp.Engine;
 using DbUp.Engine.Output;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -7,27 +8,54 @@ using Library.Infrastructure.Configuration;
 
 namespace Library.Infrastructure.Postgres;
 
-/// <summary>Applies the embedded SQL scripts once each; both hosts call it before serving.</summary>
+public enum SchemaState
+{
+    Current,
+    DatabaseOlder,
+    DatabaseNewer,
+}
+
+/// <param name="Expected">Last migration this binary carries.</param>
+/// <param name="Database">Last migration the database has, null when it has none.</param>
+public sealed record SchemaVersions(SchemaState State, string Expected, string? Database);
+
+/// <summary>Applies the embedded SQL scripts once each; the MCP server calls it at start, the CLI before a command that writes.</summary>
 public sealed partial class MigrationRunner(IOptions<LibraryOptions> options, ILogger<MigrationRunner> logger)
 {
     public void Run()
     {
-        var upgrader = DeployChanges.To
-            .PostgresqlDatabase(options.Value.ConnectionString)
-            .WithScriptsEmbeddedInAssembly(typeof(MigrationRunner).Assembly, name => name.EndsWith(".sql", StringComparison.Ordinal))
-            .WithTransactionPerScript()
-            .LogTo(new LoggerAdapter(logger))
-            .Build();
-
-        var result = upgrader.PerformUpgrade();
+        var result = Engine().PerformUpgrade();
         if (!result.Successful)
         {
-            throw new InvalidOperationException($"Migration {result.ErrorScript?.Name} failed", result.Error);
+            throw new InvalidOperationException(
+                result.ErrorScript is null ? $"The schema could not be migrated: {result.Error.Message}" : $"Migration {result.ErrorScript.Name} failed", result.Error);
         }
 
         var applied = result.Scripts.Count();
         Log.SchemaCurrent(logger, applied);
     }
+
+    /// <summary>Compares the database with this binary and changes nothing.</summary>
+    public SchemaVersions Inspect()
+    {
+        var engine = Engine();
+        var embedded = engine.GetDiscoveredScripts().Select(s => ShortName(s.Name)).Order(StringComparer.Ordinal).ToList();
+        var applied = engine.GetExecutedScripts().Select(ShortName).Order(StringComparer.Ordinal).ToList();
+        var state = embedded.Except(applied, StringComparer.Ordinal).Any() ? SchemaState.DatabaseOlder
+            : applied.Except(embedded, StringComparer.Ordinal).Any() ? SchemaState.DatabaseNewer
+            : SchemaState.Current;
+        return new SchemaVersions(state, embedded[^1], applied.LastOrDefault());
+    }
+
+    private UpgradeEngine Engine() => DeployChanges.To
+        .PostgresqlDatabase(options.Value.ConnectionString)
+        .WithScriptsEmbeddedInAssembly(typeof(MigrationRunner).Assembly, name => name.EndsWith(".sql", StringComparison.Ordinal))
+        .WithTransactionPerScript()
+        .LogTo(new LoggerAdapter(logger))
+        .Build();
+
+    // Library.Infrastructure.Postgres.Migrations.001_schema.sql → 001_schema
+    private static string ShortName(string script) => Path.GetFileNameWithoutExtension(script).Split('.')[^1];
 
     private static partial class Log
     {

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace Library.Ingest.Tests;
@@ -29,10 +30,28 @@ public sealed class IngestCliFixture : IAsyncLifetime
         await postgres.StartAsync();
         CopyDirectory(Path.Combine(FixturesRoot, "md"), Path.Combine(DataRoot, "md"));
 
+        Services = BuildServices(postgres.GetConnectionString(), DataRoot);
+        Services.GetRequiredService<MigrationRunner>().Run();
+    }
+
+    /// <summary>An empty database beside the shared one, for a test that needs its own schema state.</summary>
+    public async Task<string> CreateDatabaseAsync()
+    {
+        var name = "cli_" + Guid.NewGuid().ToString("N")[..8];
+        await using var connection = new NpgsqlConnection(postgres.GetConnectionString());
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection);
+        await command.ExecuteNonQueryAsync();
+        return new NpgsqlConnectionStringBuilder(postgres.GetConnectionString()) { Database = name }.ConnectionString;
+    }
+
+    /// <summary>The CLI's services with every model faked; <paramref name="configure"/> replaces more of them.</summary>
+    public static ServiceProvider BuildServices(string connectionString, string dataRoot, Action<IServiceCollection>? configure = null)
+    {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Library:ConnectionString"] = postgres.GetConnectionString(),
-            ["Library:DataRoot"] = DataRoot,
+            ["Library:ConnectionString"] = connectionString,
+            ["Library:DataRoot"] = dataRoot,
             ["Models:EmbedUrl"] = "http://localhost:1",
             ["Models:RerankUrl"] = "http://localhost:2",
             ["Summaries:BaseUrl"] = "http://localhost:3/v1/",
@@ -48,8 +67,8 @@ public sealed class IngestCliFixture : IAsyncLifetime
         services.AddSingleton<IRerankClient, OverlapRerankClient>();
         services.RemoveAll<IChatCompletionClient>();
         services.AddSingleton<IChatCompletionClient, TitleEchoChatClient>();
-        Services = services.BuildServiceProvider();
-        Services.GetRequiredService<MigrationRunner>().Run();
+        configure?.Invoke(services);
+        return services.BuildServiceProvider();
     }
 
     public async Task DisposeAsync()
@@ -60,7 +79,9 @@ public sealed class IngestCliFixture : IAsyncLifetime
     }
 
     /// <summary>Runs one CLI invocation and captures what it printed.</summary>
-    public async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
+    public Task<(int ExitCode, string Output)> RunAsync(params string[] args) => RunAsync(Services, args);
+
+    public static async Task<(int ExitCode, string Output)> RunAsync(IServiceProvider services, params string[] args)
     {
         var originalOut = Console.Out;
         var originalError = Console.Error;
@@ -69,7 +90,7 @@ public sealed class IngestCliFixture : IAsyncLifetime
         Console.SetError(writer);
         try
         {
-            var exit = await IngestCli.Build(Services).Parse(args).InvokeAsync();
+            var exit = await IngestCli.Build(services).Parse(args).InvokeAsync();
             return (exit, writer.ToString());
         }
         finally
@@ -140,7 +161,7 @@ public sealed class IngestCliFixture : IAsyncLifetime
         }
     }
 
-    private sealed class SeededEmbeddingClient : IEmbeddingClient
+    internal sealed class SeededEmbeddingClient : IEmbeddingClient
     {
         public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList());

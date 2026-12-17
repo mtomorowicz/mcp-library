@@ -21,6 +21,11 @@ internal static class GenerateIndexCommand
 
     private static async Task<int> RunAsync(IServiceProvider services, string? book, bool force, CancellationToken cancellationToken)
     {
+        if (!DatabaseGate.TryMigrate(services))
+        {
+            return 2;
+        }
+
         var generator = services.GetRequiredService<IndexGenerator>();
         IReadOnlyList<IndexGenerationReport> reports;
         try
@@ -39,13 +44,20 @@ internal static class GenerateIndexCommand
             return 2;
         }
 
+        Print(reports, generator.IndexPath);
+        return reports.Any(HasFailures) ? 1 : 0;
+    }
+
+    public static bool HasFailures(IndexGenerationReport report) => report.Failed > 0 || report.Entry == EntrySource.Failed;
+
+    public static void Print(IReadOnlyList<IndexGenerationReport> reports, string indexPath)
+    {
         Console.WriteLine($"{"slug",-40} {"chapters",8} {"generated",9} {"cached",6} {"failed",6}  {"entry",-9}  seconds");
         foreach (var r in reports)
         {
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-40} {1,8} {2,9} {3,6} {4,6}  {5,-9}  {6,6:F1}", r.Slug, r.Chapters, r.Generated, r.Cached, r.Failed, r.Entry.ToString().ToLowerInvariant(), r.Elapsed.TotalSeconds));
         }
 
-        Console.WriteLine($"Wrote {generator.IndexPath} and {reports.Count} book pages under index/books/");
-        return reports.Any(r => r.Failed > 0 || r.Entry == EntrySource.Failed) ? 1 : 0;
+        Console.WriteLine($"Wrote {indexPath} and {reports.Count} book pages under index/books/");
     }
 }

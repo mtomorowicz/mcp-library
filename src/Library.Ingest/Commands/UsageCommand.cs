@@ -47,6 +47,11 @@ internal static partial class UsageCommand
         };
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            if (!DatabaseGate.TryRead(services))
+            {
+                return 2;
+            }
+
             var from = parseResult.GetValue(since) ?? services.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-7);
             var log = services.GetRequiredService<IUsageLog>();
             if (parseResult.GetValue(candidates))

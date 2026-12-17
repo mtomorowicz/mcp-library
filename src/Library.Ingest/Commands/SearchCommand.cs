@@ -24,6 +24,11 @@ internal static class SearchCommand
         };
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            if (!DatabaseGate.TryRead(services))
+            {
+                return 2;
+            }
+
             var request = new SearchRequest(
                 parseResult.GetValue(query)!,
                 parseResult.GetValue(top),

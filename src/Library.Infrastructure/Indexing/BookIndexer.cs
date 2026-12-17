@@ -43,6 +43,10 @@ public sealed partial class BookIndexer(
             {
                 reports.Add(await IndexBookAsync(directory, manifest, force, cancellationToken).ConfigureAwait(false));
             }
+            catch (Exception ex) when (ServiceOutage.Identify(ex, cancellationToken) is not null)
+            {
+                throw new ServiceUnavailableException(ServiceOutage.Identify(ex, cancellationToken)!, ex);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // A missing chapter file, a rejected embedding batch or a bad manifest fails this book only.

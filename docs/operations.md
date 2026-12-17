@@ -99,7 +99,17 @@ On a host that already has Prometheus and Grafana, use `docker-compose.metrics-e
 
 ## Evaluation from a workstation
 
-`scripts/eval-remote.sh <server>` runs `eval` from a workstation against the server's stack, reading `PG_PASSWORD` and `LIBRARY_DATA_ROOT` from the workstation's `deploy/.env`; `PG_BIND_ADDRESS` on the server must then be the LAN interface. The same works for the test host:
+`scripts/eval-remote.sh <server>` runs `eval` from a workstation against the server's stack, reading `PG_PASSWORD` and `LIBRARY_DATA_ROOT` from the workstation's `deploy/.env`; `PG_BIND_ADDRESS` on the server must then be the LAN interface.
+
+Without the .NET SDK the same run works in the ingest container, from the folder with the compose files. `--no-deps` keeps the local stack down, and the query set comes from `eval/queries.json` in the local data root:
+
+```bash
+docker compose run --rm --no-deps -e PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" -e Models__EmbedUrl=http://<server>:8081 -e Models__RerankUrl=http://<server>:8082 library-ingest eval
+```
+
+`eval`, `search`, `status` and `usage` never change a schema. Against a database older than the CLI they stop and name both versions; against a newer one they warn and run. Only `add`, `index`, `reindex`, `generate-index`, `remove` and the MCP server apply migrations.
+
+The test host takes the same settings:
 
 ```bash
 PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" \

@@ -50,23 +50,27 @@ internal static class ConvertCommand
             }
 
             var reports = await services.GetRequiredService<LibraryConverter>().ConvertAsync(path, markdownRoot, parseResult.GetValue(forceOption), parseResult.GetValue(dryRunOption), overrides, cancellationToken);
-            foreach (var report in reports)
-            {
-                var detail = report.Outcome switch
-                {
-                    ConversionOutcome.Converted => $"{report.Slug} ({report.Chapters} chapters{(report.Note is null ? "" : "; " + report.Note)})",
-                    ConversionOutcome.Unchanged => $"{report.Slug} (unchanged)",
-                    ConversionOutcome.Duplicate => report.Note ?? "duplicate",
-                    ConversionOutcome.Planned => report.Note ?? "would convert",
-                    ConversionOutcome.NeedsMetadata => report.Note ?? "needs metadata",
-                    ConversionOutcome.Unsupported => report.Error ?? "unsupported",
-                    _ => report.Error ?? "failed",
-                };
-                Console.WriteLine($"{report.Outcome,-12} {Path.GetFileName(report.Source),-50} {detail}");
-            }
-
+            Print(reports);
             return reports.Any(r => r.Outcome == ConversionOutcome.Failed) ? 1 : 0;
         });
         return command;
+    }
+
+    public static void Print(IReadOnlyList<ConversionReport> reports)
+    {
+        foreach (var report in reports)
+        {
+            var detail = report.Outcome switch
+            {
+                ConversionOutcome.Converted => $"{report.Slug} ({report.Chapters} chapters{(report.Note is null ? "" : "; " + report.Note)})",
+                ConversionOutcome.Unchanged => $"{report.Slug} (unchanged)",
+                ConversionOutcome.Duplicate => report.Note ?? "duplicate",
+                ConversionOutcome.Planned => report.Note ?? "would convert",
+                ConversionOutcome.NeedsMetadata => report.Note ?? "needs metadata",
+                ConversionOutcome.Unsupported => report.Error ?? "unsupported",
+                _ => report.Error ?? "failed",
+            };
+            Console.WriteLine($"{report.Outcome,-12} {Path.GetFileName(report.Source),-50} {detail}");
+        }
     }
 }

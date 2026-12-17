@@ -15,6 +15,15 @@ scripts/add-books.sh /path/to/new-books  # the same, after copying the EPUBs and
 
 Each step is incremental, so the same command serves one new book or a batch of fifty. `status` should end with no missing chapters. The MCP server picks new books up on its own.
 
+The ingest CLI does the same in one command. A book that fails is listed at the end and the others still reach the index (exit 1); a database or embedding server that stops answering ends the run (exit 2), and the next run continues where it stopped:
+
+```bash
+scripts/ingest.sh add --dry-run
+scripts/ingest.sh add
+```
+
+`add` also takes files and folders, as paths inside the container, and copies them into `raw/` first.
+
 The steps are also available one at a time:
 
 ```bash
