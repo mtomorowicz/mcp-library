@@ -8,7 +8,7 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 - Dependency rule: `Library.Core` references nothing in the solution. `Library.Infrastructure` references `Core`. `Library.Ingest` and `Library.Mcp` reference both and own only composition and I/O wiring. Nothing references `Ingest` or `Mcp`.
 - Data access is Dapper + hand-written SQL via Npgsql; no EF Core, no repository-over-repository layers. Schema changes are DbUp migrations embedded in `Library.Infrastructure`.
 - One public abstraction per concern (`IEmbeddingClient`, `IRerankClient`, `ISearchBackend`, `ILibraryStore`, `IConverter`, `ITokenCounter`); implementations are `internal sealed`.
-- Configuration through `IOptions<T>` with `ValidateOnStart`; no static config access. Secrets only from environment variables; `.env` is git-ignored, `.env.example` is not.
+- Configuration through `IOptions<T>` with `ValidateOnStart`; no static config access. Secrets only from environment variables; `.env` is git-ignored, `example.env` is not.
 - Logging via `ILogger` with structured properties; traces and metrics via OpenTelemetry with the OTLP exporter.
 - Comments only where they carry information the code cannot: a non-obvious constraint, a reason, a reference. No comments that restate the code, no XML doc on internal members.
 
@@ -26,7 +26,7 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 
 ## Running locally (node A, Windows)
 
-- Stack: `scripts/stack.ps1 up` (or `scripts/stack.sh up`), with `COMPOSE_OVERRIDES=docker-compose.local.yml` in `deploy/.env`. The local override pins the TEI GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
+- Stack: `scripts/stack.ps1 up` (or `scripts/stack.sh up`), with `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml` and `LIBRARY_VERSION=dev` in `deploy/.env`. The local override pins the TEI GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
 - Data root is `C:\data\library` locally and `/data/library` in containers; paths stored in the database are relative with forward slashes.
 - Ingest runs inside the `library-ingest` container (`scripts/ingest.ps1 <command>`), which bundles `pandoc`, `marker` and `pdftotext`; marker's models run on the CPU, no GPU is attached. Node B (the Linux server) is reached by IP over ssh; ship commits there as a git bundle, never by pushing from node B.
 

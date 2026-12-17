@@ -1,4 +1,5 @@
-# Server-side stack for node B. For development on node A add -f docker-compose.local.yml.
+# Server-side stack. Override files (local workstation, metrics, development) are listed in COMPOSE_FILE in .env.
+# LIBRARY_VERSION picks the application images; a release archive carries its own version here instead of the variable.
 # Host-specific values come from deploy/.env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
 # BIND_ADDRESS (LAN interface the services listen on) and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
 name: mcp-library
@@ -70,9 +71,7 @@ services:
     restart: unless-stopped
 
   library-mcp:
-    build:
-      context: ..
-      dockerfile: src/Library.Mcp/Dockerfile
+    image: ghcr.io/mtomorowicz/library-mcp:${LIBRARY_VERSION:?set LIBRARY_VERSION}
     env_file: .env
     environment:
       PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
@@ -95,12 +94,7 @@ services:
   library-ingest:
     # One-shot: docker compose --profile ingest run --rm library-ingest <command>
     profiles: ["ingest"]
-    build:
-      context: ..
-      dockerfile: src/Library.Ingest/Dockerfile
-      args:
-        # tools/convert.Dockerfile, built separately: docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools
-        CONVERT_IMAGE: ${CONVERT_IMAGE:-mcp-library/convert:local}
+    image: ghcr.io/mtomorowicz/library-ingest:${LIBRARY_VERSION:?set LIBRARY_VERSION}
     env_file: .env
     environment:
       PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
@@ -122,6 +116,9 @@ services:
   backup:
     # Nightly pg_dump; `docker compose run --rm backup once` dumps immediately. See docs/operations.md.
     image: pgvector/pgvector:pg17
+    labels:
+      # Compose does not hash mounted files; the label recreates this service when a release changes its configuration.
+      mcp-library.release: ${LIBRARY_VERSION:?set LIBRARY_VERSION}
     entrypoint: ["/bin/sh", "/backup/backup.sh"]
     command: ["loop"]
     environment:

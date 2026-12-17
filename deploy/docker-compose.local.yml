@@ -1,5 +1,5 @@
 # Override for developing the full stack on node A (Windows 11, Docker Desktop on WSL 2).
-#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+#   COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml in .env
 # Differences from node B:
 #   - named volumes: Postgres refuses NTFS bind mounts and WSL 2 I/O across the Windows filesystem is slow
 #   - GPU pinned through CUDA_VISIBLE_DEVICES: the WSL 2 backend exposes every GPU and ignores device_ids

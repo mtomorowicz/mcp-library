@@ -11,7 +11,7 @@ switch ($Action) {
     'logs'    { Invoke-Compose logs -f --tail 200 @Services }
     default {
         Write-Output 'usage: scripts/stack.ps1 up|down|restart|status|logs [service ...]'
-        Write-Output '  overrides come from COMPOSE_OVERRIDES in deploy/.env'
+        Write-Output '  compose files come from COMPOSE_FILE in deploy/.env'
         exit 2
     }
 }

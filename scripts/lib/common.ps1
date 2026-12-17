@@ -1,6 +1,5 @@
 # Shared by every script in scripts/: finds the repository, reads deploy/.env and builds the compose command line.
-# COMPOSE_OVERRIDES in deploy/.env lists the override files to stack on docker-compose.yml, comma or space separated
-# (docker-compose.local.yml on a workstation, docker-compose.metrics-export.yml or docker-compose.observability.yml as needed).
+# COMPOSE_FILE in deploy/.env lists the compose files; Compose resolves them against deploy/, so it runs there.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -10,7 +9,10 @@ $script:EnvFile = Join-Path $DeployDir '.env'
 
 function Assert-EnvFile {
     if (-not (Test-Path $EnvFile)) {
-        Write-Error 'deploy/.env is missing: copy deploy/.env.example to deploy/.env and fill it in'
+        Write-Error 'deploy/.env is missing: copy deploy/example.env to deploy/.env and fill it in'
+    }
+    if (Get-EnvValue 'COMPOSE_OVERRIDES') {
+        Write-Error 'deploy/.env still sets COMPOSE_OVERRIDES: list the files in COMPOSE_FILE instead, see deploy/example.env'
     }
 }
 
@@ -24,11 +26,8 @@ function Get-EnvValue([string]$Key, [string]$Default = '') {
 }
 
 function Invoke-Compose {
-    $files = @('-f', (Join-Path $DeployDir 'docker-compose.yml'))
-    foreach ($override in ((Get-EnvValue 'COMPOSE_OVERRIDES') -split '[,\s]+' | Where-Object { $_ })) {
-        $files += @('-f', (Join-Path $DeployDir $override))
-    }
-    & docker compose @files @args
+    Push-Location $DeployDir
+    try { & docker compose @args } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 

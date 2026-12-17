@@ -1,6 +1,6 @@
 # For a host that already runs Prometheus and Grafana: only the OpenTelemetry collector is added, and it
 # exposes library-mcp's metrics as a Prometheus scrape target on ${METRICS_BIND_ADDRESS}:8889.
-#   docker compose -f docker-compose.yml -f docker-compose.metrics-export.yml up -d
+#   COMPOSE_FILE=docker-compose.yml,docker-compose.metrics-export.yml in .env
 # Then add a scrape job for <host>:8889 and drop grafana/dashboards/library.json into the existing Grafana's
 # dashboard folder; the dashboard picks its Prometheus datasource through a template variable.
 services:
@@ -13,6 +13,9 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.131.1
+    labels:
+      # Compose does not hash mounted files; the label recreates this service when a release changes its configuration.
+      mcp-library.release: ${LIBRARY_VERSION:?set LIBRARY_VERSION}
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro

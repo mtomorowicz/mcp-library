@@ -12,14 +12,15 @@ The base compose file is the server stack. Everything host-specific is in `deplo
 | `TEI_GPU` | the GPU as a UUID from `nvidia-smi -L` |
 | `BIND_ADDRESS` | the interface the MCP server and TEI listen on |
 | `PG_BIND_ADDRESS` | loopback unless a workstation runs the evaluation against the server |
-| `COMPOSE_OVERRIDES` | override compose files the scripts add: empty on a plain server, `docker-compose.local.yml` on a workstation, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics |
+| `COMPOSE_FILE` | the compose files of this stack, comma separated: `docker-compose.yml`, then `docker-compose.local.yml` on a workstation, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics, and `docker-compose.dev.yml` last to build the images from a checkout |
+| `LIBRARY_VERSION` | the tag of the application images; `dev` in a checkout |
 | `EMBED_MODEL`, `Conversion__Parallelism`, `INDRA_THREADS`, `LITELLM_*` | model and ingest settings, see below; `INDRA_THREADS` is the onnxruntime thread count for marker's OCR models (16 measured best on 64 cores, 4 is marker's own default, 64 is slower) |
 
 A fresh server starts from a backup rather than from re-indexing:
 
 ```bash
 git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
-cp deploy/.env.example deploy/.env && $EDITOR deploy/.env
+cp deploy/example.env deploy/.env && $EDITOR deploy/.env
 scripts/build-images.sh                  # builds the conversion base image when missing (about 1.7 GB), then the application images
 scripts/stack.sh up postgres
 docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
@@ -92,7 +93,7 @@ A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; 
 
 ## Metrics and dashboards
 
-Add `docker-compose.observability.yml` to `COMPOSE_OVERRIDES` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then `scripts/stack.sh up`. The `mcp-library` dashboard is provisioned from `deploy/grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing.
+Add `docker-compose.observability.yml` to `COMPOSE_FILE` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then `scripts/stack.sh up`. The `mcp-library` dashboard is provisioned from `deploy/grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing.
 
 On a host that already has Prometheus and Grafana, use `docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
 

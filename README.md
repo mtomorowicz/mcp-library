@@ -6,7 +6,7 @@ It runs on your own hardware: the embedding and reranking models run on a local 
 
 ## Quick start
 
-1. Configure: `cp deploy/.env.example deploy/.env`, then set `PG_PASSWORD` and `LIBRARY_TOKEN`. On a workstation also set `TEI_GPU_UUID`, `LIBRARY_DATA_ROOT` and `COMPOSE_OVERRIDES=docker-compose.local.yml`.
+1. Configure: `cp deploy/example.env deploy/.env`, then set `PG_PASSWORD`, `LIBRARY_TOKEN`, `LIBRARY_VERSION=dev` and add `docker-compose.dev.yml` to the end of `COMPOSE_FILE`, which builds the images from the checkout. On a workstation also set `TEI_GPU_UUID` and `LIBRARY_DATA_ROOT`, and put `docker-compose.local.yml` before the development file.
 2. Build the images: `scripts/build-images.sh`. The first run also builds the conversion base image, about 1.7 GB, once.
 3. Start the stack: `scripts/stack.sh up`, then `scripts/stack.sh status`.
 4. Add books: copy EPUB or PDF files into `<data root>/raw` and run `scripts/add-books.sh`.
@@ -16,7 +16,7 @@ It runs on your own hardware: the embedding and reranking models run on a local 
 
 ## Scripts
 
-Every script exists as `scripts/*.sh` (bash) and `scripts/*.ps1` (PowerShell) with the same arguments. They wrap `docker compose` with the files named in `COMPOSE_OVERRIDES` from `deploy/.env`, so one command line serves a workstation and the server.
+Every script exists as `scripts/*.sh` (bash) and `scripts/*.ps1` (PowerShell) with the same arguments. They wrap `docker compose` with the files named in `COMPOSE_FILE` from `deploy/.env`, so one command line serves a workstation and the server.
 
 | Script | Purpose |
 |---|---|

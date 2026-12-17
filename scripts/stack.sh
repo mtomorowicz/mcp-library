@@ -11,6 +11,6 @@ case "${1:-}" in
   logs)    shift; compose logs -f --tail 200 "$@" ;;
   *)
     echo "usage: scripts/stack.sh up|down|restart|status|logs [service ...]" >&2
-    echo "  overrides come from COMPOSE_OVERRIDES in deploy/.env" >&2
+    echo "  compose files come from COMPOSE_FILE in deploy/.env" >&2
     exit 2 ;;
 esac

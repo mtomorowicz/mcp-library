@@ -1,6 +1,5 @@
 # Shared by every script in scripts/: finds the repository, reads deploy/.env and builds the compose command line.
-# COMPOSE_OVERRIDES in deploy/.env lists the override files to stack on docker-compose.yml, comma or space separated
-# (docker-compose.local.yml on a workstation, docker-compose.metrics-export.yml or docker-compose.observability.yml as needed).
+# COMPOSE_FILE in deploy/.env lists the compose files; Compose resolves them against deploy/, so it runs there.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -9,7 +8,11 @@ ENV_FILE="$DEPLOY_DIR/.env"
 
 require_env() {
   if [ ! -f "$ENV_FILE" ]; then
-    echo "deploy/.env is missing: copy deploy/.env.example to deploy/.env and fill it in" >&2
+    echo "deploy/.env is missing: copy deploy/example.env to deploy/.env and fill it in" >&2
+    exit 2
+  fi
+  if [ -n "$(env_value COMPOSE_OVERRIDES)" ]; then
+    echo "deploy/.env still sets COMPOSE_OVERRIDES: list the files in COMPOSE_FILE instead, see deploy/example.env" >&2
     exit 2
   fi
 }
@@ -24,13 +27,7 @@ env_value() {
 }
 
 compose() {
-  local files=(-f "$DEPLOY_DIR/docker-compose.yml")
-  local overrides
-  overrides="$(env_value COMPOSE_OVERRIDES)"
-  for override in ${overrides//,/ }; do
-    files+=(-f "$DEPLOY_DIR/$override")
-  done
-  docker compose "${files[@]}" "$@"
+  (cd "$DEPLOY_DIR" && docker compose "$@")
 }
 
 # compose run for a one-off container; without a terminal on stdin (ssh batch, cron) compose must not allocate a TTY.
