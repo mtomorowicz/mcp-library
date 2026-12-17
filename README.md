@@ -54,11 +54,13 @@ You need Docker with Compose, and an NVIDIA GPU that Docker can use (on Linux th
    docker compose run --rm -v "/path/to/books:/books:ro" library-ingest add /books
    ```
 
-5. Connect Claude Code:
+5. Connect your agent. For Claude Code:
 
    ```
    claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
    ```
+
+   For GitHub Copilot, in VS Code or on the command line, follow [these three steps](docs/mcp-server.md#github-copilot).
 
 Now ask it something your books know. Any other client that speaks MCP over Streamable HTTP and can send a header connects the same way.
 
