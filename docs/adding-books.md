@@ -4,34 +4,32 @@ When you need this: new EPUB or PDF files should go on the shelf, or a file was 
 
 ## The short way
 
-Copy the files into `<data root>/raw` and run the four steps in one go:
+`add` converts, indexes and summarises new books and ends with the state of the shelf. Run it in the folder with the compose files:
 
 ```bash
-tar czf - -C /path/to/new-books . | ssh <server> 'tar xzf - -C <data root>/raw'   # or any other copy
-scripts/add-books.sh --dry-run           # what convert would do with raw/: Planned, Unchanged, Duplicate, NeedsMetadata
-scripts/add-books.sh                     # convert, index, generate-index (when LITELLM_URL is set), status
-scripts/add-books.sh /path/to/new-books  # the same, after copying the EPUBs and PDFs in that folder into raw/
+docker compose run --rm -v "/path/to/books:/books:ro" library-ingest add /books   # copies the EPUBs and PDFs into raw/ first
+docker compose run --rm library-ingest add                                        # takes what is already in <data root>/raw
+docker compose run --rm library-ingest add --dry-run                              # only reports: Planned, Unchanged, Duplicate, NeedsMetadata
 ```
 
-Each step is incremental, so the same command serves one new book or a batch of fifty. `status` should end with no missing chapters. The MCP server picks new books up on its own.
+`-v` makes a folder of the host visible in the container as `/books`; paths given to the ingest commands are always paths inside the container, where the data root is `/data/library`. Git Bash on Windows rewrites such paths, so put `MSYS_NO_PATHCONV=1` in front of the command there, or use PowerShell.
 
-The ingest CLI does the same in one command. A book that fails is listed at the end and the others still reach the index (exit 1); a database or embedding server that stops answering ends the run (exit 2), and the next run continues where it stopped:
+For a remote server, copy the books over first, then run the first command there:
 
 ```bash
-scripts/ingest.sh add --dry-run
-scripts/ingest.sh add
+scp -r books <server>:/tmp/books
 ```
 
-`add` also takes files and folders, as paths inside the container, and copies them into `raw/` first.
+Every step is incremental, so the same command serves one new book or a batch of fifty. The summaries run only when `LITELLM_URL` is set. A book that fails is listed at the end and the others still reach the index (exit 1); a database or embedding server that stops answering ends the run (exit 2), and the next run continues where it stopped. `status` should end with no missing chapters. The MCP server picks new books up on its own.
 
 The steps are also available one at a time:
 
 ```bash
-scripts/ingest.sh convert --dry-run
-scripts/ingest.sh convert
-scripts/ingest.sh index
-scripts/ingest.sh generate-index
-scripts/ingest.sh status
+docker compose run --rm library-ingest convert --dry-run
+docker compose run --rm library-ingest convert
+docker compose run --rm library-ingest index
+docker compose run --rm library-ingest generate-index
+docker compose run --rm library-ingest status
 ```
 
 On a machine with pandoc installed, `dotnet run --project src/Library.Ingest -- convert <data root>/raw` converts EPUBs without the container. PDFs need marker, which only the container has.
@@ -61,7 +59,7 @@ Then EPUBs convert `Conversion:Parallelism` (8) at a time, and PDFs one by one t
 A PDF with no Info title and no ISBN is reported as `NeedsMetadata`, because a title guessed from the first page makes a stray slug. Push such a file through by hand:
 
 ```bash
-scripts/ingest.sh convert /data/library/raw/scan.pdf --title "The Real Title" --author "First Author" --slug the-real-title
+docker compose run --rm library-ingest convert /data/library/raw/scan.pdf --title "The Real Title" --author "First Author" --slug the-real-title
 ```
 
 The overrides are refused for a directory.
@@ -74,7 +72,7 @@ The overrides are refused for a directory.
 
 ## Removing a book
 
-`scripts/ingest.sh remove <slug>` drops a book from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back. A PDF that an EPUB replaced keeps its slug, so nothing needs removing.
+`docker compose run --rm library-ingest remove <slug>` drops a book from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back. A PDF that an EPUB replaced keeps its slug, so nothing needs removing.
 
 ## Notes
 

@@ -12,14 +12,14 @@ When you need this: the shelf file or a book page looks wrong, a book has no tag
 The book summary and tags are also stored in the database with an embedding, so `list_books` can filter by tag.
 
 ```bash
-# in deploy/.env
+# in .env
 LITELLM_URL=http://litellm:4000/v1/
 LITELLM_MODEL=<model name as the endpoint knows it>
 LITELLM_API_KEY=<optional>
 
-scripts/ingest.sh generate-index
-scripts/ingest.sh generate-index --book <slug>    # model calls for one book; the shelf file still covers every book
-scripts/ingest.sh generate-index --force          # ask the model again for everything
+docker compose run --rm library-ingest generate-index
+docker compose run --rm library-ingest generate-index --book <slug>    # model calls for one book; the shelf file still covers every book
+docker compose run --rm library-ingest generate-index --force          # ask the model again for everything
 ```
 
 Summaries come from any OpenAI-compatible chat endpoint, normally LiteLLM in front of a local model. Output is capped at 2,048 tokens, so a reasoning model has to run with reasoning off or the thinking budget eats the answer.

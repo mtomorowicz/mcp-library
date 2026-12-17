@@ -4,7 +4,7 @@ namespace Library.Infrastructure.Tests.Postgres;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("pgvector/pgvector:pg17")
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("pgvector/pgvector:0.8.7-pg17-bookworm")
         .WithDatabase("library")
         .WithUsername("library")
         .WithPassword("library")

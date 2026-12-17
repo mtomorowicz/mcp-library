@@ -11,9 +11,9 @@ When you need this: you want to know what `index` stores, how a search is answer
 - `reindex --reason chunker|model` drops everything and rebuilds from `md/`. Use `model` after an embedding-model switch; it also re-embeds the stored book summaries so they live in the same vector space as the chunks.
 
 ```bash
-scripts/ingest.sh index
-scripts/ingest.sh index --book <slug>
-scripts/ingest.sh reindex --reason chunker
+docker compose run --rm library-ingest index
+docker compose run --rm library-ingest index --book <slug>
+docker compose run --rm library-ingest reindex --reason chunker
 ```
 
 ## Search
@@ -27,8 +27,8 @@ scripts/ingest.sh reindex --reason chunker
 5. The best `--top` hits come back with an excerpt.
 
 ```bash
-scripts/ingest.sh search "how does reciprocal rank fusion combine result lists" --book my-book --top 5
-scripts/ingest.sh search "..." --mode dense        # or lexical; --no-rerank isolates one channel
+docker compose run --rm library-ingest search "how does reciprocal rank fusion combine result lists" --book my-book --top 5
+docker compose run --rm library-ingest search "..." --mode dense        # or lexical; --no-rerank isolates one channel
 ```
 
 Reranking is best effort: when the reranker is down, the fused order is returned.
@@ -38,5 +38,5 @@ Reranking is best effort: when the reranker is down, the fused order is returned
 `status` shows, per book, what has been converted and what the index holds: format, language, chapters, chunks, missing chapters, chunker version and embedding model. It ends with the size of the shelf file `index/INDEX.md` in tokens; the file stays complete, and the plan is to revisit that past 8,000 tokens.
 
 ```bash
-scripts/ingest.sh status
+docker compose run --rm library-ingest status
 ```

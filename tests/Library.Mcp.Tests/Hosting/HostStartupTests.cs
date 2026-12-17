@@ -6,7 +6,7 @@ namespace Library.Mcp.Tests.Hosting;
 
 public sealed class HostStartupTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:0.8.7-pg17-bookworm").Build();
 
     public Task InitializeAsync() => postgres.StartAsync();
 

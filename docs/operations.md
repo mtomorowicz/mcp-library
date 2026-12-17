@@ -2,36 +2,46 @@
 
 When you need this: a fresh server, a backup or restore, a model switch, metrics, or a question about what sits in the data root.
 
-## Deploying to a server
+Commands on this page run in the folder with the compose files: the folder you unpacked a release into, or `deploy/` in a checkout. Installing and upgrading are in the [README](../README.md#install).
 
-The base compose file is the server stack. Everything host-specific is in `deploy/.env`:
+## Settings
+
+Everything specific to a machine is in `.env`, next to the compose files:
 
 | Setting | Meaning |
 |---|---|
 | `LIBRARY_DATA_ROOT`, `TEI_MODELS` | the data root and the model cache on the host |
-| `TEI_GPU` | the GPU as a UUID from `nvidia-smi -L` |
+| `TEI_GPU` | the GPU as a UUID from `nvidia-smi -L`; with `docker-compose.local.yml` it is `TEI_GPU_UUID` |
 | `BIND_ADDRESS` | the interface the MCP server and TEI listen on |
 | `PG_BIND_ADDRESS` | loopback unless a workstation runs the evaluation against the server |
-| `COMPOSE_FILE` | the compose files of this stack, comma separated: `docker-compose.yml`, then `docker-compose.local.yml` on a workstation, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics, and `docker-compose.dev.yml` last to build the images from a checkout |
-| `LIBRARY_VERSION` | the tag of the application images; `dev` in a checkout |
+| `COMPOSE_FILE` | the compose files of this stack, comma separated: `docker-compose.yml`, then `docker-compose.local.yml` on a workstation, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics, `docker-compose.dev.yml` in a checkout to build the images from source, and last any file of your own |
+| `LIBRARY_VERSION` | only in a checkout: the tag of the application images, `dev`. A release names its version in the compose files |
 | `EMBED_MODEL`, `Conversion__Parallelism`, `INDRA_THREADS`, `LITELLM_*` | model and ingest settings, see below; `INDRA_THREADS` is the onnxruntime thread count for marker's OCR models (16 measured best on 64 cores, 4 is marker's own default, 64 is slower) |
 
-A fresh server starts from a backup rather than from re-indexing:
+`docker-compose.local.yml` is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID. There the database lives in a Docker volume, so `docker compose down -v` deletes it, and it can delete the downloaded models too.
 
-```bash
-git clone https://github.com/mtomorowicz/mcp-library && cd mcp-library
-cp deploy/example.env deploy/.env && $EDITOR deploy/.env
-scripts/build-images.sh                  # builds the conversion base image when missing (about 1.7 GB), then the application images
-scripts/stack.sh up postgres
-docker cp library-<stamp>.dump mcp-library-postgres-1:/tmp/ && docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 pg_restore -U library -d library --no-owner /tmp/library-<stamp>.dump
-scripts/stack.sh up
+Every long-running service has the `unless-stopped` restart policy, so with Docker enabled at boot the stack comes back after a reboot on its own. A service stopped by hand stays down until started again, and after `docker compose down` only `docker compose up -d` brings the stack back.
+
+### Another GPU
+
+The compose file uses the Text Embeddings Inference image for Ampere 8.6 cards, such as the RTX 3090 or the A10. Other generations have [their own image tag](https://huggingface.co/docs/text-embeddings-inference/supported_models#supported-hardware). Put it in a file of your own, for example `docker-compose.mine.yml`, and add that file to the end of `COMPOSE_FILE`:
+
+```yaml
+services:
+  tei-embed:
+    image: ghcr.io/huggingface/text-embeddings-inference:<tag for your GPU>
+  tei-rerank:
+    image: ghcr.io/huggingface/text-embeddings-inference:<tag for your GPU>
 ```
 
-The migration runner sees the restored `schemaversions` table and applies nothing. Clients then point at `http://<server>:8321/mcp`. Later updates are `git pull`, `scripts/build-images.sh` and `scripts/stack.sh up`.
+### Moving to a new machine
 
-Every long-running service has the `unless-stopped` restart policy, so with Docker enabled at boot the stack comes back after a reboot on its own. A service stopped by hand stays down until started again, and `scripts/stack.sh down` removes the containers, after which only `scripts/stack.sh up` brings them back.
+Install the release there, but do not start it yet. Copy `raw/`, `md/`, `index/` and `eval/` from the old data root and the latest dump into `backups/`, then restore the dump into the empty database and start the rest:
 
-The local override (`docker-compose.local.yml`) is for a Windows or Linux workstation with Docker Desktop: named volumes instead of bind mounts and the GPU picked by UUID.
+```bash
+docker compose run --rm --entrypoint pg_restore backup -h postgres -U library -d library --no-owner /backups/library-<stamp>.dump
+docker compose up -d
+```
 
 ## Models
 
@@ -47,12 +57,11 @@ Development and the Testcontainers suites run on a Windows workstation with a co
 
 ### Switching the embedding model
 
-`EMBED_MODEL` in `deploy/.env` drives both the TEI container and the model name recorded on every book:
+`EMBED_MODEL` in `.env` drives both the TEI container and the model name recorded on every book:
 
 ```bash
-scripts/stack.sh up tei-embed              # recreates it with the new model
-scripts/ingest.sh reindex --reason model   # rebuilds every vector, including the book summaries
-scripts/stack.sh restart library-mcp
+docker compose up -d                                            # recreates tei-embed and library-mcp with the new model
+docker compose run --rm library-ingest reindex --reason model   # rebuilds every vector, including the book summaries
 ```
 
 The schema column is `halfvec(1024)`, so the new model must produce 1,024 dimensions; the hosts refuse to start otherwise. Search results are wrong between the first and second step, so do it in a quiet moment.
@@ -62,17 +71,16 @@ The schema column is `halfvec(1024)`, so the new model must produce 1,024 dimens
 The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `<data root>/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14).
 
 ```bash
-scripts/backup.sh    # dump right now, or before a risky change
+docker compose run --rm backup once    # dump right now, or before a risky change
 ```
 
 Restore drill: restore into a scratch database first, compare counts with the live one, then swap only if they agree.
 
 ```bash
-docker cp /data/library/backups/library-<stamp>.dump mcp-library-postgres-1:/tmp/restore.dump
-docker exec -e PGPASSWORD=<PG_PASSWORD> mcp-library-postgres-1 sh -c '
-  psql -U library -d postgres -c "CREATE DATABASE library_restore" &&
-  pg_restore -U library -d library_restore --no-owner /tmp/restore.dump &&
-  psql -U library -d library_restore -c "select count(*) books from book" -c "select count(*) chunks from chunk"'
+docker compose run --rm --entrypoint createdb backup -h postgres -U library library_restore
+docker compose run --rm --entrypoint pg_restore backup -h postgres -U library -d library_restore --no-owner /backups/library-<stamp>.dump
+docker compose run --rm --entrypoint psql backup -h postgres -U library -d library_restore -c "select count(*) books from book" -c "select count(*) chunks from chunk"
+docker compose run --rm --entrypoint dropdb backup -h postgres -U library library_restore
 ```
 
 A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; for a shelf of this size that takes minutes, not hours. Afterwards `status` must show no missing chapters and `generate-index` reports every chapter as cached, because the chapter text did not change.
@@ -93,15 +101,13 @@ A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; 
 
 ## Metrics and dashboards
 
-Add `docker-compose.observability.yml` to `COMPOSE_FILE` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then `scripts/stack.sh up`. The `mcp-library` dashboard is provisioned from `deploy/grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing.
+Add `docker-compose.observability.yml` to `COMPOSE_FILE` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then run `docker compose up -d`. The `mcp-library` dashboard is provisioned from `grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing.
 
-On a host that already has Prometheus and Grafana, use `docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `deploy/grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
+On a host that already has Prometheus and Grafana, use `docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
 
 ## Evaluation from a workstation
 
-`scripts/eval-remote.sh <server>` runs `eval` from a workstation against the server's stack, reading `PG_PASSWORD` and `LIBRARY_DATA_ROOT` from the workstation's `deploy/.env`; `PG_BIND_ADDRESS` on the server must then be the LAN interface.
-
-Without the .NET SDK the same run works in the ingest container, from the folder with the compose files. `--no-deps` keeps the local stack down, and the query set comes from `eval/queries.json` in the local data root:
+`eval` can measure a server's stack from a workstation that has the compose files too. `--no-deps` keeps the local stack down, and the query set comes from `eval/queries.json` in the local data root. On the server, `PG_BIND_ADDRESS` must be the LAN interface:
 
 ```bash
 docker compose run --rm --no-deps -e PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" -e Models__EmbedUrl=http://<server>:8081 -e Models__RerankUrl=http://<server>:8082 library-ingest eval

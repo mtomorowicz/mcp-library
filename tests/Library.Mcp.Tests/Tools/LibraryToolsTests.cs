@@ -28,6 +28,14 @@ public sealed class LibraryToolsTests(McpServerFixture server)
     }
 
     [Fact]
+    public void Server_reports_the_version_it_was_built_with_including_a_pre_release_suffix()
+    {
+        var info = server.Client.ServerInfo.ShouldNotBeNull();
+        info.Name.ShouldBe("mcp-library");
+        info.Version.ShouldBe("0.0.0-dev");
+    }
+
+    [Fact]
     public void Server_instructions_describe_the_shelf_without_naming_titles_so_they_stay_short_on_a_large_shelf()
     {
         var instructions = server.Client.ServerInstructions.ShouldNotBeNull();

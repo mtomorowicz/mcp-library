@@ -16,7 +16,7 @@ namespace Library.Ingest.Tests;
 /// <summary>A Postgres container, a temporary data root seeded with the Markdown fixtures, and the CLI wired to a fake embedder.</summary>
 public sealed class IngestCliFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17")
+    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:0.8.7-pg17-bookworm")
         .WithDatabase("library").WithUsername("library").WithPassword("library").Build();
 
     public string DataRoot { get; } = Directory.CreateTempSubdirectory("ingest-cli-").FullName;

@@ -13,7 +13,7 @@ services:
 
   tei-embed:
     environment:
-      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID:?set TEI_GPU_UUID (nvidia-smi -L) in deploy/.env}
+      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID:?set TEI_GPU_UUID (nvidia-smi -L) in .env}
     volumes: !override
       - tei-models:/data
     deploy: !override
@@ -39,7 +39,7 @@ services:
 
   library-mcp:
     volumes: !override
-      - ${LIBRARY_DATA_ROOT:?set LIBRARY_DATA_ROOT in deploy/.env}:/data/library:ro
+      - ${LIBRARY_DATA_ROOT:?set LIBRARY_DATA_ROOT in .env}:/data/library:ro
 
   backup:
     volumes: !override

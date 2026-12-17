@@ -27,13 +27,12 @@ When you need this: a batch of books landed, retrieval changed, or you want to t
 ## Running it
 
 ```bash
-scripts/ingest.sh eval                                   # on the machine running the stack; report at <data root>/eval/reports/<date>.md
-scripts/ingest.sh eval --report path.md --top 10 --all-modes
-scripts/eval-remote.sh <server> --ablations              # from a workstation; needs dotnet and the server's Postgres port open
-dotnet test --filter Category=Eval                       # the same gate from the test host
+docker compose run --rm library-ingest eval                      # report at <data root>/eval/reports/<date>.md
+docker compose run --rm library-ingest eval --top 10 --all-modes
+dotnet test --filter Category=Eval                               # the same gate from the test host
 ```
 
-The test host and a direct `dotnet run` need the live stack through `PG_CONNECTION`, `Library__DataRoot`, `Models__EmbedUrl` and `Models__RerankUrl`; `eval-remote` sets them from `deploy/.env`. The query set has to exist on the machine running the command, and the report lands next to it.
+The test host and a direct `dotnet run` need the live stack through `PG_CONNECTION`, `Library__DataRoot`, `Models__EmbedUrl` and `Models__RerankUrl`. To measure a server from a workstation, see [operations.md](operations.md#evaluation-from-a-workstation). The query set has to exist on the machine running the command, and the report lands next to it.
 
 ## What it measures
 
@@ -54,7 +53,7 @@ The Markdown report lists the misses and, for every query, the top hits grouped 
 `usage --candidates` turns the logged searches into the next evaluation set:
 
 ```bash
-scripts/ingest.sh usage --candidates --since 2026-12-01 > candidates.json
+docker compose run --rm library-ingest usage --candidates --since 2026-12-01 > candidates.json
 ```
 
 - Every distinct logged query not in `queries.json` yet becomes a draft entry with `source: "usage"`, printed as JSON on stdout; ids continue after the highest existing one.

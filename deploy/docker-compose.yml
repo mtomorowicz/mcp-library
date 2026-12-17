@@ -1,16 +1,19 @@
 # Server-side stack. Override files (local workstation, metrics, development) are listed in COMPOSE_FILE in .env.
 # LIBRARY_VERSION picks the application images; a release archive carries its own version here instead of the variable.
-# Host-specific values come from deploy/.env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
+# Host-specific values come from .env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
 # BIND_ADDRESS (LAN interface the services listen on) and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
 name: mcp-library
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    # An exact version on Debian 12. The short tag pg17 moved to Debian 13, whose newer glibc sorts text differently:
+    # an existing database then has unreliable text indexes and refuses CREATE DATABASE. Move to another Debian only
+    # through a dump and restore.
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
     environment:
       POSTGRES_DB: library
       POSTGRES_USER: library
-      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in deploy/.env}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
     command: postgres -c shared_buffers=4GB -c maintenance_work_mem=2GB -c max_parallel_workers_per_gather=4
     volumes:
       - ${LIBRARY_DATA_ROOT:-/data/library}/db:/var/lib/postgresql/data
@@ -115,7 +118,7 @@ services:
 
   backup:
     # Nightly pg_dump; `docker compose run --rm backup once` dumps immediately. See docs/operations.md.
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
     labels:
       # Compose does not hash mounted files; the label recreates this service when a release changes its configuration.
       mcp-library.release: ${LIBRARY_VERSION:?set LIBRARY_VERSION}

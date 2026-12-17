@@ -4,11 +4,12 @@ When you need this: you are connecting a client, wondering why the model did or 
 
 ## Endpoint
 
-`library-mcp` serves MCP Streamable HTTP at `/mcp` on port 8321. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `deploy/.env`. `GET /healthz` is open and reports Postgres and both TEI servers.
+`library-mcp` serves MCP Streamable HTTP at `/mcp` on port 8321. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `.env`. `GET /healthz` is open and reports Postgres and both TEI servers; it answers 503 when one of them is down, with the same report.
 
 ```bash
-scripts/stack.sh up library-mcp
-scripts/health.sh                 # or scripts/health.sh <server> from another machine
+docker compose up -d library-mcp
+curl -sS http://<server>:8321/healthz
+docker compose logs library-mcp         # when it does not answer
 ```
 
 ## Tools and resources
@@ -31,11 +32,10 @@ Notes:
 ## Registering a client
 
 ```bash
-scripts/register-claude.sh <server>          # runs: claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
-scripts/register-claude.sh --print <server>  # only prints the command, token masked
+claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
 ```
 
-The script takes the token from `deploy/.env` and the host from `BIND_ADDRESS` or the argument.
+`--scope user` registers it for every project instead of the current one.
 
 ## Server instructions
 
@@ -60,7 +60,7 @@ Every tool call and every initialize handshake is recorded in the `tool_call` ta
 - The transport is stateless, so a session is approximated as the calls from one client address and user agent between two initialize handshakes. Clients on the 2026-07-28 revision open no handshake, so their calls count but never start a session.
 
 ```bash
-scripts/ingest.sh usage --since 2026-12-01
+docker compose run --rm library-ingest usage --since 2026-12-01
 ```
 
 The report prints calls per tool per day, calls per protocol version, the top queries, the share of searches followed by a `read_section` within ten minutes in the same session, and the share of sessions that never called a tool. `usage --candidates` drafts evaluation queries from the log; see [evaluation.md](evaluation.md).

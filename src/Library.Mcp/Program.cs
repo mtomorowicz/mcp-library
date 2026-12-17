@@ -30,7 +30,7 @@ builder.Services.AddSingleton<IndexStatisticsRefresher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IndexStatisticsRefresher>());
 builder.Services.AddMcpServer(options =>
     {
-        options.ServerInfo = new() { Name = "mcp-library", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0" };
+        options.ServerInfo = new() { Name = "mcp-library", Version = ReleaseVersion.Current };
     })
     .WithHttpTransport(options =>
     {

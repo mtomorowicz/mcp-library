@@ -1,35 +1,110 @@
 # mcp-library
 
-A .NET 10 service that turns a personal collection of technical books (EPUB and PDF) into a searchable library for AI agents. Books are converted to chapter Markdown, cut into section-level chunks, embedded and stored in PostgreSQL with pgvector, and served over MCP (Streamable HTTP) with hybrid search, reranking and full-section reading.
+**Give your AI agent a library card.**
 
-It runs on your own hardware: the embedding and reranking models run on a local GPU, summaries come from a local chat model, and nothing calls a hosted model API.
+[![CI](https://github.com/mtomorowicz/mcp-library/actions/workflows/ci.yml/badge.svg)](https://github.com/mtomorowicz/mcp-library/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mtomorowicz/mcp-library?include_prereleases&filter=v*)](https://github.com/mtomorowicz/mcp-library/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Quick start
+You own a shelf of great technical books. Your AI agent has read none of them, so it guesses or searches the web.
 
-1. Configure: `cp deploy/example.env deploy/.env`, then set `PG_PASSWORD`, `LIBRARY_TOKEN`, `LIBRARY_VERSION=dev` and add `docker-compose.dev.yml` to the end of `COMPOSE_FILE`, which builds the images from the checkout. On a workstation also set `TEI_GPU_UUID` and `LIBRARY_DATA_ROOT`, and put `docker-compose.local.yml` before the development file.
-2. Build the images: `scripts/build-images.sh`. The first run also builds the conversion base image, about 1.7 GB, once.
-3. Start the stack: `scripts/stack.sh up`, then `scripts/stack.sh status`.
-4. Add books: copy EPUB or PDF files into `<data root>/raw` and run `scripts/add-books.sh`.
-5. Connect a client: `scripts/register-claude.sh <server>` registers the library in Claude Code.
+mcp-library puts the shelf within its reach. Drop in your EPUBs and PDFs, connect Claude Code or another [MCP](https://modelcontextprotocol.io) client, and the agent finds the right passage, reads the section around it, and tells you the book and chapter it came from. It all runs on your own hardware.
 
-`dotnet test` runs the suites. The Testcontainers suites need Docker, the `Converter` category needs `pandoc` and `pdftotext` on `PATH`, and the `Eval` category needs the running stack and an indexed shelf and skips otherwise.
+```text
+> a sphere visits a square
 
-## Scripts
+ 1  flatland  ch. 3 › PART II: OTHER WORLDS › Section 18. How I came to Spaceland, and what I saw there
+    An unspeakable horror seized me. There was a darkness; then a dizzy, sickening sensation of…
+```
 
-Every script exists as `scripts/*.sh` (bash) and `scripts/*.ps1` (PowerShell) with the same arguments. They wrap `docker compose` with the files named in `COMPOSE_FILE` from `deploy/.env`, so one command line serves a workstation and the server.
+## Why you might like it
 
-| Script | Purpose |
+- **Finds meaning and exact words.** Vector and full-text search run side by side, and a reranker picks the best of both. On a shelf of about 55 books, the right chapter is in the top three for 99 % of the test questions, in under 300 ms at p95.
+- **Reads like a person.** The agent starts from a hit and opens the whole section, the chapter or the table of contents, instead of living off snippets.
+- **Takes real books.** EPUB and PDF become clean chapter Markdown with code blocks and tables kept whole. Duplicates are spotted, and an EPUB replaces its PDF twin.
+- **Private by design.** Embedding, reranking and PDF conversion run locally. There is no account and no cloud service. Summaries are optional and use whichever chat model you point them at.
+- **Easy to run.** One small archive and `docker compose up -d`. One command adds books.
+
+## Install
+
+You need Docker with Compose, and an NVIDIA GPU that Docker can use (on Linux through the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)). The embedding server image is the one for Ampere cards such as the RTX 30 series; [other GPUs](docs/operations.md#another-gpu) need one small change.
+
+1. Download `mcp-library-deploy-<version>.tar.gz` from the [releases](https://github.com/mtomorowicz/mcp-library/releases) and unpack it into a folder of its own:
+
+   ```
+   mkdir mcp-library
+   tar -xzf mcp-library-deploy-<version>.tar.gz -C mcp-library
+   cd mcp-library
+   cp example.env .env
+   ```
+
+2. Edit `.env`. Set `PG_PASSWORD`, `LIBRARY_TOKEN` (16 characters or more) and `LIBRARY_DATA_ROOT`, the folder for your books and everything made from them. Then, depending on the machine:
+   - **Linux server:** set `TEI_GPU` to the GPU's UUID from `nvidia-smi -L`, and `TEI_MODELS` to a folder for the models.
+   - **Windows or Linux workstation with Docker Desktop:** set `TEI_GPU_UUID` to that UUID and `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml`.
+
+3. Start it. The first start downloads the images and a few gigabytes of models:
+
+   ```
+   docker compose up -d
+   ```
+
+4. Add books, from any folder. Put yours in place of `/path/to/books`:
+
+   ```
+   docker compose run --rm -v "/path/to/books:/books:ro" library-ingest add /books
+   ```
+
+5. Connect Claude Code:
+
+   ```
+   claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
+   ```
+
+Now ask it something your books know. Any other client that speaks MCP over Streamable HTTP and can send a header connects the same way.
+
+## Commands
+
+Run them in the folder with the compose files. They are the same on Windows and Linux.
+
+| To do this | Run |
 |---|---|
-| `stack up\|down\|restart\|status\|logs [service]` | the compose stack |
-| `ingest <command>` | one ingest CLI command in the container: `add`, `convert`, `index`, `status`, `search`, `eval`, `generate-index`, `usage`, `remove`, `reindex` |
-| `add-books [--dry-run] [paths]` | copy books into `raw/`, then convert, index, summarise, status |
-| `build-images [--with-convert]` | build the application images; the conversion base image is built when missing, or rebuilt with the flag after a tool bump |
-| `backup` | dump the database now |
-| `health [host]` | ask the MCP server's health endpoint |
-| `register-claude [--print] [host]` | register the library in Claude Code with the token from `deploy/.env` |
-| `eval-remote <server>` | run the retrieval evaluation from a workstation against a server |
+| Start, or apply a change in `.env` | `docker compose up -d` |
+| Stop | `docker compose down` |
+| See what is running | `docker compose ps` |
+| Follow a service's log | `docker compose logs -f library-mcp` |
+| Check the server's health | `curl -sS http://<server>:8321/healthz` |
+| Add everything in `<data root>/raw` | `docker compose run --rm library-ingest add` |
+| See first what `add` would do | `docker compose run --rm library-ingest add --dry-run` |
+| List the shelf | `docker compose run --rm library-ingest status` |
+| Try a search | `docker compose run --rm library-ingest search "your question"` |
+| Remove a book | `docker compose run --rm library-ingest remove <slug>` |
+| Back up the database now | `docker compose run --rm backup once` |
+| Measure search quality | `docker compose run --rm library-ingest eval` |
+| See every ingest command | `docker compose run --rm library-ingest --help` |
 
-## What the server offers
+- **Books for a remote server:** copy them over first with `scp -r books <server>:/tmp/books`, then run the `add` command from step 4 there with `/tmp/books`.
+- **From cron or a script,** where there is no terminal, add `-T` after `run`.
+- **Never use `docker compose down -v`** unless you want to start over: on a workstation it deletes the database, and it can delete the downloaded models.
+- **Your own settings,** such as another port or GPU image, go in a compose file of your own, added to the end of `COMPOSE_FILE`. An upgrade never touches that file or `.env`.
+
+## Upgrade
+
+Back up, unpack the new archive over the folder, and start again:
+
+```
+docker compose run --rm backup once
+tar -xzf mcp-library-deploy-<version>.tar.gz -C .
+docker compose --profile ingest pull
+docker compose up -d
+```
+
+The release notes list files that are no longer needed.
+
+### Roll back
+
+Unpack the previous version's archive over the folder and run the same last two commands. The database stays as it is, since each release can work with the schema of the next one.
+
+## What the agent gets
 
 | Tool or resource | For |
 |---|---|
@@ -40,17 +115,23 @@ Every script exists as `scripts/*.sh` (bash) and `scripts/*.ps1` (PowerShell) wi
 | `library://index` | the shelf in one line per book: title, authors, year, slug, tags, summary |
 | `library://index/{slug}` | one book: summary, description, chapters with one-line summaries |
 
-Every request carries `Authorization: Bearer <LIBRARY_TOKEN>`; `GET /healthz` is open. Details in [docs/mcp-server.md](docs/mcp-server.md).
+The server also tells the agent what is on the shelf, so it knows when to look there before searching the web.
 
-## Models
+## How it works
 
-| Role | Model | Served by |
+```text
+EPUB, PDF ──► chapter Markdown ──► sections ──► embeddings ──► PostgreSQL + pgvector
+                                                                        │
+agent ──► MCP server ──► vector + full-text search ──► reranker ──► passages with their source
+```
+
+| Role | Model | Runs on |
 |---|---|---|
-| Embeddings | `BAAI/bge-m3` | Hugging Face Text Embeddings Inference on one GPU |
-| Reranking | `BAAI/bge-reranker-v2-m3` | TEI, same GPU |
-| Summaries and tags | any chat model behind an OpenAI-compatible endpoint, normally LiteLLM in front of a local model | `generate-index` only |
+| Embeddings | `BAAI/bge-m3` | one GPU, through Hugging Face Text Embeddings Inference |
+| Reranking | `BAAI/bge-reranker-v2-m3` | the same GPU |
+| Summaries and tags, optional | any chat model behind an OpenAI-compatible endpoint | wherever you run it |
 
-Conversion uses pandoc for EPUB, marker for PDF (ONNX models on the CPU) and poppler's `pdftotext` for identity. On the current shelf, hybrid search with reranking answers 99 % of the audited questions in its top three at a p95 under 300 ms. How the models are configured and swapped is in [docs/operations.md](docs/operations.md); how the client side was built and tested is in [docs/mcp-server.md](docs/mcp-server.md).
+pandoc converts EPUBs and marker converts PDFs, on the CPU. The services are written in C# on .NET 10.
 
 ## Documentation
 
@@ -59,23 +140,30 @@ Conversion uses pandoc for EPUB, marker for PDF (ONNX models on the CPU) and pop
 - [Evaluation](docs/evaluation.md): the query set, the gate, the report, drafting queries from usage.
 - [Summaries and tags](docs/summaries-and-tags.md): the two-level index, the summary cache, the tag vocabulary.
 - [MCP server](docs/mcp-server.md): tools, server instructions, registering a client, the usage log.
-- [Operations](docs/operations.md): deploying, backups, switching models, metrics, the data root.
+- [Operations](docs/operations.md): settings, backups and restore, switching models, metrics, the data root, publishing a release.
 
-## Layout
+## Development
+
+You need the .NET 10 SDK and Docker. To run the stack from a checkout, work in `deploy/`: copy `example.env` to `.env`, set it up as in [Install](#install), and also set `LIBRARY_VERSION=dev` and add `docker-compose.dev.yml` to the end of `COMPOSE_FILE`. Then `docker compose up -d` builds the images from your source.
+
+```
+dotnet test --filter "Category!=Eval&Category!=Converter"
+```
+
+runs what CI runs. The `Converter` tests also need `pandoc` and `pdftotext` on the `PATH`, and the `Eval` tests need a running stack with books; without them they skip.
 
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
-src/Library.Ingest          CLI: add | convert | index | reindex | status | search | eval | generate-index | usage | remove
-src/Library.Mcp             MCP server (ASP.NET Core, Streamable HTTP)
-scripts/                    runner scripts, each as .sh and .ps1
-docs/                       the documentation above
+src/Library.Ingest          the ingest commands
+src/Library.Mcp             the MCP server (ASP.NET Core, Streamable HTTP)
 tests/                      unit, integration (Testcontainers) and MCP contract tests
-deploy/                     compose files, backup script, collector/Prometheus/Grafana configs and the dashboard
-tools/                      conversion base image (pandoc + marker + pdftotext)
+deploy/                     compose files, backup script, metrics configuration and dashboard
+tools/                      the conversion base image (pandoc, marker, pdftotext)
+docs/                       the documentation above
 ```
 
-Conventions for coding sessions are in [`CLAUDE.md`](CLAUDE.md). The design plan and execution plan are kept outside the repository. Book content never enters it.
+Found a bug or missing something? [Open an issue](https://github.com/mtomorowicz/mcp-library/issues). Coding conventions are in [`CLAUDE.md`](CLAUDE.md). Please never put commercial book content in an issue, a test or a pull request.
 
 ## Acknowledgments
 

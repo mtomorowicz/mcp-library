@@ -16,6 +16,8 @@
     <IsPackable>false</IsPackable>
     <!-- packages.lock.json per project; CI restores in locked mode so a resolved graph cannot drift silently -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The image builds pass the release version; see VERSION in the Dockerfiles -->
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
     <Authors>Michal Tomorowicz</Authors>
     <Product>mcp-library</Product>
     <RepositoryUrl>https://github.com/mtomorowicz/mcp-library</RepositoryUrl>

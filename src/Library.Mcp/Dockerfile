@@ -9,7 +9,9 @@ COPY src/Library.Infrastructure/Library.Infrastructure.csproj src/Library.Infras
 COPY src/Library.Mcp/Library.Mcp.csproj src/Library.Mcp/packages.lock.json src/Library.Mcp/
 RUN dotnet restore src/Library.Mcp --locked-mode
 COPY src/ src/
-RUN dotnet publish src/Library.Mcp -c Release --no-restore -o /app
+# The release tag, with or without its v.
+ARG VERSION=0.0.0-dev
+RUN dotnet publish src/Library.Mcp -c Release --no-restore -o /app "-p:Version=${VERSION#v}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \

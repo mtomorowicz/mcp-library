@@ -1,5 +1,5 @@
 # Development override: builds both application images from this checkout instead of pulling a release.
-#   COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml and LIBRARY_VERSION=dev in deploy/.env
+#   COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml and LIBRARY_VERSION=dev in .env
 # pull_policy: build, because with both image and build set Compose would try the registry first.
 services:
   library-mcp:
@@ -14,5 +14,5 @@ services:
       context: ..
       dockerfile: src/Library.Ingest/Dockerfile
       args:
-        # tools/convert.Dockerfile, built separately: docker build -f tools/convert.Dockerfile -t mcp-library/convert:local tools
-        CONVERT_IMAGE: ${CONVERT_IMAGE:-mcp-library/convert:local}
+        # Only when CONVERT_IMAGE is set in .env: a conversion base built from tools/convert.Dockerfile instead of the published one.
+        - CONVERT_IMAGE

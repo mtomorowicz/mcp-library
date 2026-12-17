@@ -8,7 +8,7 @@ namespace Library.Mcp.Tests.Hosting;
 /// <summary>One Postgres, one host and the two fixture books indexed, shared by every tool test.</summary>
 public sealed class McpServerFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+    private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:0.8.7-pg17-bookworm").Build();
 
     public string DataRoot { get; } = Directory.CreateTempSubdirectory("mcp-test-").FullName;
 

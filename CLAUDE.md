@@ -6,7 +6,8 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 
 - .NET 10, C# 14, `Nullable` and `TreatWarningsAsErrors` on; file-scoped namespaces; `record` for DTOs and options.
 - Dependency rule: `Library.Core` references nothing in the solution. `Library.Infrastructure` references `Core`. `Library.Ingest` and `Library.Mcp` reference both and own only composition and I/O wiring. Nothing references `Ingest` or `Mcp`.
-- Data access is Dapper + hand-written SQL via Npgsql; no EF Core, no repository-over-repository layers. Schema changes are DbUp migrations embedded in `Library.Infrastructure`.
+- Data access is Dapper + hand-written SQL via Npgsql; no EF Core, no repository-over-repository layers. Schema changes are DbUp migrations embedded in `Library.Infrastructure`, and every migration stays compatible with the previous release (add first, remove a release later), because a rolled-back host keeps the newer schema.
+- Only the MCP server and the writing ingest commands (`add`, `index`, `reindex`, `generate-index`, `remove`) apply migrations. `status`, `search`, `eval` and `usage` never do: they stop on an older schema and warn on a newer one. No command touches the database before its arguments are parsed.
 - One public abstraction per concern (`IEmbeddingClient`, `IRerankClient`, `ISearchBackend`, `ILibraryStore`, `IConverter`, `ITokenCounter`); implementations are `internal sealed`.
 - Configuration through `IOptions<T>` with `ValidateOnStart`; no static config access. Secrets only from environment variables; `.env` is git-ignored, `example.env` is not.
 - Logging via `ILogger` with structured properties; traces and metrics via OpenTelemetry with the OTLP exporter.
@@ -20,15 +21,15 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 ## Tests
 
 - Every MCP tool and CLI command has an integration test before it is considered done.
-- `Library.Core.Tests`: pure, no I/O. `Library.Infrastructure.Tests`: real Postgres via Testcontainers (`pgvector/pgvector:pg17`). `Library.Mcp.Tests`: in-process MCP client over `WebApplicationFactory`.
+- `Library.Core.Tests`: pure, no I/O. `Library.Infrastructure.Tests`: real Postgres via Testcontainers (`pgvector/pgvector:0.8.7-pg17-bookworm`, the image of the compose file). `Library.Mcp.Tests`: in-process MCP client over `WebApplicationFactory`.
 - Test categories: `Converter` (needs `pandoc`, `pdftotext` or `marker_single` on PATH; each test names the tool it needs and skips without it), `Eval` (retrieval quality, needs the running stack and indexed books). CI runs everything except these two.
 - Fixtures under `tests/fixtures/` are public-domain only. Commercial book content never enters the repository.
 
 ## Running locally (node A, Windows)
 
-- Stack: `scripts/stack.ps1 up` (or `scripts/stack.sh up`), with `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml` and `LIBRARY_VERSION=dev` in `deploy/.env`. The local override pins the TEI GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
+- Stack: `docker compose up -d` in `deploy/`, with `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml` and `LIBRARY_VERSION=dev` in `deploy/.env`. The local override pins the TEI GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
 - Data root is `C:\data\library` locally and `/data/library` in containers; paths stored in the database are relative with forward slashes.
-- Ingest runs inside the `library-ingest` container (`scripts/ingest.ps1 <command>`), which bundles `pandoc`, `marker` and `pdftotext`; marker's models run on the CPU, no GPU is attached. Node B (the Linux server) is reached by IP over ssh; ship commits there as a git bundle, never by pushing from node B.
+- Ingest runs inside the `library-ingest` container (`docker compose run --rm library-ingest <command>` in `deploy/`), which bundles `pandoc`, `marker` and `pdftotext`; marker's models run on the CPU, no GPU is attached. Node B (the Linux server) is reached by IP over ssh; ship commits there as a git bundle, never by pushing from node B.
 
 ## Git
 

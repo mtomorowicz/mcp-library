@@ -12,7 +12,9 @@ COPY src/Library.Infrastructure/Library.Infrastructure.csproj src/Library.Infras
 COPY src/Library.Ingest/Library.Ingest.csproj src/Library.Ingest/packages.lock.json src/Library.Ingest/
 RUN dotnet restore src/Library.Ingest --locked-mode
 COPY src/ src/
-RUN dotnet publish src/Library.Ingest -c Release --no-restore -o /app
+# The release tag, with or without its v.
+ARG VERSION=0.0.0-dev
+RUN dotnet publish src/Library.Ingest -c Release --no-restore -o /app "-p:Version=${VERSION#v}"
 
 FROM ${CONVERT_IMAGE}
 ARG DOTNET_CHANNEL=10.0

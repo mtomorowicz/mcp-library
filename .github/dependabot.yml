@@ -44,7 +44,7 @@ updates:
       # TEI tags encode the GPU build (86-x.y for compute 8.6); Dependabot reads the prefix as a major version.
       - dependency-name: "ghcr.io/huggingface/text-embeddings-inference"
       - dependency-name: "huggingface/text-embeddings-inference"
-      # pgvector/pgvector:pg17 -> pg18 is a Postgres major upgrade, never automatic.
+      # A Postgres major (pg17 -> pg18) needs a dump and restore, never automatic.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
