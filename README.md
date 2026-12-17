@@ -77,6 +77,113 @@ tools/                      conversion base image (pandoc + marker + pdftotext)
 
 Conventions for coding sessions are in [`CLAUDE.md`](CLAUDE.md). The design plan and execution plan are kept outside the repository. Book content never enters it.
 
+## Acknowledgments
+
+This project stands on other people's work. Thank you to everyone who writes and maintains it. Each component keeps its own licence; the MIT licence of this repository covers only the code written here.
+
+### Conversion tools, in the ingest image
+
+| Component | Used for | Licence |
+|---|---|---|
+| [pandoc](https://pandoc.org) ([source](https://github.com/jgm/pandoc)) | EPUB to Markdown | GPL-2.0-or-later |
+| [Poppler](https://poppler.freedesktop.org) ([source](https://gitlab.freedesktop.org/poppler/poppler)), from Debian's `poppler-utils` | `pdftotext`, reading a PDF's identity | GPL-2.0 or GPL-3.0 |
+| [marker](https://github.com/datalab-to/marker), [Surya](https://github.com/datalab-to/surya) and [Indra OCR](https://github.com/datalab-to/indra) by Datalab | PDF to Markdown | Apache-2.0 (code only, see the models below) |
+| [ONNX Runtime](https://onnxruntime.ai) | running the OCR and layout models | MIT |
+| [OpenCV](https://github.com/opencv/opencv), with [FFmpeg](https://ffmpeg.org) inside its Python package | image processing for marker | Apache-2.0; FFmpeg is LGPL-2.1 |
+| [PDFium](https://pdfium.googlesource.com/pdfium/) through [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | reading PDF pages | BSD-3-Clause and Apache-2.0 |
+| [Python](https://www.python.org) | running marker | PSF-2.0 |
+
+pandoc and Poppler are separate programs that the ingest CLI starts as child processes.
+
+### Models
+
+No image contains model weights, except the bge-m3 tokenizer file. The rest is downloaded at first use, under the model's own licence.
+
+| Model | Used for | Licence |
+|---|---|---|
+| [`BAAI/bge-m3`](https://huggingface.co/BAAI/bge-m3) | embeddings; its tokenizer file is part of this repository | MIT |
+| [`BAAI/bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3) | reranking | Apache-2.0 |
+| [`datalab-to/indra-ocr`](https://huggingface.co/datalab-to/indra-ocr) | OCR and layout when marker converts a PDF | [modified OpenRAIL-M](https://huggingface.co/datalab-to/indra-ocr/blob/main/LICENSE) |
+
+**The Datalab model licence limits commercial use.** Organisations with more than $5 million in yearly revenue or in total funding may use the weights only for research or personal use, and nobody may use them in a product that competes with Datalab. The licence also sets terms for the converted output. Read it before converting PDFs for anything but personal use; EPUB conversion does not use these models.
+
+### Services the stack runs
+
+These run from their publishers' own images.
+
+| Component | Used for | Licence |
+|---|---|---|
+| [PostgreSQL](https://www.postgresql.org) | storage and full-text search | PostgreSQL License |
+| [pgvector](https://github.com/pgvector/pgvector) | vector search | PostgreSQL License |
+| [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) by Hugging Face | serving both bge models | Apache-2.0 |
+| [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-contrib) | metrics, optional | Apache-2.0 |
+| [Prometheus](https://prometheus.io) | metrics, optional | Apache-2.0 |
+| [Grafana](https://grafana.com/oss/grafana/) | dashboard, optional | AGPL-3.0 |
+
+### .NET libraries
+
+Both applications run on [.NET](https://github.com/dotnet/runtime) and, for the server, [ASP.NET Core](https://github.com/dotnet/aspnetcore) (MIT). The packages they use directly:
+
+| Package | Used for | Licence |
+|---|---|---|
+| [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) | the MCP server | Apache-2.0 |
+| [Npgsql](https://github.com/npgsql/npgsql) | PostgreSQL driver | PostgreSQL License |
+| [Dapper](https://github.com/DapperLib/Dapper) | SQL mapping | Apache-2.0 |
+| [pgvector-dotnet](https://github.com/pgvector/pgvector-dotnet) | vector types | MIT |
+| [DbUp](https://github.com/DbUp/DbUp) | database migrations | MIT |
+| [Markdig](https://github.com/xoofx/markdig) | Markdown parsing | BSD-2-Clause |
+| [YamlDotNet](https://github.com/aaubry/YamlDotNet) | YAML | MIT |
+| [Microsoft.ML.Tokenizers](https://github.com/dotnet/machinelearning) | token counting | MIT |
+| [System.CommandLine](https://github.com/dotnet/command-line-api) | the ingest CLI | MIT |
+| [Microsoft.Extensions](https://github.com/dotnet/extensions), with [Polly](https://github.com/App-vNext/Polly) for resilience | hosting, options, HTTP retries | MIT; Polly is BSD-3-Clause |
+| [OpenTelemetry .NET](https://github.com/open-telemetry/opentelemetry-dotnet) | traces and metrics | Apache-2.0 |
+| [AspNetCore.Diagnostics.HealthChecks](https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks) | health endpoint | Apache-2.0 |
+
+Development and tests also use [xUnit](https://xunit.net), [Shouldly](https://github.com/shouldly/shouldly), [Testcontainers](https://dotnet.testcontainers.org) and [Coverlet](https://github.com/coverlet-coverage/coverlet). The EPUB test fixtures are public-domain books from [Project Gutenberg](https://www.gutenberg.org).
+
+### Full package lists
+
+<details>
+<summary>All 74 NuGet packages, direct and transitive</summary>
+
+| Licence | Packages |
+|---|---|
+| MIT | `dbup-core`, `dbup-postgresql`, `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.AmbientMetadata.Application`, `Microsoft.Extensions.Compliance.Abstractions`, `Microsoft.Extensions.Configuration`, `Microsoft.Extensions.Configuration.Abstractions`, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Configuration.CommandLine`, `Microsoft.Extensions.Configuration.EnvironmentVariables`, `Microsoft.Extensions.Configuration.FileExtensions`, `Microsoft.Extensions.Configuration.Json`, `Microsoft.Extensions.Configuration.UserSecrets`, `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.DependencyInjection.AutoActivation`, `Microsoft.Extensions.Diagnostics`, `Microsoft.Extensions.Diagnostics.Abstractions`, `Microsoft.Extensions.Diagnostics.ExceptionSummarization`, `Microsoft.Extensions.FileProviders.Abstractions`, `Microsoft.Extensions.FileProviders.Physical`, `Microsoft.Extensions.FileSystemGlobbing`, `Microsoft.Extensions.Hosting`, `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Http.Diagnostics`, `Microsoft.Extensions.Http.Resilience`, `Microsoft.Extensions.Logging`, `Microsoft.Extensions.Logging.Abstractions`, `Microsoft.Extensions.Logging.Configuration`, `Microsoft.Extensions.Logging.Console`, `Microsoft.Extensions.Logging.Debug`, `Microsoft.Extensions.Logging.EventLog`, `Microsoft.Extensions.Logging.EventSource`, `Microsoft.Extensions.ObjectPool`, `Microsoft.Extensions.Options`, `Microsoft.Extensions.Options.ConfigurationExtensions`, `Microsoft.Extensions.Options.DataAnnotations`, `Microsoft.Extensions.Primitives`, `Microsoft.Extensions.Resilience`, `Microsoft.Extensions.Telemetry`, `Microsoft.Extensions.Telemetry.Abstractions`, `Microsoft.ML.Tokenizers`, `Pgvector`, `Pgvector.Dapper`, `runtime.native.System.Data.SqlClient.sni`, `System.CommandLine`, `System.Data.SqlClient`, `System.Diagnostics.DiagnosticSource`, `System.Diagnostics.EventLog`, `System.Threading.RateLimiting`, `YamlDotNet` |
+| Apache-2.0 | `AspNetCore.HealthChecks.NpgSql`, `AspNetCore.HealthChecks.Uris`, `Dapper`, `ModelContextProtocol`, `ModelContextProtocol.AspNetCore`, `ModelContextProtocol.Core`, `OpenTelemetry`, `OpenTelemetry.Api`, `OpenTelemetry.Api.ProviderBuilderExtensions`, `OpenTelemetry.Exporter.OpenTelemetryProtocol`, `OpenTelemetry.Extensions.Hosting`, `OpenTelemetry.Instrumentation.AspNetCore`, `OpenTelemetry.Instrumentation.Http` |
+| BSD-3-Clause | `Polly.Core`, `Polly.Extensions`, `Polly.RateLimiting` |
+| Microsoft .NET Library License | `runtime.win-arm64.runtime.native.System.Data.SqlClient.sni`, `runtime.win-x64.runtime.native.System.Data.SqlClient.sni`, `runtime.win-x86.runtime.native.System.Data.SqlClient.sni` |
+| PostgreSQL | `Npgsql`, `Npgsql.OpenTelemetry` |
+| BSD-2-Clause | `Markdig` |
+
+</details>
+
+<details>
+<summary>All 70 Python packages in the ingest image</summary>
+
+| Licence | Packages |
+|---|---|
+| MIT | `annotated-types`, `anthropic`, `anyio`, `beautifulsoup4`, `charset-normalizer`, `docstring_parser`, `filelock`, `filetype`, `h11`, `jiter`, `markdown2`, `markdownify`, `narwhals`, `onnxruntime`, `pip`, `platformdirs`, `pydantic`, `pydantic-settings`, `pydantic_core`, `PyYAML`, `RapidFuzz`, `setuptools`, `soupsieve`, `typing-inspection`, `urllib3`, `wcwidth`, `wheel` |
+| BSD-3-Clause | `click`, `cloudpickle`, `fsspec`, `httpcore`, `httpx`, `idna`, `joblib`, `protobuf`, `psutil`, `pyasn1_modules`, `pycparser`, `python-dotenv`, `scikit-learn`, `scipy`, `threadpoolctl`, `websockets` |
+| Apache-2.0 | `distro`, `flatbuffers`, `ftfy`, `google-auth`, `google-genai`, `hf-xet`, `huggingface_hub`, `indra-ocr`, `marker-pdf`, `openai`, `opencv-python-headless`, `pdftext`, `requests`, `surya-ocr`, `tenacity` |
+| Apache-2.0 and CNRI-Python | `regex` |
+| Apache-2.0 or BSD-2-Clause | `packaging` |
+| Apache-2.0 or BSD-3-Clause | `cryptography` |
+| BSD-2-Clause | `pyasn1` |
+| BSD-3-Clause and 0BSD and MIT and Zlib and CC0-1.0 | `numpy` |
+| BSD-3-Clause and Apache-2.0 | `pypdfium2` |
+| MIT or Apache-2.0 | `sniffio` |
+| MIT-0 | `cffi` |
+| MIT-CMU | `pillow` |
+| MPL-2.0 | `certifi` |
+| MPL-2.0 and MIT | `tqdm` |
+| PSF-2.0 | `typing_extensions` |
+
+Some of these bundle further libraries; their notices are inside the image, next to each package in `/usr/local/lib/python3.11/site-packages`.
+
+</details>
+
+The ingest image is built on Debian 12 (`python:3.11-slim-bookworm`) and the server image on Ubuntu 24.04 (Microsoft's `aspnet:10.0`). Their system packages come under many licences, the GPL and LGPL among them. Inside an image, `dpkg-query -W` lists the packages and `/usr/share/doc/<package>/copyright` holds each licence.
+
 ## License
 
 See [`LICENSE`](LICENSE).
