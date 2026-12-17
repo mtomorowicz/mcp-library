@@ -41,14 +41,15 @@ jobs:
         run: |
           set -euo pipefail
           dotnet restore --force-evaluate
-          if git diff --quiet -- ':(glob)**/packages.lock.json'; then
+          dotnet run tools/third-party-notices.cs
+          if git diff --quiet -- ':(glob)**/packages.lock.json' THIRD-PARTY-NOTICES.md; then
             echo "Lock files already current."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- ':(glob)**/packages.lock.json'
-          git commit -m "Refresh package lock files"
+          git add -- ':(glob)**/packages.lock.json' THIRD-PARTY-NOTICES.md
+          git commit -m "Refresh package lock files and notices"
           git push
 
   test:

@@ -8,6 +8,10 @@ COPY src/Library.Core/Library.Core.csproj src/Library.Core/packages.lock.json sr
 COPY src/Library.Infrastructure/Library.Infrastructure.csproj src/Library.Infrastructure/packages.lock.json src/Library.Infrastructure/
 COPY src/Library.Mcp/Library.Mcp.csproj src/Library.Mcp/packages.lock.json src/Library.Mcp/
 RUN dotnet restore src/Library.Mcp --locked-mode
+# The licence and notice files the packages carry; most of the licences ask for them to travel with the binaries.
+RUN mkdir -p /licenses/nuget && cd /root/.nuget/packages \
+ && find . -mindepth 3 -maxdepth 3 -type f \( -iname '*licen*' -o -iname '*notice*' \) -exec cp --parents -t /licenses/nuget {} +
+COPY LICENSE THIRD-PARTY-NOTICES.md /licenses/
 COPY src/ src/
 # The release tag, with or without its v.
 ARG VERSION=0.0.0-dev
@@ -19,6 +23,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     Library__DataRoot=/data/library
 WORKDIR /app
 COPY --from=build /app .
+COPY --from=build /licenses /licenses
 # The aspnet image ships a non-root "app" user; the data volume is mounted read-only.
 USER $APP_UID
 EXPOSE 8080

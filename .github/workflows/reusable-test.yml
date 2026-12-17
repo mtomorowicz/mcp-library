@@ -35,6 +35,9 @@ jobs:
       - name: Restore
         run: dotnet restore --locked-mode
 
+      - name: Check the third-party notices
+        run: dotnet run tools/third-party-notices.cs -- --check
+
       - name: Build
         run: dotnet build --no-restore --configuration Release
 

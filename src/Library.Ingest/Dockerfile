@@ -11,6 +11,10 @@ COPY src/Library.Core/Library.Core.csproj src/Library.Core/packages.lock.json sr
 COPY src/Library.Infrastructure/Library.Infrastructure.csproj src/Library.Infrastructure/packages.lock.json src/Library.Infrastructure/
 COPY src/Library.Ingest/Library.Ingest.csproj src/Library.Ingest/packages.lock.json src/Library.Ingest/
 RUN dotnet restore src/Library.Ingest --locked-mode
+# The licence and notice files the packages carry; most of the licences ask for them to travel with the binaries.
+RUN mkdir -p /licenses/nuget && cd /root/.nuget/packages \
+ && find . -mindepth 3 -maxdepth 3 -type f \( -iname '*licen*' -o -iname '*notice*' \) -exec cp --parents -t /licenses/nuget {} +
+COPY LICENSE THIRD-PARTY-NOTICES.md /licenses/
 COPY src/ src/
 # The release tag, with or without its v.
 ARG VERSION=0.0.0-dev
@@ -28,5 +32,6 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     Conversion__PandocPath=/usr/bin/pandoc \
     Conversion__MarkerPath=/usr/local/bin/marker_single_threads
 COPY --from=build /app /app
+COPY --from=build /licenses /licenses
 WORKDIR /data/library
 ENTRYPOINT ["dotnet", "/app/library-ingest.dll"]

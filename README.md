@@ -216,67 +216,11 @@ These run from their publishers' own images.
 | [Prometheus](https://prometheus.io) | metrics, optional | Apache-2.0 |
 | [Grafana](https://grafana.com/oss/grafana/) | dashboard, optional | AGPL-3.0 |
 
-### .NET libraries
+### Libraries
 
-Both applications run on [.NET](https://github.com/dotnet/runtime) and, for the server, [ASP.NET Core](https://github.com/dotnet/aspnetcore) (MIT). The packages they use directly:
+Both applications are built with [.NET](https://github.com/dotnet/runtime) and open-source libraries, and marker brings its own Python packages. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists every one with its licence; it is also in both images, under `/licenses`.
 
-| Package | Used for | Licence |
-|---|---|---|
-| [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) | the MCP server | Apache-2.0 |
-| [Npgsql](https://github.com/npgsql/npgsql) | PostgreSQL driver | PostgreSQL License |
-| [Dapper](https://github.com/DapperLib/Dapper) | SQL mapping | Apache-2.0 |
-| [pgvector-dotnet](https://github.com/pgvector/pgvector-dotnet) | vector types | MIT |
-| [DbUp](https://github.com/DbUp/DbUp) | database migrations | MIT |
-| [Markdig](https://github.com/xoofx/markdig) | Markdown parsing | BSD-2-Clause |
-| [YamlDotNet](https://github.com/aaubry/YamlDotNet) | YAML | MIT |
-| [Microsoft.ML.Tokenizers](https://github.com/dotnet/machinelearning) | token counting | MIT |
-| [System.CommandLine](https://github.com/dotnet/command-line-api) | the ingest CLI | MIT |
-| [Microsoft.Extensions](https://github.com/dotnet/extensions), with [Polly](https://github.com/App-vNext/Polly) for resilience | hosting, options, HTTP retries | MIT; Polly is BSD-3-Clause |
-| [OpenTelemetry .NET](https://github.com/open-telemetry/opentelemetry-dotnet) | traces and metrics | Apache-2.0 |
-| [AspNetCore.Diagnostics.HealthChecks](https://github.com/Xabaril/AspNetCore.Diagnostics.HealthChecks) | health endpoint | Apache-2.0 |
-
-Development and tests also use [xUnit](https://xunit.net), [Shouldly](https://github.com/shouldly/shouldly), [Testcontainers](https://dotnet.testcontainers.org) and [Coverlet](https://github.com/coverlet-coverage/coverlet). The EPUB test fixtures are public-domain books from [Project Gutenberg](https://www.gutenberg.org).
-
-### Full package lists
-
-<details>
-<summary>All 74 NuGet packages, direct and transitive</summary>
-
-| Licence | Packages |
-|---|---|
-| MIT | `dbup-core`, `dbup-postgresql`, `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.AmbientMetadata.Application`, `Microsoft.Extensions.Compliance.Abstractions`, `Microsoft.Extensions.Configuration`, `Microsoft.Extensions.Configuration.Abstractions`, `Microsoft.Extensions.Configuration.Binder`, `Microsoft.Extensions.Configuration.CommandLine`, `Microsoft.Extensions.Configuration.EnvironmentVariables`, `Microsoft.Extensions.Configuration.FileExtensions`, `Microsoft.Extensions.Configuration.Json`, `Microsoft.Extensions.Configuration.UserSecrets`, `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.DependencyInjection.AutoActivation`, `Microsoft.Extensions.Diagnostics`, `Microsoft.Extensions.Diagnostics.Abstractions`, `Microsoft.Extensions.Diagnostics.ExceptionSummarization`, `Microsoft.Extensions.FileProviders.Abstractions`, `Microsoft.Extensions.FileProviders.Physical`, `Microsoft.Extensions.FileSystemGlobbing`, `Microsoft.Extensions.Hosting`, `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Http`, `Microsoft.Extensions.Http.Diagnostics`, `Microsoft.Extensions.Http.Resilience`, `Microsoft.Extensions.Logging`, `Microsoft.Extensions.Logging.Abstractions`, `Microsoft.Extensions.Logging.Configuration`, `Microsoft.Extensions.Logging.Console`, `Microsoft.Extensions.Logging.Debug`, `Microsoft.Extensions.Logging.EventLog`, `Microsoft.Extensions.Logging.EventSource`, `Microsoft.Extensions.ObjectPool`, `Microsoft.Extensions.Options`, `Microsoft.Extensions.Options.ConfigurationExtensions`, `Microsoft.Extensions.Options.DataAnnotations`, `Microsoft.Extensions.Primitives`, `Microsoft.Extensions.Resilience`, `Microsoft.Extensions.Telemetry`, `Microsoft.Extensions.Telemetry.Abstractions`, `Microsoft.ML.Tokenizers`, `Pgvector`, `Pgvector.Dapper`, `runtime.native.System.Data.SqlClient.sni`, `System.CommandLine`, `System.Data.SqlClient`, `System.Diagnostics.DiagnosticSource`, `System.Diagnostics.EventLog`, `System.Threading.RateLimiting`, `YamlDotNet` |
-| Apache-2.0 | `AspNetCore.HealthChecks.NpgSql`, `AspNetCore.HealthChecks.Uris`, `Dapper`, `ModelContextProtocol`, `ModelContextProtocol.AspNetCore`, `ModelContextProtocol.Core`, `OpenTelemetry`, `OpenTelemetry.Api`, `OpenTelemetry.Api.ProviderBuilderExtensions`, `OpenTelemetry.Exporter.OpenTelemetryProtocol`, `OpenTelemetry.Extensions.Hosting`, `OpenTelemetry.Instrumentation.AspNetCore`, `OpenTelemetry.Instrumentation.Http` |
-| BSD-3-Clause | `Polly.Core`, `Polly.Extensions`, `Polly.RateLimiting` |
-| Microsoft .NET Library License | `runtime.win-arm64.runtime.native.System.Data.SqlClient.sni`, `runtime.win-x64.runtime.native.System.Data.SqlClient.sni`, `runtime.win-x86.runtime.native.System.Data.SqlClient.sni` |
-| PostgreSQL | `Npgsql`, `Npgsql.OpenTelemetry` |
-| BSD-2-Clause | `Markdig` |
-
-</details>
-
-<details>
-<summary>All 70 Python packages in the ingest image</summary>
-
-| Licence | Packages |
-|---|---|
-| MIT | `annotated-types`, `anthropic`, `anyio`, `beautifulsoup4`, `charset-normalizer`, `docstring_parser`, `filelock`, `filetype`, `h11`, `jiter`, `markdown2`, `markdownify`, `narwhals`, `onnxruntime`, `pip`, `platformdirs`, `pydantic`, `pydantic-settings`, `pydantic_core`, `PyYAML`, `RapidFuzz`, `setuptools`, `soupsieve`, `typing-inspection`, `urllib3`, `wcwidth`, `wheel` |
-| BSD-3-Clause | `click`, `cloudpickle`, `fsspec`, `httpcore`, `httpx`, `idna`, `joblib`, `protobuf`, `psutil`, `pyasn1_modules`, `pycparser`, `python-dotenv`, `scikit-learn`, `scipy`, `threadpoolctl`, `websockets` |
-| Apache-2.0 | `distro`, `flatbuffers`, `ftfy`, `google-auth`, `google-genai`, `hf-xet`, `huggingface_hub`, `indra-ocr`, `marker-pdf`, `openai`, `opencv-python-headless`, `pdftext`, `requests`, `surya-ocr`, `tenacity` |
-| Apache-2.0 and CNRI-Python | `regex` |
-| Apache-2.0 or BSD-2-Clause | `packaging` |
-| Apache-2.0 or BSD-3-Clause | `cryptography` |
-| BSD-2-Clause | `pyasn1` |
-| BSD-3-Clause and 0BSD and MIT and Zlib and CC0-1.0 | `numpy` |
-| BSD-3-Clause and Apache-2.0 | `pypdfium2` |
-| MIT or Apache-2.0 | `sniffio` |
-| MIT-0 | `cffi` |
-| MIT-CMU | `pillow` |
-| MPL-2.0 | `certifi` |
-| MPL-2.0 and MIT | `tqdm` |
-| PSF-2.0 | `typing_extensions` |
-
-Some of these bundle further libraries; their notices are inside the image, next to each package in `/usr/local/lib/python3.11/site-packages`.
-
-</details>
+The EPUB test fixtures are public-domain books from [Project Gutenberg](https://www.gutenberg.org).
 
 The ingest image is built on Debian 12 (`python:3.11-slim-bookworm`) and the server image on Ubuntu 24.04 (Microsoft's `aspnet:10.0`). Their system packages come under many licences, the GPL and LGPL among them. Inside an image, `dpkg-query -W` lists the packages and `/usr/share/doc/<package>/copyright` holds each licence.
 

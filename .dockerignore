@@ -8,4 +8,5 @@ deploy
 local-docs
 docs
 *.md
+!THIRD-PARTY-NOTICES.md
 .env
