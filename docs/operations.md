@@ -158,7 +158,9 @@ Two kinds of tag start a workflow; nothing is published from a branch, and a pub
 | Tag | Publishes |
 |---|---|
 | `convert-base-v<N>` | `library-convert:v<N>`, the conversion tools, and a release with the source of pandoc and Poppler. Needed only when a tool or a package in `tools/convert.requirements.txt` changes; afterwards set the new tag as `CONVERT_IMAGE` in `src/Library.Ingest/Dockerfile` |
-| `v<version>` | after the tests pass: `library-mcp` and `library-ingest` with that tag, then a release with the deploy archive, its checksum and the image digests. A version with a dash, such as `v0.2.0-rc1`, becomes a pre-release |
+| `v<version>` | after the tests pass: `library-mcp` and `library-ingest` with that tag, then a release with the version's section of `CHANGELOG.md`, the deploy archive, its checksum and the image digests. A version with a dash, such as `v0.2.0-rc1`, becomes a pre-release |
+
+Before tagging `v<version>`, write its section in [`CHANGELOG.md`](../CHANGELOG.md) under the heading `## v<version> (<date>)`. Without one the workflow stops before it publishes anything. A pre-release uses the section of its final version.
 
 A package is private after its first push: make it public once in its settings on GitHub. If a run fails after it has pushed an image, re-run only the failed jobs, or use a new version when the failed job is the one that pushes.
 

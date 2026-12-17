@@ -1,0 +1,32 @@
+# Changelog
+
+What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
+
+## v0.1.1 (2026-12-17)
+
+A licensing release. Search, ingest and the database work exactly as in v0.1.0, and there is nothing to change in your `.env`.
+
+### Added
+
+- Both images now contain the licence and copyright notice of every .NET library in them, next to the project's own licence, under `/licenses`.
+- `THIRD-PARTY-NOTICES.md` lists every .NET and Python package with its version and licence. It replaces the package tables in the README.
+
+## v0.1.0 (2026-12-17)
+
+The first release: your EPUBs and PDFs, searchable by your AI agent, on your own hardware.
+
+### Highlights
+
+- **Hybrid search with reranking.** Vector search and full-text search run side by side, and a reranker picks the best of both.
+- **Four tools for the agent:** `search_library`, `read_section`, `get_toc` and `list_books`, plus `library://index`, an overview of the shelf. Access needs a bearer token.
+- **EPUB and PDF to clean chapter Markdown,** with code blocks and tables kept whole. Duplicates are spotted, and an EPUB replaces the PDF of the same book.
+- **One command adds books:** `docker compose run --rm library-ingest add`. With `--dry-run` it first shows what it would do.
+- **Optional summaries and tags,** written by any chat model behind an OpenAI-compatible endpoint.
+- **A backup every night.** A run missed while the machine was off is made up for at the next start, and a failed dump never replaces a good one.
+- **Ways to measure it:** `eval` scores search quality on your own questions, `usage` reports what agents asked, and there is an optional Grafana dashboard.
+- **Nothing to build.** Ready-made images and one small archive with the compose files.
+
+### Good to know
+
+- You need an NVIDIA GPU with about 6 GB of free memory. The RTX 20, 40 and 50 series need [one small change](https://github.com/mtomorowicz/mcp-library/blob/v0.1.0/docs/operations.md#another-gpu).
+- The models that convert PDFs have a licence that limits commercial use; see [Models](https://github.com/mtomorowicz/mcp-library/blob/v0.1.0/README.md#models). EPUB conversion does not use them.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prints the release notes: image digests, and the deploy files that disappeared since the previous release.
+# Prints the release notes: the version's section of CHANGELOG.md, how to install, image digests, and the deploy files
+# that disappeared since the previous release.
 # Needs the full history and tags.
 #   release-notes.sh <tag> <library-mcp digest> <library-ingest digest>
 set -euo pipefail
@@ -12,13 +13,26 @@ exclude=()
 [[ "$tag" == *-* ]] || exclude=(--exclude '*-*')
 previous="$(git describe --tags --abbrev=0 --match 'v*' "${exclude[@]}" "$tag^" 2>/dev/null || true)"
 
+repository=https://github.com/mtomorowicz/mcp-library
+
+"$(dirname "$0")/changelog-section.sh" "$tag"
+
 cat <<NOTES
-Unpack \`mcp-library-deploy-$tag.tar.gz\` into an empty folder, or over an existing installation to upgrade it: your \`.env\` is not in the archive and stays as it is. Then, in that folder:
+
+## Install or upgrade
+
+**New here?** Follow [Install]($repository/blob/$tag/README.md#install).
+
+**Upgrading?** In the installation folder, back up, unpack the new archive over it and start again. Your \`.env\` is not in the archive and stays as it is.
 
 \`\`\`
+docker compose run --rm backup once
+tar -xzf mcp-library-deploy-$tag.tar.gz -C .
 docker compose --profile ingest pull
 docker compose up -d
 \`\`\`
+
+## Images
 
 | Image | Digest |
 |---|---|
@@ -36,3 +50,4 @@ if [ -n "$removed" ]; then
 else
   printf '\nNo files were removed since %s.\n' "$previous"
 fi
+printf '\n[All changes since %s](%s/compare/%s...%s)\n' "$previous" "$repository" "$previous" "$tag"

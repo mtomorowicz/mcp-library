@@ -29,6 +29,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # Here, so a version without release notes stops before any image is published.
+      - name: Check the changelog
+        run: .github/scripts/changelog-section.sh "$GITHUB_REF_NAME"
+
       - name: Build and verify the archive
         run: |
           set -euo pipefail

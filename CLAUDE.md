@@ -35,4 +35,5 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 ## Git
 
 - Commit per phase step with a message naming the step. No commit touches `/data/library`.
+- A change that people who run the library will notice gets a line in `CHANGELOG.md`, in plain words, under `## Unreleased`; before a tag that heading becomes `## v<version> (<date>)`. The release notes are made from it.
 - Commit messages contain only the message: no trailers, signatures or generated-by footers.

@@ -106,7 +106,7 @@ docker compose --profile ingest pull
 docker compose up -d
 ```
 
-The release notes list files that are no longer needed.
+The release notes say what changed and list files that are no longer needed. [`CHANGELOG.md`](CHANGELOG.md) has every version in one place.
 
 ### Roll back
 
