@@ -32,6 +32,9 @@ services:
     # --auto-truncate: an input over the model window is cut instead of failing the whole batch with 413.
     # EMBED_MODEL must agree with Models__EmbedModel below; changing it means `reindex --reason model`.
     command: --model-id ${EMBED_MODEL:-BAAI/bge-m3} --max-batch-tokens 32768 --max-client-batch-size 64 --auto-truncate
+    environment:
+      # The default is one worker per CPU thread at about 0.25 GB each: 16 GB per server on 64 threads, and no faster.
+      TOKENIZATION_WORKERS: 8
     volumes:
       - ${TEI_MODELS:-/data/models/tei}:/data
     ports:
@@ -54,6 +57,8 @@ services:
   tei-rerank:
     image: ghcr.io/huggingface/text-embeddings-inference:86-1.9
     command: --model-id BAAI/bge-reranker-v2-m3 --max-batch-tokens 16384
+    environment:
+      TOKENIZATION_WORKERS: 8
     volumes:
       - ${TEI_MODELS:-/data/models/tei}:/data
     ports:

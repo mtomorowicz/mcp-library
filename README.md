@@ -31,7 +31,7 @@ You need:
 
 - **Docker with Compose.**
 - **An NVIDIA GPU** that Docker can use (on Linux through the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), with about 6 GB of free memory; 8 GB or more is comfortable. The RTX 30 series works as it is, and the RTX 20, 40 and 50 series need [one small change](docs/operations.md#another-gpu). The GTX 10 series and older do not work.
-- **RAM:** about 0.5 GB per CPU thread plus 1 GB for the two model servers, so 9 GB on a 16-thread machine. [One setting](docs/operations.md#hardware) lowers it on machines with many threads.
+- **RAM:** about 6 GB for the two model servers, and a few more while a PDF converts.
 
 [Hardware](docs/operations.md#hardware) has the measurements.
 
