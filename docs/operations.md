@@ -68,7 +68,7 @@ The schema column is `halfvec(1024)`, so the new model must produce 1,024 dimens
 
 ## Backups
 
-The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `<data root>/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14).
+The `backup` service dumps the database every night at `BACKUP_HOUR` UTC with `pg_dump --format custom` to `<data root>/backups/library-<utc timestamp>.dump` and deletes dumps older than `BACKUP_KEEP_DAYS` (14). When the machine was off at that hour, the dump is made as soon as the service starts again. A failed dump leaves no file and deletes nothing; `docker compose logs backup` shows it.
 
 ```bash
 docker compose run --rm backup once    # dump right now, or before a risky change
