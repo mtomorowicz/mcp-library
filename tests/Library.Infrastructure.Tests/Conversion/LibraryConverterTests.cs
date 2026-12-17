@@ -166,15 +166,13 @@ public sealed class LibraryConverterTests : IDisposable
         Directory.CreateDirectory(raw);
         File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "a.epub"));
         File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "b.epub"));
-        var fake = new FakeEpubConverter { Delay = TimeSpan.FromMilliseconds(300) };
+        var fake = new FakeEpubConverter { MeetingSize = 2 };
         var converter = new LibraryConverter([fake], Options.Create(new ConversionOptions { Parallelism = 2 }), NullLogger<LibraryConverter>.Instance);
 
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var reports = await converter.ConvertAsync(raw, Path.Combine(root, "md"), force: false, CancellationToken.None);
 
-        System.Diagnostics.Stopwatch.GetElapsedTime(started).ShouldBeLessThan(TimeSpan.FromMilliseconds(550));
+        reports.Select(r => r.Outcome).ShouldBe([ConversionOutcome.Converted, ConversionOutcome.Converted]);
         reports.Select(r => r.Slug).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
-        fake.MaxConcurrent.ShouldBe(2);
     }
 
     private static TestConverter Converter() => new(new FakeEpubConverter());
@@ -207,13 +205,13 @@ public sealed class LibraryConverterTests : IDisposable
     /// </summary>
     private sealed class FakeEpubConverter : IConverter
     {
-        private int running;
+        private readonly TaskCompletionSource everyoneArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int arrived;
 
         public BookFormat Format => BookFormat.Epub;
 
-        public TimeSpan Delay { get; init; }
-
-        public int MaxConcurrent { get; private set; }
+        /// <summary>No conversion finishes before this many have started, so a sequential run times out whatever the machine's speed.</summary>
+        public int MeetingSize { get; init; } = 1;
 
         public BookOverrides? LastOverrides { get; private set; }
 
@@ -237,23 +235,19 @@ public sealed class LibraryConverterTests : IDisposable
                 throw new XmlException("'&' is an unexpected token");
             }
 
-            var now = Interlocked.Increment(ref running);
-            lock (this)
+            if (Interlocked.Increment(ref arrived) == MeetingSize)
             {
-                MaxConcurrent = Math.Max(MaxConcurrent, now);
+                everyoneArrived.SetResult();
             }
 
-            try
+            if (MeetingSize > 1)
             {
-                await Task.Delay(Delay, cancellationToken);
-                slug ??= Path.GetFileNameWithoutExtension(sourcePath);
-                var sha = await EpubConverterHash(sourcePath);
-                return new ConversionResult(Manifest(slug, sha), Path.Combine(markdownRoot, slug));
+                await everyoneArrived.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
             }
-            finally
-            {
-                Interlocked.Decrement(ref running);
-            }
+
+            slug ??= Path.GetFileNameWithoutExtension(sourcePath);
+            var sha = await EpubConverterHash(sourcePath);
+            return new ConversionResult(Manifest(slug, sha), Path.Combine(markdownRoot, slug));
         }
     }
 }
