@@ -29,7 +29,7 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 
 - Stack: `docker compose up -d` in `deploy/`, with `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml` and `LIBRARY_VERSION=dev` in `deploy/.env`. The local override pins the TEI GPU by UUID through `CUDA_VISIBLE_DEVICES`; Docker Desktop's WSL 2 backend ignores `device_ids`.
 - Data root is `C:\data\library` locally and `/data/library` in containers; paths stored in the database are relative with forward slashes.
-- Ingest runs inside the `library-ingest` container (`docker compose run --rm library-ingest <command>` in `deploy/`), which bundles `pandoc`, `marker` and `pdftotext`; marker's models run on the CPU, no GPU is attached. Node B (the Linux server) is reached by IP over ssh; ship commits there as a git bundle, never by pushing from node B.
+- Ingest runs inside the `library-ingest` container (`docker compose run --rm library-ingest <command>` in `deploy/`), which bundles `pandoc`, `marker` and `pdftotext`; marker's models run on the CPU, no GPU is attached. Node B (the Linux server) is reached by IP over ssh and runs a published release, upgraded as the README describes; it never builds from source.
 
 ## Git
 
