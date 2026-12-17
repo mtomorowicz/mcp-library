@@ -670,8 +670,8 @@
       "library-ingest": {
         "type": "Project",
         "dependencies": {
-          "Library.Core": "[1.0.0, )",
-          "Library.Infrastructure": "[1.0.0, )",
+          "Library.Core": "[0.0.0-dev, )",
+          "Library.Infrastructure": "[0.0.0-dev, )",
           "Microsoft.Extensions.Hosting": "[10.0.16, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.22.0, )",
           "OpenTelemetry.Extensions.Hosting": "[1.22.0, )",
@@ -689,7 +689,7 @@
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.100, )",
-          "Library.Core": "[1.0.0, )",
+          "Library.Core": "[0.0.0-dev, )",
           "Markdig": "[1.6.0, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Http.Resilience": "[10.11.1, )",

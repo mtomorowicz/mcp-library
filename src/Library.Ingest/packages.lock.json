@@ -514,7 +514,7 @@
         "type": "Project",
         "dependencies": {
           "Dapper": "[2.1.100, )",
-          "Library.Core": "[1.0.0, )",
+          "Library.Core": "[0.0.0-dev, )",
           "Markdig": "[1.6.0, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Http.Resilience": "[10.11.1, )",
