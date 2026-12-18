@@ -119,6 +119,29 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  library-web:
+    image: ghcr.io/mtomorowicz/library-web:${LIBRARY_VERSION:?set LIBRARY_VERSION}
+    env_file: .env
+    environment:
+      PG_CONNECTION: Host=postgres;Database=library;Username=library;Password=${PG_PASSWORD}
+      Models__EmbedUrl: http://tei-embed
+      Models__EmbedModel: ${EMBED_MODEL:-BAAI/bge-m3}
+      Models__RerankUrl: http://tei-rerank
+    volumes:
+      - ${LIBRARY_DATA_ROOT:-/data/library}/raw:/data/library/raw
+      - ${LIBRARY_DATA_ROOT:-/data/library}/md:/data/library/md:ro
+      - ${LIBRARY_DATA_ROOT:-/data/library}/index:/data/library/index:ro
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8322}:8080"
+    # Root, because raw/ belongs to root on a Linux host, and nothing of root beyond writing there.
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    # No depends_on: its Status page is where a service that does not start is seen.
+    restart: unless-stopped
+
   library-ingest:
     # One-shot: docker compose run --rm library-ingest <command>
     <<: *ingest

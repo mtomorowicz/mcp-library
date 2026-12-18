@@ -1,4 +1,4 @@
-// Writes THIRD-PARTY-NOTICES.md from the lock files of the two applications and the NuGet packages they name.
+// Writes THIRD-PARTY-NOTICES.md from the lock files of the applications and the NuGet packages they name.
 //   dotnet run tools/third-party-notices.cs              write the file
 //   dotnet run tools/third-party-notices.cs -- --check   fail when the file is out of date (CI)
 // Run it from the repository root after `dotnet restore`. A licence without a text in tools/licenses stops it, so that
@@ -13,7 +13,7 @@ using System.Xml.Linq;
 
 const string Output = "THIRD-PARTY-NOTICES.md";
 const string NetLibraryLicense = "Microsoft .NET Library License";
-string[] lockFiles = ["src/Library.Mcp/packages.lock.json", "src/Library.Ingest/packages.lock.json"];
+string[] lockFiles = ["src/Library.Mcp/packages.lock.json", "src/Library.Ingest/packages.lock.json", "src/Library.Web/packages.lock.json"];
 
 var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");

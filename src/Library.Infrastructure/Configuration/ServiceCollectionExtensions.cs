@@ -33,6 +33,20 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Stops a host from starting when the served model does not fit the schema. It needs the embedding server, so a host that must start without one leaves it out.</summary>
+    public static IServiceCollection AddEmbeddingModelCheck(this IServiceCollection services) => services.AddHostedService<EmbeddingDimensionCheck>();
+
+    /// <summary>The services both web hosts depend on, under the names of the compose file.</summary>
+    public static IHealthChecksBuilder AddLibraryHealthChecks(this IServiceCollection services)
+    {
+        // Below the 5 seconds the container health check waits, so a server that hangs is reported and not just timed out.
+        var timeout = TimeSpan.FromSeconds(4);
+        return services.AddHealthChecks()
+            .AddNpgSql(sp => sp.GetRequiredService<NpgsqlDataSource>(), name: "postgres", timeout: timeout)
+            .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.EmbedUrl, "health"), name: "tei-embed", timeout: timeout)
+            .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.RerankUrl, "health"), name: "tei-rerank", timeout: timeout);
+    }
+
     public static IServiceCollection AddLibraryOptions(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<LibraryOptions>()
@@ -147,8 +161,6 @@ public static class ServiceCollectionExtensions
                 client.Timeout = TimeSpan.FromMinutes(1);
             })
             .AddStandardResilienceHandler();
-
-        services.AddHostedService<EmbeddingDimensionCheck>();
         return services;
     }
 

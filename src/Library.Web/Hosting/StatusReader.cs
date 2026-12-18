@@ -1,0 +1,79 @@
+using Library.Core.Abstractions;
+using Library.Core.Model;
+using Library.Infrastructure;
+using Library.Infrastructure.Indexing;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+namespace Library.Web.Hosting;
+
+internal sealed record DependencyStatus(string Name, bool Up, string? Reason);
+
+internal sealed record ShelfCounts(int Books, int Indexed, int Chapters, int Chunks);
+
+internal sealed record IndexFile(int Tokens, int Lines);
+
+/// <param name="Worker">Null when none has ever started.</param>
+internal sealed record IngestStatus(IngestWorkerStatus? Worker, bool WorkerUp, int Queued, IngestJob? Running);
+
+/// <param name="Ingest">Null with <paramref name="Shelf"/> while the database cannot be read.</param>
+internal sealed record StatusSnapshot(IReadOnlyList<DependencyStatus> Dependencies, IngestStatus? Ingest, ShelfCounts? Shelf, IndexFile? Index)
+{
+    public bool AllUp => Dependencies.All(d => d.Up) && Ingest?.WorkerUp == true;
+}
+
+internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, ILibraryStore store, IndexGenerator index, ITokenCounter tokens, TimeProvider clock)
+{
+    /// <summary>The worker writes a heartbeat every two seconds, also in the middle of a job.</summary>
+    private static readonly TimeSpan WorkerSilence = TimeSpan.FromSeconds(30);
+
+    private (DateTime WrittenAt, IndexFile File)? counted;
+
+    public async Task<StatusSnapshot> ReadAsync(CancellationToken cancellationToken)
+    {
+        var report = await health.CheckHealthAsync(cancellationToken);
+        var dependencies = report.Entries
+            .Select(e => new DependencyStatus(e.Key, e.Value.Status == HealthStatus.Healthy, e.Value.Status == HealthStatus.Healthy ? null : e.Value.Description ?? e.Value.Exception?.Message))
+            .ToList();
+        IngestStatus? ingest = null;
+        ShelfCounts? shelf = null;
+        if (report.Entries["schema"].Status == HealthStatus.Healthy)
+        {
+            try
+            {
+                var worker = await jobs.GetWorkerAsync(cancellationToken);
+                ingest = new IngestStatus(
+                    worker,
+                    worker is not null && clock.GetUtcNow() - worker.HeartbeatAt < WorkerSilence,
+                    await jobs.CountQueuedAsync(cancellationToken),
+                    await jobs.GetRunningAsync(cancellationToken));
+                var books = await store.GetIndexStatusAsync(cancellationToken);
+                shelf = new ShelfCounts(books.Count, books.Count(b => b.IndexedAt is not null), books.Sum(b => b.Chapters), books.Sum(b => b.Chunks));
+            }
+            catch (Exception ex) when (ServiceOutage.Identify(ex, cancellationToken) is not null)
+            {
+                // Went away between the check and the query; the next refresh reports it.
+            }
+        }
+
+        return new StatusSnapshot(dependencies, ingest, shelf, await ReadIndexAsync(cancellationToken));
+    }
+
+    private async Task<IndexFile?> ReadIndexAsync(CancellationToken cancellationToken)
+    {
+        var file = new FileInfo(index.IndexPath);
+        if (!file.Exists)
+        {
+            return null;
+        }
+
+        if (counted is { } known && known.WrittenAt == file.LastWriteTimeUtc)
+        {
+            return known.File;
+        }
+
+        var text = await File.ReadAllTextAsync(file.FullName, cancellationToken);
+        var result = new IndexFile(tokens.Count(text), text.Count(c => c == '\n'));
+        counted = (file.LastWriteTimeUtc, result);
+        return result;
+    }
+}

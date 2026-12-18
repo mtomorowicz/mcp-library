@@ -752,6 +752,8 @@
       "library.infrastructure": {
         "type": "Project",
         "dependencies": {
+          "AspNetCore.HealthChecks.NpgSql": "[9.0.0, )",
+          "AspNetCore.HealthChecks.Uris": "[9.0.0, )",
           "Dapper": "[2.1.100, )",
           "Library.Core": "[0.0.0-dev, )",
           "Markdig": "[1.6.0, )",
@@ -769,8 +771,6 @@
       "library.mcp": {
         "type": "Project",
         "dependencies": {
-          "AspNetCore.HealthChecks.NpgSql": "[9.0.0, )",
-          "AspNetCore.HealthChecks.Uris": "[9.0.0, )",
           "Library.Core": "[0.0.0-dev, )",
           "Library.Infrastructure": "[0.0.0-dev, )",
           "ModelContextProtocol.AspNetCore": "[2.4.1, )",

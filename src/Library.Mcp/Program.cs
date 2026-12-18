@@ -6,7 +6,6 @@ using Library.Infrastructure.Telemetry;
 using Library.Mcp.Hosting;
 using Library.Mcp.Tools;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -18,6 +17,7 @@ builder.Configuration.AddEnvironmentAliases(
     ("LIBRARY_TOKEN", "Mcp:BearerToken"));
 
 builder.Services.AddLibraryInfrastructure(builder.Configuration);
+builder.Services.AddEmbeddingModelCheck();
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.Section))
     .ValidateDataAnnotations()
@@ -43,10 +43,7 @@ builder.Services.AddMcpServer(options =>
     .WithResources<LibraryResources>()
     .WithRequestFilters(f => f.AddCallToolFilter(next => (context, ct) => context.Services!.GetRequiredService<UsageRecorder>().WrapCallTool(next)(context, ct)));
 
-builder.Services.AddHealthChecks()
-    .AddNpgSql(sp => sp.GetRequiredService<NpgsqlDataSource>(), name: "postgres")
-    .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.EmbedUrl, "health"), name: "tei-embed")
-    .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.RerankUrl, "health"), name: "tei-rerank");
+builder.Services.AddLibraryHealthChecks();
 
 // Exporting with no collector configured would only log connection failures every few seconds.
 var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];

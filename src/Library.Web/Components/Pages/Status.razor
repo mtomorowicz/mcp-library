@@ -1,0 +1,33 @@
+@page "/status"
+@using Library.Infrastructure
+@using Microsoft.Extensions.Options
+@inject IOptions<WebOptions> Options
+
+<PageTitle>Status · Library</PageTitle>
+
+<h1>Status</h1>
+<StatusPanel @rendermode="InteractiveServer" />
+
+<h2>Connect an agent</h2>
+<p>Run this on the computer where Claude Code is installed:</p>
+<pre class="command"><code>@Command("<LIBRARY_TOKEN>")</code></pre>
+@if (!string.IsNullOrEmpty(Options.Value.McpToken))
+{
+    <details>
+        <summary>Show it with the token filled in</summary>
+        <pre class="command"><code>@Command(Options.Value.McpToken)</code></pre>
+    </details>
+}
+
+<p class="hint">Version @ReleaseVersion.Current</p>
+
+@code {
+    [CascadingParameter]
+    private HttpContext Http { get; set; } = null!;
+
+    private string Command(string token) =>
+        $"claude mcp add --transport http library {Http.Request.Scheme}://{Host}:{Options.Value.McpPort}/mcp --header \"Authorization: Bearer {token}\"";
+
+    // The name the browser used is one this host answers to.
+    private string Host => Http.Request.Host.Host;
+}

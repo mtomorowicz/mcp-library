@@ -70,4 +70,21 @@ public static class BookPage
 
         return sb.ToString();
     }
+
+    /// <summary>Reads the chapter summaries back from a page that <see cref="Render"/> wrote; nothing else stores them by chapter.</summary>
+    public static IReadOnlyDictionary<int, string> ReadSummaries(string page, IReadOnlyList<TocEntry> chapters)
+    {
+        var lines = page.Split('\n');
+        var summaries = new Dictionary<int, string>();
+        foreach (var chapter in chapters)
+        {
+            var prefix = string.Create(CultureInfo.InvariantCulture, $"- ch. {chapter.Ordinal}: {chapter.Title} — ");
+            if (lines.FirstOrDefault(l => l.StartsWith(prefix, StringComparison.Ordinal)) is { } line)
+            {
+                summaries[chapter.Ordinal] = line[prefix.Length..];
+            }
+        }
+
+        return summaries;
+    }
 }

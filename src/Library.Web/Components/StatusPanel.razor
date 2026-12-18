@@ -1,0 +1,103 @@
+@implements IDisposable
+@inject StatusReader Reader
+@inject TimeProvider Clock
+
+@if (status is null)
+{
+    <p class="hint">Checking…</p>
+    return;
+}
+
+<p class="banner @(status.AllUp ? "good" : "bad")" role="status">@(status.AllUp ? "Everything is running." : "Something is down.")</p>
+<table>
+    <tbody>
+        @foreach (var dependency in status.Dependencies)
+        {
+            <tr data-service="@dependency.Name">
+                <th scope="row">@Name(dependency.Name)<br /><code>@dependency.Name</code></th>
+                <td><span class="badge @(dependency.Up ? "good" : "bad")">@(dependency.Up ? "up" : "down")</span></td>
+                <td>@dependency.Reason</td>
+            </tr>
+        }
+        <tr data-service="library-worker">
+            <th scope="row">Adding and removing books<br /><code>library-worker</code></th>
+            @if (status.Ingest is not { } ingest)
+            {
+                <td><span class="badge">unknown</span></td>
+                <td>The database has to answer first</td>
+            }
+            else
+            {
+                <td><span class="badge @(ingest.WorkerUp ? "good" : "bad")">@(ingest.WorkerUp ? "up" : "down")</span></td>
+                <td>
+                    @(ingest.Worker is { } worker ? $"Last sign of life {Show.Ago(Clock.GetUtcNow() - worker.HeartbeatAt)}, version {worker.Version}." : "Has never started.")
+                    <br />
+                    @(ingest.Running is null ? "Nothing in progress" : $"Job {ingest.Running.Id} in progress"), @ingest.Queued waiting.
+                </td>
+            }
+        </tr>
+    </tbody>
+</table>
+
+<h2>On the shelf</h2>
+@if (status.Shelf is { } shelf)
+{
+    <dl class="figures">
+        <div><dt>Books</dt><dd>@Show.Number(shelf.Books)</dd></div>
+        <div><dt>Searchable</dt><dd>@Show.Number(shelf.Indexed)</dd></div>
+        <div><dt>Chapters</dt><dd>@Show.Number(shelf.Chapters)</dd></div>
+        <div><dt>Chunks</dt><dd>@Show.Number(shelf.Chunks)</dd></div>
+        @if (status.Index is { } index)
+        {
+            <div><dt>Tokens in library://index</dt><dd>@Show.Number(index.Tokens)</dd></div>
+        }
+    </dl>
+}
+else
+{
+    <p>The database has to answer first.</p>
+}
+
+@code {
+    private readonly CancellationTokenSource gone = new();
+    private StatusSnapshot? status;
+
+    protected override async Task OnInitializedAsync() => status = await Reader.ReadAsync(gone.Token);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(gone.Token))
+            {
+                status = await Reader.ReadAsync(gone.Token);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left.
+        }
+    }
+
+    public void Dispose()
+    {
+        gone.Cancel();
+        gone.Dispose();
+    }
+
+    private static string Name(string check) => check switch
+    {
+        "postgres" => "Database",
+        "schema" => "Database version",
+        "tei-embed" => "Search model",
+        "tei-rerank" => "Ranking model",
+        _ => check,
+    };
+}

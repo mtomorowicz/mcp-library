@@ -1,0 +1,29 @@
+@page "/login"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>Sign in · Library</PageTitle>
+
+<h1>Library</h1>
+<form method="post" action="/login" data-enhance="false" class="stack card">
+    <AntiforgeryToken />
+    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+    @* Password managers ask for a user name before they store a password. *@
+    <input type="text" name="username" value="library" autocomplete="username" hidden />
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="@(Wrong ? "wrong" : null)" />
+    @if (Wrong)
+    {
+        <p id="wrong" class="error" role="alert">That password is not right.</p>
+    }
+    <button>Sign in</button>
+    <p class="hint">The password is <code>WEB_PASSWORD</code> in the <code>.env</code> file of the installation.</p>
+</form>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery]
+    private bool Wrong { get; set; }
+}

@@ -1,0 +1,83 @@
+@page "/books/{Slug}"
+@inject ILibraryStore Store
+@inject IndexGenerator Index
+@inject NavigationManager Navigation
+
+@if (book is null)
+{
+    return;
+}
+
+<PageTitle>@book.Title · Library</PageTitle>
+
+<h1>@book.Title</h1>
+<p class="by">@string.Join(", ", book.Authors)</p>
+<p class="facts">
+    @if (book.Year is not null)
+    {
+        <span>@book.Year</span>
+    }
+    <span>@book.Language</span>
+    <span>@Show.Count(chapters.Count, "chapter")</span>
+    <span>@Show.Count(chapters.Sum(c => c.ChunkCount), "chunk")</span>
+    <span><code>@book.Slug</code></span>
+    @foreach (var tag in book.Tags)
+    {
+        <a class="tag" href="/?tag=@Uri.EscapeDataString(tag)">@tag</a>
+    }
+</p>
+@if (!string.IsNullOrWhiteSpace(book.Summary))
+{
+    <p class="lead">@book.Summary</p>
+}
+@if (!string.IsNullOrWhiteSpace(book.Description))
+{
+    <details>
+        <summary>Publisher's description</summary>
+        <p>@book.Description</p>
+    </details>
+}
+
+<h2>Chapters</h2>
+<ol class="chapters">
+    @foreach (var chapter in chapters)
+    {
+        <li value="@chapter.Ordinal" class="@(chapter.Skip ? "skipped" : null)">
+            <span class="title">@chapter.Title</span>
+            @if (chapter.Skip)
+            {
+                <span class="hint">not searched</span>
+            }
+            @if (summaries.TryGetValue(chapter.Ordinal, out var summary))
+            {
+                <p>@summary</p>
+            }
+        </li>
+    }
+</ol>
+
+@code {
+    private Book? book;
+    private IReadOnlyList<TocEntry> chapters = [];
+    private IReadOnlyDictionary<int, string> summaries = new Dictionary<int, string>();
+
+    [Parameter]
+    public string Slug { get; set; } = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        book = await Store.GetBookAsync(Slug, default);
+        if (book is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        chapters = await Store.GetTocAsync(book.Slug, default);
+        var page = Index.BookPagePath(book.Slug);
+        if (File.Exists(page))
+        {
+            summaries = BookPage.ReadSummaries(await File.ReadAllTextAsync(page), chapters);
+        }
+    }
+}

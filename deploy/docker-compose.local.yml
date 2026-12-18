@@ -41,6 +41,12 @@ services:
     volumes: !override
       - ${LIBRARY_DATA_ROOT:?set LIBRARY_DATA_ROOT in .env}:/data/library:ro
 
+  library-web:
+    volumes: !override
+      - ${LIBRARY_DATA_ROOT}/raw:/data/library/raw
+      - ${LIBRARY_DATA_ROOT}/md:/data/library/md:ro
+      - ${LIBRARY_DATA_ROOT}/index:/data/library/index:ro
+
   backup:
     volumes: !override
       - ./backup/backup.sh:/backup/backup.sh:ro

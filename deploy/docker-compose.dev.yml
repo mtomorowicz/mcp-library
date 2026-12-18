@@ -1,4 +1,4 @@
-# Development override: builds both application images from this checkout instead of pulling a release.
+# Development override: builds the application images from this checkout instead of pulling a release.
 #   COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.dev.yml and LIBRARY_VERSION=dev in .env
 # pull_policy: build, because with both image and build set Compose would try the registry first.
 services:
@@ -7,6 +7,12 @@ services:
     build:
       context: ..
       dockerfile: src/Library.Mcp/Dockerfile
+
+  library-web:
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: src/Library.Web/Dockerfile
 
   library-ingest: &ingest
     pull_policy: build

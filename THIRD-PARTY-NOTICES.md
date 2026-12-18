@@ -16,6 +16,7 @@ Inside both images this file is under `/licenses`, and `/licenses/nuget` holds t
 | [dbup-core](https://www.nuget.org/packages/dbup-core/6.1.1) | 6.1.1 | MIT | Copyright © DbUp Contributors 2015 |
 | [dbup-postgresql](https://www.nuget.org/packages/dbup-postgresql/7.0.1) | 7.0.1 | MIT | Copyright © DbUp Contributors 2015 |
 | [Markdig](https://www.nuget.org/packages/Markdig/1.6.0) | 1.6.0 | BSD-2-Clause | Alexandre Mutel |
+| [Microsoft.AspNetCore.App.Internal.Assets](https://www.nuget.org/packages/Microsoft.AspNetCore.App.Internal.Assets/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.AI.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.AI.Abstractions/10.11.0) | 10.11.0 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.AmbientMetadata.Application](https://www.nuget.org/packages/Microsoft.Extensions.AmbientMetadata.Application/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Compliance.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Compliance.Abstractions/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
@@ -33,6 +34,8 @@ Inside both images this file is under `/licenses`, and `/licenses/nuget` holds t
 | [Microsoft.Extensions.Diagnostics](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics.ExceptionSummarization](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.ExceptionSummarization/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Diagnostics.HealthChecks](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.HealthChecks/8.0.11) | 8.0.11 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions/8.0.11) | 8.0.11 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.FileProviders.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.FileProviders.Physical](https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Physical/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
@@ -63,6 +66,7 @@ Inside both images this file is under `/licenses`, and `/licenses/nuget` holds t
 | [Npgsql](https://www.nuget.org/packages/Npgsql/11.0.0) | 11.0.0 | PostgreSQL | Copyright 2026 © The Npgsql Development Team |
 | [Npgsql.OpenTelemetry](https://www.nuget.org/packages/Npgsql.OpenTelemetry/11.0.0) | 11.0.0 | PostgreSQL | Copyright 2026 © The Npgsql Development Team |
 | [OpenTelemetry](https://www.nuget.org/packages/OpenTelemetry/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
+| [OpenTelemetry.Api](https://www.nuget.org/packages/OpenTelemetry.Api/1.20.1) | 1.20.1 | Apache-2.0 | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Api](https://www.nuget.org/packages/OpenTelemetry.Api/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Api.ProviderBuilderExtensions](https://www.nuget.org/packages/OpenTelemetry.Api.ProviderBuilderExtensions/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Exporter.OpenTelemetryProtocol](https://www.nuget.org/packages/OpenTelemetry.Exporter.OpenTelemetryProtocol/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |

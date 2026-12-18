@@ -1,0 +1,17 @@
+@inherits LayoutComponentBase
+
+<a class="skip" href="#content">Skip to the content</a>
+<header class="bar">
+    <a class="brand" href="/">Library</a>
+    <nav aria-label="Main">
+        <NavLink href="/" Match="NavLinkMatch.All">Shelf</NavLink>
+        <NavLink href="/status">Status</NavLink>
+    </nav>
+    <form method="post" action="/logout" data-enhance="false">
+        <AntiforgeryToken />
+        <button class="quiet">Sign out</button>
+    </form>
+</header>
+<main id="content">
+    @Body
+</main>

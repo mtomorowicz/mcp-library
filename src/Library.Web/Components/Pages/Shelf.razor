@@ -1,0 +1,96 @@
+@page "/"
+@inject ILibraryStore Store
+@inject TagVocabulary Vocabulary
+
+<PageTitle>Shelf · Library</PageTitle>
+
+<h1>Shelf</h1>
+@if (all.Count == 0)
+{
+    <p class="card">No books yet.</p>
+    return;
+}
+
+<form method="get" class="filter" data-enhance>
+    <input type="search" name="q" value="@Q" placeholder="Title or author" aria-label="Title or author" />
+    <select name="tag" aria-label="Subject">
+        <option value="">All subjects</option>
+        @foreach (var group in tags)
+        {
+            <optgroup label="@group.Key">
+                @foreach (var (tag, count) in group)
+                {
+                    <option value="@tag" selected="@(tag == Tag)">@tag (@count)</option>
+                }
+            </optgroup>
+        }
+    </select>
+    <button>Filter</button>
+    @if (Filtered)
+    {
+        <a href="/">Show all</a>
+    }
+</form>
+<p class="hint">@(Filtered ? $"{shown.Count} of {Show.Count(all.Count, "book")}" : Show.Count(all.Count, "book"))</p>
+
+<ul class="books">
+    @foreach (var book in shown)
+    {
+        <li class="card">
+            <h2><a href="/books/@book.Slug">@book.Title</a></h2>
+            <p class="by">@string.Join(", ", book.Authors)</p>
+            @if (!string.IsNullOrWhiteSpace(book.Summary))
+            {
+                <p>@book.Summary</p>
+            }
+            <p class="facts">
+                @if (book.Year is not null)
+                {
+                    <span>@book.Year</span>
+                }
+                <span>@book.Language</span>
+                @if (counts.GetValueOrDefault(book.Slug) is { IndexedAt: not null } index)
+                {
+                    <span>@Show.Count(index.Chapters, "chapter")</span>
+                    <span>@Show.Count(index.Chunks, "chunk")</span>
+                }
+                else
+                {
+                    <span class="badge warn">not indexed yet</span>
+                }
+                @foreach (var tag in book.Tags)
+                {
+                    <a class="tag" href="/?tag=@Uri.EscapeDataString(tag)">@tag</a>
+                }
+            </p>
+        </li>
+    }
+</ul>
+
+@code {
+    private IReadOnlyList<Book> all = [];
+    private IReadOnlyList<Book> shown = [];
+    private Dictionary<string, BookIndexStatus> counts = [];
+    private List<IGrouping<string, (string Tag, int Count)>> tags = [];
+
+    [SupplyParameterFromQuery]
+    private string? Q { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Tag { get; set; }
+
+    private bool Filtered => !string.IsNullOrWhiteSpace(Q) || !string.IsNullOrWhiteSpace(Tag);
+
+    protected override async Task OnInitializedAsync()
+    {
+        all = await Store.ListBooksAsync(null, null, default);
+        shown = Filtered ? await Store.ListBooksAsync(Q, Tag, default) : all;
+        counts = (await Store.GetIndexStatusAsync(default)).ToDictionary(s => s.Slug, StringComparer.Ordinal);
+        tags = all.SelectMany(b => b.Tags)
+            .GroupBy(t => t, StringComparer.Ordinal)
+            .Select(g => (Tag: g.Key, Count: g.Count()))
+            .OrderBy(t => t.Tag, StringComparer.Ordinal)
+            .GroupBy(t => Vocabulary.GroupOf(t.Tag), StringComparer.Ordinal)
+            .ToList();
+    }
+}

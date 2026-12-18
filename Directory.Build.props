@@ -36,7 +36,9 @@
   <ItemGroup Condition="$(MSBuildProjectName) == 'Library.Core' Or $(MSBuildProjectName) == 'Library.Infrastructure'">
     <InternalsVisibleTo Include="Library.Infrastructure.Tests" />
     <InternalsVisibleTo Include="Library.Mcp.Tests" />
+    <InternalsVisibleTo Include="Library.Web.Tests" />
     <InternalsVisibleTo Include="Library.Mcp" />
+    <InternalsVisibleTo Include="Library.Web" />
     <InternalsVisibleTo Include="Library.Ingest" />
   </ItemGroup>
 

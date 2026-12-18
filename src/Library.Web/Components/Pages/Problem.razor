@@ -1,0 +1,46 @@
+@page "/problem/{Code:int}"
+@layout PlainLayout
+@attribute [AllowAnonymous]
+@using Library.Infrastructure
+@using Microsoft.AspNetCore.Diagnostics
+
+<PageTitle>@title · Library</PageTitle>
+
+<h1>@title</h1>
+<div class="card stack">
+    <p>@text</p>
+    <p><a href="/">To the shelf</a> · <a href="/status">What is running?</a></p>
+</div>
+
+@code {
+    private string title = "";
+    private string text = "";
+
+    [Parameter]
+    public int Code { get; set; }
+
+    [CascadingParameter]
+    private HttpContext Http { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        var error = Http.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var outage = error is SchemaNotReadyException ? error.Message : error is null ? null : ServiceOutage.Describe(error, Http.RequestAborted);
+        if (outage is not null)
+        {
+            Http.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            (title, text) = ("Not available right now", Sentence(outage));
+            return;
+        }
+
+        (title, text) = Code switch
+        {
+            400 => ("This page is out of date", "Go back, reload the page and try again. This happens after the server was restarted."),
+            404 => ("Not found", "There is nothing at this address. The book may have been removed."),
+            429 => ("Too many attempts", "Wait a minute, then try again."),
+            _ => ("Something went wrong", "The server log has the details: docker compose logs library-web."),
+        };
+    }
+
+    private static string Sentence(string reason) => char.ToUpperInvariant(reason[0]) + reason[1..];
+}

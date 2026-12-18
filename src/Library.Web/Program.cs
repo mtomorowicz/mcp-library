@@ -1,0 +1,62 @@
+using Library.Infrastructure.Configuration;
+using Library.Web.Components;
+using Library.Web.Hosting;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddEnvironmentAliases(
+    ("PG_CONNECTION", "Library:ConnectionString"),
+    ("WEB_PASSWORD", "Web:Password"),
+    ("LIBRARY_TOKEN", "Web:McpToken"));
+
+// Neither migrates nor checks the model at start: the Status page has to work while those services are down.
+builder.Services.AddLibraryInfrastructure(builder.Configuration);
+builder.Services.AddLibraryHealthChecks().AddCheck<SchemaHealthCheck>("schema");
+builder.Services.AddOptions<WebOptions>()
+    .Bind(builder.Configuration.GetSection(WebOptions.Section))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<SchemaGate>();
+builder.Services.AddSingleton<StatusReader>();
+
+// The container has no writable folder of its own, so the keys end with the process and a restart signs everybody out.
+builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+builder.Services.AddSignIn();
+builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddAntiforgery(o => o.Cookie.Name = "library-web-form");
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+
+var app = builder.Build();
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseExceptionHandler("/problem/500", createScopeForErrors: true);
+app.UseStatusCodePagesWithReExecute("/problem/{0}", createScopeForStatusCodePages: true);
+app.Use((context, next) =>
+{
+    // The problem page is only shown, never posted to; as a POST it would read the very form that was refused.
+    if (context.Features.Get<IStatusCodeReExecuteFeature>() is not null || context.Features.Get<IExceptionHandlerFeature>() is not null)
+    {
+        context.Request.Method = HttpMethods.Get;
+    }
+
+    return next(context);
+});
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.UseAntiforgery();
+app.UseMiddleware<SchemaGateMiddleware>();
+
+// The process only, so that the container is not called unhealthy for a model server that is still loading; the Status page names each service.
+app.MapHealthChecks("/healthz", new() { Predicate = _ => false }).AllowAnonymous();
+app.MapStaticAssets().AllowAnonymous();
+app.MapSignIn();
+app.MapRazorComponents<App>()
+    // SecurityHeadersMiddleware sends the whole policy; two headers would be checked one after the other.
+    .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);
+
+await app.RunAsync();
+
+public partial class Program;
