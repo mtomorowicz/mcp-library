@@ -5,6 +5,7 @@ using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Conversion.Pdf;
 using Library.Infrastructure.Eval;
+using Library.Infrastructure.Hardware;
 using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Pipeline;
@@ -14,6 +15,7 @@ using Library.Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -138,6 +140,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton<ProcessRunner>();
         services.AddSingleton<PdfText>();
+        services.AddSingleton<IGpuProbe>(sp => new NvidiaSmi(sp.GetRequiredService<ProcessRunner>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<NvidiaSmi>>()));
         services.AddSingleton<IConverter, EpubConverter>();
         services.AddSingleton<IConverter, MarkerConverter>();
         services.AddSingleton<LibraryConverter>();

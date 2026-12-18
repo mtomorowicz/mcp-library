@@ -92,21 +92,22 @@ internal sealed class PostgresIngestJobs(NpgsqlDataSource dataSource) : IIngestJ
             "SELECT count(*)::int FROM ingest_job WHERE status = 'queued'", cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
-    public Task BeatWorkerAsync(string version, bool starting, CancellationToken cancellationToken) => ExecuteAsync(
+    public Task BeatWorkerAsync(string version, bool starting, GpuReport gpus, CancellationToken cancellationToken) => ExecuteAsync(
         """
-        INSERT INTO ingest_worker (version, started_at, heartbeat_at) VALUES (@version, now(), now())
-        ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, heartbeat_at = now(),
+        INSERT INTO ingest_worker (version, started_at, heartbeat_at, gpus) VALUES (@version, now(), now(), @gpus::jsonb)
+        ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, heartbeat_at = now(), gpus = EXCLUDED.gpus,
           started_at = CASE WHEN @starting THEN now() ELSE ingest_worker.started_at END
         """,
-        new { version, starting },
+        new { version, starting, gpus = JsonSerializer.Serialize(gpus, Json) },
         cancellationToken);
 
     public async Task<IngestWorkerStatus?> GetWorkerAsync(CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var row = await connection.QuerySingleOrDefaultAsync<WorkerRow>(new CommandDefinition(
-            "SELECT version AS Version, started_at AS StartedAt, heartbeat_at AS HeartbeatAt FROM ingest_worker", cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return row is null ? null : new IngestWorkerStatus(row.Version, Utc(row.StartedAt), Utc(row.HeartbeatAt));
+            "SELECT version AS Version, started_at AS StartedAt, heartbeat_at AS HeartbeatAt, gpus::text AS Gpus FROM ingest_worker", cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return row is null ? null : new IngestWorkerStatus(
+            row.Version, Utc(row.StartedAt), Utc(row.HeartbeatAt), row.Gpus is null ? null : JsonSerializer.Deserialize<GpuReport>(row.Gpus, Json));
     }
 
     private async Task<IngestJob?> FindAsync(string filter, object? parameters, CancellationToken cancellationToken)
@@ -182,5 +183,7 @@ internal sealed class PostgresIngestJobs(NpgsqlDataSource dataSource) : IIngestJ
         public DateTime StartedAt { get; set; }
 
         public DateTime HeartbeatAt { get; set; }
+
+        public string? Gpus { get; set; }
     }
 }

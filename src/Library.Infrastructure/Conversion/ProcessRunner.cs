@@ -73,7 +73,7 @@ public sealed partial class ProcessRunner(ILogger<ProcessRunner> logger)
                 throw;
             }
 
-            throw new ToolException($"{fileName} did not finish within {timeout.TotalMinutes:F0} minutes");
+            throw new ToolException($"{fileName} did not finish within {(timeout.TotalMinutes >= 1 ? $"{timeout.TotalMinutes:F0} minutes" : $"{timeout.TotalSeconds:F0} seconds")}");
         }
 
         var result = new ProcessResult(fileName, process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));

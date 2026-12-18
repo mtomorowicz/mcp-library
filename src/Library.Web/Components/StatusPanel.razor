@@ -1,6 +1,7 @@
 @inherits PollingComponent
 @inject StatusReader Reader
 @inject TimeProvider Clock
+@inject Microsoft.Extensions.Options.IOptions<WebOptions> Options
 
 @if (status is null)
 {
@@ -38,6 +39,55 @@
         </tr>
     </tbody>
 </table>
+
+<h2>GPUs</h2>
+@if (status.Ingest is null)
+{
+    <p>The database has to answer first.</p>
+}
+else if (Reader.Gpus(status.Ingest.Worker) is not { } reading)
+{
+    <p data-gpus="none">No reading yet. <code>library-worker</code> sends one when it starts.</p>
+}
+else
+{
+    if (reading.Stale)
+    {
+        <p class="banner warn" data-gpus="stale">This reading is old, because <code>library-worker</code> has stopped sending new ones.</p>
+    }
+
+    if (reading.Gpus.Count == 0)
+    {
+        <p>No GPU visible.</p>
+    }
+    else
+    {
+        <table class="gpus">
+            <thead>
+                <tr><th scope="col">Name</th><th scope="col">Memory</th><th scope="col">Utilisation</th><th scope="col">Temperature</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var gpu in reading.Gpus)
+                {
+                    <tr data-gpu="@gpu.Uuid">
+                        <th scope="row">
+                            @gpu.Name
+                            @if (string.Equals(gpu.Uuid, Options.Value.ModelGpu, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="badge good">search and ranking models</span>
+                            }
+                        </th>
+                        <td>@Show.Gigabytes(gpu.MemoryUsedMb) of @Show.Gigabytes(gpu.MemoryTotalMb)</td>
+                        <td>@Show.Figure(gpu.UtilisationPercent, " %")</td>
+                        <td>@Show.Figure(gpu.TemperatureC, " °C")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <p class="hint">Read @Show.Ago(reading.Age). The figures are for the whole card, with everything that runs on it, not only this library.</p>
+}
 
 <h2>On the shelf</h2>
 @if (status.Shelf is { } shelf)

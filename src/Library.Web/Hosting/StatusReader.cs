@@ -15,6 +15,9 @@ internal sealed record IndexFile(int Tokens, int Lines);
 /// <param name="Worker">Null when none has ever started.</param>
 internal sealed record IngestStatus(IngestWorkerStatus? Worker, bool WorkerUp, int Queued, IngestJob? Running);
 
+/// <param name="Stale">The worker has stopped sending readings, so the figures may be wrong by now.</param>
+internal sealed record GpuStatus(IReadOnlyList<Gpu> Gpus, TimeSpan Age, bool Stale);
+
 /// <param name="Ingest">Null with <paramref name="Shelf"/> while the database cannot be read.</param>
 internal sealed record StatusSnapshot(IReadOnlyList<DependencyStatus> Dependencies, IngestStatus? Ingest, ShelfCounts? Shelf, IndexFile? Index)
 {
@@ -25,6 +28,18 @@ internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, 
 {
     /// <summary>The worker writes a heartbeat every two seconds, also in the middle of a job.</summary>
     private static readonly TimeSpan WorkerSilence = TimeSpan.FromSeconds(30);
+
+    /// <summary>Null when the worker has not reported any reading.</summary>
+    public GpuStatus? Gpus(IngestWorkerStatus? worker)
+    {
+        if (worker?.Gpus is not { } report)
+        {
+            return null;
+        }
+
+        var age = clock.GetUtcNow() - report.At;
+        return new GpuStatus(report.Gpus, age, age > WorkerSilence);
+    }
 
     private (DateTime WrittenAt, IndexFile File)? counted;
 

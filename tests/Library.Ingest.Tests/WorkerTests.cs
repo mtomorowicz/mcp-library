@@ -325,6 +325,8 @@ public sealed class WorkerTests(IngestCliFixture cli) : IAsyncLifetime
         ]);
         var worker = await Jobs.GetWorkerAsync(CancellationToken.None);
         worker!.HeartbeatAt.ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-1));
+        worker.Gpus!.Gpus.ShouldBe([IngestCliFixture.FakeGpuProbe.Card]);
+        worker.Gpus.At.ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-1));
         var released = await Jobs.GetAsync(id, CancellationToken.None);
         released!.Status.ShouldBe(IngestJobStatus.Queued);
         released.StartedAt.ShouldBeNull();

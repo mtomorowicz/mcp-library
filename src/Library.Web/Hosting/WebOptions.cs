@@ -20,4 +20,7 @@ public sealed record WebOptions
     /// <summary>Port of the MCP server on the host, for the same command.</summary>
     [Range(1, 65535)]
     public int McpPort { get; init; } = 8321;
+
+    /// <summary>The GPU setting of the model servers, as Compose passes it to them; the Status page marks the card whose UUID it is.</summary>
+    public string? ModelGpu { get; init; }
 }

@@ -42,6 +42,8 @@ services:
       - ${LIBRARY_DATA_ROOT:?set LIBRARY_DATA_ROOT in .env}:/data/library:ro
 
   library-web:
+    environment:
+      Web__ModelGpu: ${TEI_GPU_UUID}
     volumes: !override
       - ${LIBRARY_DATA_ROOT}/raw:/data/library/raw
       - ${LIBRARY_DATA_ROOT}/md:/data/library/md:ro

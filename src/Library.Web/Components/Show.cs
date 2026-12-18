@@ -11,6 +11,10 @@ internal static class Show
 
     public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
+    public static string Figure(int? value, string unit) => value is { } known ? Number(known) + unit : "unknown";
+
+    public static string Gigabytes(int? megabytes) => megabytes is { } known ? (known / 1024d).ToString("N1", CultureInfo.InvariantCulture) + " GB" : "unknown";
+
     public static string Ago(TimeSpan age) => age.TotalSeconds switch
     {
         < 5 => "just now",

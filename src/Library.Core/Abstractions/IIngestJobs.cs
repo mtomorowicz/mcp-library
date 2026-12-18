@@ -32,7 +32,7 @@ public interface IIngestJobs
 
     /// <summary>Says that the worker itself is alive, busy or not.</summary>
     /// <param name="starting">True for the first beat of a process.</param>
-    Task BeatWorkerAsync(string version, bool starting, CancellationToken cancellationToken);
+    Task BeatWorkerAsync(string version, bool starting, GpuReport gpus, CancellationToken cancellationToken);
 
     /// <summary>Null when no worker has ever run against this database.</summary>
     Task<IngestWorkerStatus?> GetWorkerAsync(CancellationToken cancellationToken);

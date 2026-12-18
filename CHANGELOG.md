@@ -6,7 +6,7 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ### Added
 
-- A web UI, `library-web`, on port 8322: add books by dropping files on the page, follow their progress, browse the shelf, remove a book, search and read, and see what is running. Set `WEB_PASSWORD` in `.env` to sign in; `WEB_PORT` changes the port.
+- A web UI, `library-web`, on port 8322: add books by dropping files on the page, follow their progress, browse the shelf, remove a book, search and read, and see what is running and how busy the GPUs are. Set `WEB_PASSWORD` in `.env` to sign in; `WEB_PORT` changes the port.
 - A new service, `library-worker`, adds and removes books in the background, one job at a time.
 
 ### Changed

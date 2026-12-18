@@ -17,7 +17,7 @@ x-ingest: &ingest
   volumes:
     - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library
     - marker-models:/models
-  # No GPU: marker 2.x runs its ONNX models on the CPU (see tools/convert.Dockerfile).
+  # marker 2.x runs its ONNX models on the CPU (see tools/convert.Dockerfile).
   depends_on:
     postgres:
       condition: service_healthy
@@ -127,6 +127,7 @@ services:
       Models__EmbedUrl: http://tei-embed
       Models__EmbedModel: ${EMBED_MODEL:-BAAI/bge-m3}
       Models__RerankUrl: http://tei-rerank
+      Web__ModelGpu: ${TEI_GPU:-0}
     volumes:
       - ${LIBRARY_DATA_ROOT:-/data/library}/raw:/data/library/raw
       - ${LIBRARY_DATA_ROOT:-/data/library}/md:/data/library/md:ro
@@ -153,6 +154,14 @@ services:
     command: ["worker"]
     # A running conversion is stopped and its job goes back in the queue; the CLI allows itself 20 seconds for that.
     stop_grace_period: 30s
+    # nvidia-smi for the GPU table of the Status page: every card of the host, and no CUDA (the utility capability).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, utility]
     restart: unless-stopped
 
   backup:

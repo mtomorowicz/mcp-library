@@ -45,7 +45,7 @@ public sealed class MigrationTests(PostgresFixture pg)
         columns.ShouldContain("tsv");
 
         var journal = await connection.ExecuteScalarAsync<long>("select count(*) from schemaversions");
-        journal.ShouldBe(5);
+        journal.ShouldBe(6);
     }
 
     [Fact]

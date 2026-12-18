@@ -16,6 +16,7 @@ public sealed partial class IngestWorker(
     PipelineLock pipelineLock,
     IngestPipeline pipeline,
     BookRemover remover,
+    IGpuProbe gpus,
     IOptions<LibraryOptions> library,
     IOptions<WorkerOptions> options,
     ILogger<IngestWorker> logger)
@@ -31,7 +32,7 @@ public sealed partial class IngestWorker(
             var worked = false;
             try
             {
-                await jobs.BeatWorkerAsync(ReleaseVersion.Current, starting, stop).ConfigureAwait(false);
+                await jobs.BeatWorkerAsync(ReleaseVersion.Current, starting, await gpus.ReadAsync(stop).ConfigureAwait(false), stop).ConfigureAwait(false);
                 starting = false;
                 foreach (var id in await jobs.FailStaleAsync(TimeSpan.FromSeconds(options.Value.StaleAfterSeconds), stop).ConfigureAwait(false))
                 {
@@ -185,7 +186,11 @@ public sealed partial class IngestWorker(
             try
             {
                 await jobs.BeatAsync(id, progress.Value, CancellationToken.None).ConfigureAwait(false);
-                await jobs.BeatWorkerAsync(ReleaseVersion.Current, starting: false, CancellationToken.None).ConfigureAwait(false);
+                await jobs.BeatWorkerAsync(ReleaseVersion.Current, starting: false, await gpus.ReadAsync(finished).ConfigureAwait(false), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (finished.IsCancellationRequested)
+            {
+                return;
             }
             catch (Exception ex)
             {
