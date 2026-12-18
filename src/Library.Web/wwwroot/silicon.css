@@ -1,0 +1,222 @@
+/* The Silicon theme: all of it, so that the other themes cannot change by accident. Colour belongs to the chips, which silicon.js draws; everything else is grey. */
+@font-face { font-family: Mona; src: url("fonts/mona-sans-latin.woff2") format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
+@font-face { font-family: Mona; src: url("fonts/mona-sans-latin-ext.woff2") format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+
+:root[data-theme=silicon] {
+    --ground: #0a0a0c;
+    --raised: #111114;
+    --high: #1d1d22;
+    --line: #2e2e36;
+    --chosen: transparent;
+    --ink: #ededf1;
+    --soft: #a0a1ac;
+    --accent: #ffffff;
+    /* In the order in which a grating sends them out. */
+    --glow: linear-gradient(90deg, #7d6bff, #3d9dff, #2fd3b5, #c9dc5a, #ffb84d, #ff6d6d);
+    --on-glow: #0a0a0c;
+    --spark: #ededf1;
+    --edge: #8b8c98;
+    --haze: transparent;
+    --lamp: transparent;
+    --good: #7fe0b4;
+    --good-ground: transparent;
+    --bad: #ff8d8d;
+    --bad-ground: transparent;
+    --warn: #ffc766;
+    --warn-ground: transparent;
+    --mark: #26262e;
+    --shadow: none;
+    --serif: Mona, system-ui, sans-serif;
+    --text: Mona, system-ui, sans-serif;
+
+    body { font: 400 1rem/1.55 Mona, system-ui, sans-serif; }
+    main { max-width: 84rem; }
+    h1 { font-weight: 330; font-stretch: 125%; font-size: clamp(2.1rem, 3.9vw, 3.5rem); line-height: 1.08; letter-spacing: -.035em; }
+    h2, .shelf-head h2 { font: 500 1.3rem/1.25 var(--serif); font-stretch: 115%; letter-spacing: -.015em; }
+    /* Figures and everything that belongs to a name stand narrow. */
+    .hint, .by, .facts, .score, .badge, .tag, thead th, .keys, td, load-chart text, .devices .memory, .readout { font-stretch: 84%; letter-spacing: .005em; }
+    code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+
+    /* Header */
+    .bar { background: color-mix(in oklab, var(--ground) 86%, transparent); border-color: var(--line); padding-block: 0; min-height: 3.75rem; }
+    .brand { font-weight: 600; font-stretch: 125%; font-size: 1.15rem; letter-spacing: -.02em; }
+    .brand .mark, .glass .mark { display: none; }
+    .brand::before { content: ""; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: conic-gradient(from 20deg, #6f6d8c, #a99cff, #58c4f5, #595c69, #f2cf7d, #f59a8c, #6f6d8c); }
+    .bar nav { background: none; padding: 0; gap: .4rem; }
+    .bar nav a { position: relative; min-height: 3.75rem; border-radius: 0; padding-inline: 1rem; font-weight: 450; }
+    .bar nav a.active { box-shadow: none; font-weight: 600; }
+    .bar nav a.active::after { content: ""; position: absolute; inset: auto 1rem -1px; height: 2px; background: var(--glow); }
+    .bar nav .icon { display: none; }
+    .themes { inset-block-start: 4rem; border-radius: .4rem; }
+    .themes button.plain { border-radius: .25rem; }
+
+    .keys { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; max-width: 84rem; margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2rem) 2.5rem; color: var(--soft); font-size: .9rem; }
+    kbd { display: inline-block; min-width: 1.5rem; padding: .02rem .35rem; margin-right: .25rem; border: 1px solid var(--line); border-radius: .25rem; font: inherit; text-align: center; color: var(--ink); }
+
+    /* Controls */
+    button:not(.round), .button { border-radius: .3rem; font-weight: 600; background: var(--ink); color: var(--ground); box-shadow: none; }
+    button:not(.round, .plain, .danger):hover, .button:hover { box-shadow: none; filter: none; background: #fff; }
+    button.plain, .ask.small button { background: none; border: 1px solid var(--line); color: var(--ink); }
+    button.plain:hover, .ask.small button:hover { background: var(--high); }
+    .themes button.plain { border: 0; }
+    button.danger { background: var(--bad); }
+    input:not([type=checkbox], [type=hidden], [type=file]), select { border-radius: .3rem; background: var(--raised); }
+    .ask { border-radius: .3rem; padding: .3rem .3rem .3rem 1rem; }
+    .ask:focus-within { border-color: transparent; box-shadow: none; background: linear-gradient(var(--raised), var(--raised)) padding-box, var(--glow) border-box; }
+    .ask.small { border-radius: .3rem; }
+    .ask input:not([type=hidden]) { background: none; }
+    :focus-visible { border-radius: .2rem; }
+    meter { height: .25rem; border-radius: 0; }
+    meter::-webkit-meter-bar { height: .25rem; border-radius: 0; }
+    meter::-webkit-meter-optimum-value { border-radius: 0; background: var(--ink); }
+    meter::-moz-meter-bar { border-radius: 0; background: var(--ink); }
+    .tag { background: none; border: 1px solid var(--line); border-radius: .25rem; padding: .14rem .6rem; font-weight: 450; color: var(--soft); }
+    .tag:hover { background: none; border-color: var(--edge); color: var(--ink); }
+    .tag.active { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+    .badge { padding-inline: 0; }
+    .badge::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+    .banner { border-radius: 0; padding: 0; margin-top: 2rem; }
+    .card { border-radius: .4rem; background: var(--raised); }
+
+    /* A book is its chip, not its cover. */
+    .cover { background: none; border-radius: 0; box-shadow: none !important; aspect-ratio: 1; overflow: visible; }
+    .cover > :is(img, svg, .print), .cover::after, .backdrop, .fan, .collage { display: none; }
+    chip-die, chip-wafer { display: block; position: relative; aspect-ratio: 1; }
+
+    /* Shelf: the list on the left, the same books on the wafer beside it. */
+    main:has(> chip-wafer) {
+        display: grid; grid-template-columns: minmax(0, 1fr) min(54vw, 100vh - 6.5rem, 54rem); grid-template-rows: repeat(4, auto) 1fr; column-gap: clamp(2rem, 4vw, 4.5rem);
+        max-width: 112rem; padding-top: 1.4rem;
+    }
+    main:has(> chip-wafer) > * { grid-column: 1; }
+    main > chip-wafer { grid-area: 1 / 2 / 6 / 3; position: sticky; top: 4.9rem; align-self: start; width: 100%; }
+    .hero { display: block; padding: clamp(1.5rem, 8vh, 5rem) 0 clamp(1.5rem, 6vh, 3.5rem); }
+    .hero h1 { font-size: clamp(2.1rem, 4vw, 3.7rem); line-height: 1.04; margin-bottom: 1.6rem; }
+    .hero .hint { margin-left: 0; }
+    .shelf-head { row-gap: 1rem; }
+    .shelf-head .filter { flex: 1 1 24rem; flex-wrap: nowrap; }
+    .shelf-head .filter a { white-space: nowrap; }
+    .shelf-head select { flex: 0 1 11rem; }
+    .chips { flex-wrap: wrap; overflow: visible; }
+    .books { display: block; margin: .4rem 0 0; border-top: 1px solid var(--line); }
+    .books li { position: relative; display: flex; align-items: baseline; gap: 1.5rem; padding: .48rem 0; border-bottom: 1px solid color-mix(in oklab, var(--line) 55%, transparent); }
+    .books a { flex: 1; outline: none; }
+    .books a::after { content: ""; position: absolute; inset: 0; }
+    .books .stand { display: none; }
+    .books strong { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+    .books .by { flex: 0 1 auto; max-width: 42%; margin: 0; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .books li.current { border-color: transparent; background: var(--glow) 0 100% / 100% 1px no-repeat; }
+    .books li.current strong { color: #fff; }
+    .books li.current .by { color: var(--ink); }
+    chip-wafer::part(frame) { position: absolute; pointer-events: none; box-sizing: border-box; border: 1.5px solid #fff; }
+    chip-wafer::part(label) { position: absolute; pointer-events: none; box-sizing: border-box; width: max-content; max-width: min(21rem, 100%); padding: .65rem .85rem; background: rgb(10 10 12 / .92); border: 1px solid var(--edge); }
+    chip-wafer::part(title) { font-weight: 600; line-height: 1.3; }
+    chip-wafer::part(by), chip-wafer::part(count) { color: var(--soft); font-size: .92rem; font-stretch: 84%; }
+
+    /* A book: the chapters written on the chip, as on an annotated photograph of one. */
+    section.title { grid-template-columns: minmax(0, 1fr) minmax(0, 36rem); padding: 1.5rem 0 2.5rem; align-items: start; }
+    .title > .cover { order: 2; }
+    .title > div { align-self: center; }
+    .title h1.long { font-size: clamp(1.8rem, 2.9vw, 2.6rem); }
+    .title > div > .by { color: var(--ink); }
+    chip-die::part(block) { box-sizing: border-box; padding: .3rem; text-decoration: none; border: 1px solid transparent; }
+    chip-die::part(name) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; box-sizing: border-box; width: fit-content; max-width: 100%; border: solid transparent; border-width: .15rem .35rem .2rem; background: rgb(10 10 12 / .84); color: #fff; font: 500 .8rem/1.25 var(--serif); font-stretch: 80%; }
+    /* A block too small for its name shows it beside itself, while it is chosen. */
+    chip-die::part(outside) { display: none; position: absolute; z-index: 1; bottom: calc(100% + .3rem); width: max-content; max-width: 16rem; background: #0a0a0c; }
+    chip-die::part(left) { left: 0; }
+    chip-die::part(right) { right: 0; }
+    chip-die::part(shown) { display: block; }
+    chip-die::part(chosen) { border-color: #fff; }
+    .chapters li { padding-inline: 0; }
+    .chapters li:hover { background: none; }
+    .chapters .title { font-weight: 550; }
+    .goodbye { grid-template-columns: 11rem minmax(0, 1fr); }
+
+    /* Search: the chapter of the hit is the lit block. */
+    .question select { border-radius: .3rem; }
+    .question .filter { margin-left: 0; }
+    .hits { gap: 0; border-top: 1px solid var(--line); }
+    .hits > li { grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1.8rem; padding: 1.6rem 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+    .hits h2 { font-stretch: 105%; }
+    .hits > li:hover h2 a { text-decoration: underline; text-decoration-thickness: 1px; }
+    .score { font-variant-numeric: tabular-nums; }
+    mark { background: none; color: inherit; }
+
+    /* Reader */
+    .reader { grid-template-columns: 18rem minmax(0, 43rem); gap: 5rem; }
+    .reader aside { top: 5rem; max-height: calc(100vh - 6rem); }
+    .back { display: grid; gap: .9rem; }
+    .back .cover { width: 100%; }
+    aside li a { border: 0; padding: .32rem 0; font-stretch: 88%; }
+    aside li a[aria-current] { color: #fff; }
+    aside li a[aria-current]::after { content: ""; display: block; height: 1px; margin-top: .2rem; background: var(--glow); }
+    article.text { font-size: 1.08rem; line-height: 1.72; }
+    article.text h1 { font-size: 1.7rem; }
+    article.text h2 { font-size: 1.4rem; }
+    article.text h3 { font-size: 1.2rem; }
+    article.text :is(h4, h5, h6) { font-size: 1.05rem; }
+    article.text :is(h1, h2, h3, h4, h5, h6), .excerpt :is(h1, h2, h3, h4, h5, h6) { font-family: var(--serif); font-weight: 600; font-stretch: 112%; }
+    .text :not(pre) > code { background: var(--high); }
+    .text pre { background: var(--raised); border: 1px solid var(--line); border-radius: .3rem; }
+    .text img { border-radius: 0; }
+    .read-progress { height: 2px; }
+    .turn a { border-radius: .4rem; background: none; }
+
+    /* Tables, figures, adding books */
+    table { background: none; border: 0; border-block: 1px solid var(--line); border-radius: 0; }
+    th, td { padding-inline: 0 1.25rem; }
+    td .badge::before { box-shadow: none; animation: none; }
+    .figures { gap: 0 2.5rem; border-top: 1px solid var(--line); }
+    .figures div { background: none; border: 0; padding: 1rem 0; }
+    .figures dd, .devices .now { font-weight: 330; font-stretch: 125%; letter-spacing: -.04em; }
+    pre.command { border-radius: .3rem; }
+    .drop { border: 1px solid var(--line); border-radius: 0; background: radial-gradient(circle, var(--line) 1px, transparent 1.2px) 0 0 / 14px 14px; padding-block: 3.2rem; }
+    .drop > * { background: var(--ground); box-shadow: 0 0 0 .5rem var(--ground); }
+    .drop .button { background: var(--ink); }
+    .drop .call { font: 400 1.6rem/1.25 var(--serif); font-stretch: 118%; letter-spacing: -.02em; }
+    .drop.over { border-color: #fff; background-color: var(--raised); }
+    .pages { display: none; }
+    .job { background: none; border-width: 1px 0 0; border-radius: 0; padding-inline: 0; margin: 0; }
+    .job[data-status=running] { box-shadow: none; }
+    .job li .cover { width: 2.6rem; }
+    .steps i { height: .25rem; border-radius: 0; }
+
+    /* The live chart */
+    .load { padding: 0; border: 0; border-radius: 0; background: none; }
+    load-chart .wash { opacity: .16; }
+    load-chart .tip { stroke: var(--ground); }
+    load-chart .key { height: .2rem; border-radius: 0; }
+    .devices meter::-webkit-meter-optimum-value { background: var(--series); }
+    .devices meter::-moz-meter-bar { background: var(--series); }
+    .readout { border-radius: .3rem; background: rgb(17 17 20 / .95); }
+
+    /* Sign-in and problem pages */
+    chip-wafer[data-pattern] { position: fixed; z-index: -1; width: 124vmin; left: calc(38vw - 62vmin); top: calc(50vh - 62vmin); }
+    .door { max-width: none; justify-items: end; padding-right: clamp(1rem, 9vw, 11rem); }
+    .glass { width: min(100%, 23rem); border-radius: .4rem; background: rgb(10 10 12 / .9); backdrop-filter: none; border-color: var(--line); box-shadow: none; }
+    .glass h1 { font-size: 2.3rem; }
+
+    @media (hover: none) { .keys { display: none; } }
+    @media (max-width: 62rem) {
+        main:has(> chip-wafer) { display: flex; flex-direction: column; }
+        main > chip-wafer { position: relative; top: 0; order: 1; align-self: center; width: min(100%, 34rem); margin-bottom: 1.5rem; }
+        main:has(> chip-wafer) > :not(.hero, chip-wafer) { order: 2; }
+        .hero { padding: .6rem 0 1.4rem; }
+        section.title { grid-template-columns: minmax(0, 1fr); }
+        .title > .cover { order: 0; max-width: 36rem; }
+        .reader { grid-template-columns: minmax(0, 43rem); }
+    }
+    @media (max-width: 48rem) {
+        .bar { padding-top: .4rem; }
+        .bar nav a { min-height: 2.75rem; padding-inline: .3rem; }
+        .bar nav a.active::after { inset-inline: .3rem; }
+        .title > .cover, .goodbye > .cover { width: 100%; }
+        .books li { display: block; }
+        .books strong { white-space: normal; }
+        .books .by { max-width: none; }
+        .hits > li { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 1rem; padding: 1.2rem 0; }
+        .shelf-head .filter { flex-wrap: wrap; }
+        .door { justify-items: center; align-items: end; padding-inline: 1rem; }
+        chip-wafer[data-pattern] { width: 150vw; left: -25vw; top: -45vw; }
+    }
+}

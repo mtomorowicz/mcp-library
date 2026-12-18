@@ -44,6 +44,8 @@ internal sealed class BookFiles(IOptions<LibraryOptions> library)
             ? (path, type)
             : null;
 
+    public Func<string, bool> PicturesOf(string slug) => name => FindAsset(slug, name) is not null;
+
     /// <summary>The last part must name an existing file below the folder that the other parts name, and each of those one folder only.</summary>
     private static string? Find(string root, params ReadOnlySpan<string> parts)
     {

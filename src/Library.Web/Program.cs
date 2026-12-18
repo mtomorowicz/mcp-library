@@ -80,6 +80,7 @@ app.MapUpload();
 app.MapAssets();
 app.MapCovers();
 app.MapLoad();
+app.MapDies();
 app.MapRazorComponents<App>()
     // SecurityHeadersMiddleware sends the whole policy; two headers would be checked one after the other.
     .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);

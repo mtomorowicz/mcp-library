@@ -15,7 +15,7 @@
 <div class="read-progress" aria-hidden="true"></div>
 <div class="reader">
 <aside>
-    <a class="back" href="/books/@book.Slug"><BookCover Slug="@book.Slug" /><span>@book.Title</span></a>
+    <a class="back" href="/books/@book.Slug"><BookCover Slug="@book.Slug" Chapter="@Ordinal" /><span>@book.Title</span></a>
     <ol>
         @foreach (var entry in chapters)
         {
@@ -79,8 +79,8 @@ else
         }
 
         var chunks = await Usage.ReadAsync(Http, book.Slug, Ordinal, Chunk, () => Store.ReadChunksAsync(book.Slug, Ordinal, null, null, Http.RequestAborted));
-        html = chunks.Count > 0 ? BookMarkdown.ToHtml(book.Slug, chunks, Chunk)
-            : await Files.ReadChapterAsync(book.Slug, Ordinal, Http.RequestAborted) is { } text ? BookMarkdown.ToHtml(book.Slug, text)
+        html = chunks.Count > 0 ? BookMarkdown.ToHtml(book.Slug, chunks, Chunk, Files.PicturesOf(book.Slug))
+            : await Files.ReadChapterAsync(book.Slug, Ordinal, Http.RequestAborted) is { } text ? BookMarkdown.ToHtml(book.Slug, text, Files.PicturesOf(book.Slug))
             : null;
     }
 

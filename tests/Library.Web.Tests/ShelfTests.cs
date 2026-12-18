@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using Library.Core.Model;
 using Library.Infrastructure.Indexing;
 using Library.Web.Hosting;
+using Library.Web.Reading;
 
 namespace Library.Web.Tests;
 
@@ -91,6 +93,28 @@ public sealed class ShelfTests(WebFixture web)
         {
             html.ShouldContain($"data-theme-set=\"{theme.Key}\" aria-pressed=\"{(theme.Key == "dark" ? "true" : "false")}\"");
         }
+    }
+
+    /// <summary>The Silicon theme draws the books from this, each in its place on the shelf.</summary>
+    [Fact]
+    public async Task The_chapters_of_every_book_are_there_to_be_drawn()
+    {
+        var dies = (await web.Browser.GetFromJsonAsync<List<Die>>(DieEndpoint.Path))!;
+
+        dies.Select(d => d.Book).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
+        dies[0].Chapters.Count.ShouldBe(13);
+        dies[0].Chapters.Select(c => c[0]).ShouldBeInOrder();
+        dies[0].Chapters.ShouldAllBe(c => c.Length == 3 && c[1] > 0);
+        dies[0].Chapters.Select(c => c[2]).ShouldBe([0, .. Enumerable.Repeat(1, 12)]);
+    }
+
+    [Fact]
+    public async Task A_stranger_learns_nothing_about_the_shelf_from_it()
+    {
+        using var browser = web.Factory.CreateBrowser();
+        using var response = await browser.GetAsync(DieEndpoint.Path);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await browser.GetStringAsync("/login")).ShouldContain("<chip-wafer data-pattern");
     }
 
     private async Task<string> PageAsync(string path) => WebUtility.HtmlDecode(await web.Browser.GetStringAsync(path));

@@ -33,7 +33,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             WHERE (@pattern IS NULL OR title ILIKE @pattern OR slug ILIKE @pattern
                    OR EXISTS (SELECT 1 FROM unnest(authors) a WHERE a ILIKE @pattern))
               AND (@tagValue IS NULL OR @tagValue = ANY(tags))
-            ORDER BY title
+            ORDER BY title, slug
             """,
             new { pattern, tagValue },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -233,6 +233,19 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             """,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
         return rows.Select(r => new BookIndexStatus(r.Slug, (int)r.Chapters, (int)r.IndexableChapters, (int)r.Chunks, (int)r.ChaptersWithoutChunks, r.EmbedModel, r.ChunkerVersion, r.IndexedAt)).ToList();
+    }
+
+    public async Task<IReadOnlyList<ChapterSize>> GetChapterSizesAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await connection.QueryAsync<ChapterSize>(new CommandDefinition(
+            """
+            SELECT b.slug AS Slug, ch.ordinal AS Ordinal, ch.tokens AS Tokens, ch.skip AS Skip
+            FROM book b JOIN chapter ch ON ch.book_id = b.id
+            ORDER BY b.title, b.slug, ch.ordinal
+            """,
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return rows.AsList();
     }
 
     private sealed class BookRow

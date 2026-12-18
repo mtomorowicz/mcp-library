@@ -61,6 +61,10 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         status.ChaptersWithoutChunks.ShouldBe(0);
         status.EmbedModel.ShouldBe("BAAI/bge-m3");
 
+        var sizes = await store.GetChapterSizesAsync(CancellationToken.None);
+        sizes.Select(c => c.Slug).Distinct().ShouldBe((await store.ListBooksAsync(null, null, CancellationToken.None)).Select(b => b.Slug));
+        sizes.Where(c => c.Slug == "alice-s-adventures-in-wonderland").Select(c => (c.Ordinal, c.Tokens, c.Skip)).ShouldBe(toc.Select(t => (t.Ordinal, t.Tokens, t.Skip)));
+
         var before = embedder.TextsEmbedded;
         var second = await indexer.IndexAsync(null, force: false, CancellationToken.None);
         second.Sum(r => r.Embedded).ShouldBe(0);

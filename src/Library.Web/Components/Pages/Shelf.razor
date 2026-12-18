@@ -74,7 +74,6 @@ else
 </nav>
 <p class="hint">@(Filtered ? $"{shown.Count} of {Show.Count(all.Count, "book")}" : Show.Count(all.Count, "book"))</p>
 
-<div class="shelf">
 <ul class="books">
     @foreach (var book in shown)
     {
@@ -103,9 +102,8 @@ else
         </li>
     }
 </ul>
-@* terminal.js shows the chosen book in here. *@
-<aside class="preview" aria-hidden="true" data-permanent></aside>
-</div>
+@* The same books once more as a picture, in the Silicon theme only. *@
+<chip-wafer aria-hidden="true"></chip-wafer>
 
 @code {
     private IReadOnlyList<Book> all = [];

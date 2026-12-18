@@ -9,7 +9,7 @@ using Markdig.Syntax.Inlines;
 namespace Library.Web.Reading;
 
 /// <summary>
-/// Book text as HTML. Tags in the text are shown and not interpreted, images come from the book's own assets, and links
+/// Book text as HTML. Tags in the text are shown and not interpreted, images come from the book's own assets or are replaced by their description, and links
 /// lead to web and mail addresses only: the others pointed into the original file and have no target here.
 /// </summary>
 internal static class BookMarkdown
@@ -23,10 +23,11 @@ internal static class BookMarkdown
         .UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough)
         .Build();
 
-    public static string ToHtml(string slug, string markdown) => Render(slug, markdown, null);
+    /// <param name="hasPicture">Whether the book's folder <c>assets</c> holds a file of this name.</param>
+    public static string ToHtml(string slug, string markdown, Func<string, bool> hasPicture) => Render(slug, markdown, null, hasPicture);
 
     /// <summary>A whole chapter from its stored chunks, which follow each other without overlap. The chunk of a search hit is marked and gets an anchor.</summary>
-    public static string ToHtml(string slug, IReadOnlyList<ChunkRecord> chunks, int? hit)
+    public static string ToHtml(string slug, IReadOnlyList<ChunkRecord> chunks, int? hit, Func<string, bool> hasPicture)
     {
         // Joined before parsing, so that a list or a link reference that spans two chunks stays whole.
         var text = new StringBuilder();
@@ -43,17 +44,24 @@ internal static class BookMarkdown
             text.Append("\n\n");
         }
 
-        return Render(slug, text.ToString(), marked);
+        return Render(slug, text.ToString(), marked, hasPicture);
     }
 
-    private static string Render(string slug, string markdown, (int From, int To)? marked)
+    private static string Render(string slug, string markdown, (int From, int To)? marked, Func<string, bool> hasPicture)
     {
         var document = Markdown.Parse(markdown, Pipeline);
         foreach (var link in document.Descendants<LinkInline>().ToList())
         {
             if (link.IsImage && IsAsset(link.Url))
             {
-                link.Url = $"/books/{slug}/{link.Url}";
+                if (hasPicture(Uri.UnescapeDataString(link.Url![Assets.Length..])))
+                {
+                    link.Url = $"/books/{slug}/{link.Url}";
+                }
+                else
+                {
+                    link.ReplaceBy(Missing(link), copyChildren: false);
+                }
             }
             else if (!link.IsImage && IsOutside(link.Url))
             {
@@ -100,7 +108,18 @@ internal static class BookMarkdown
         return document.ToHtml(Pipeline);
     }
 
-    private static bool IsAsset(string? url) => url is not null && url.StartsWith("assets/", StringComparison.Ordinal) && !url.Contains("..", StringComparison.Ordinal);
+    private const string Assets = "assets/";
+
+    private static bool IsAsset(string? url) => url is not null && url.StartsWith(Assets, StringComparison.Ordinal) && !url.Contains("..", StringComparison.Ordinal);
+
+    private static EmphasisInline Missing(LinkInline image)
+    {
+        var alt = string.Concat(image.Descendants<LiteralInline>().Select(l => l.Content.ToString())).Trim();
+        var text = new EmphasisInline { DelimiterChar = '*', DelimiterCount = 1 };
+        text.GetAttributes().AddClass("missing");
+        text.AppendChild(new LiteralInline(alt is "" or "figure" ? "This picture is not on the server." : $"This picture is not on the server: {alt}"));
+        return text;
+    }
 
     private static bool IsOutside(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto);
 

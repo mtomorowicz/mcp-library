@@ -134,7 +134,8 @@ public sealed partial class SignInTests(WebFixture web)
     [Theory]
     [InlineData(null, "dark", "figtree")]
     [InlineData("library-theme=light", "light", "figtree")]
-    [InlineData("library-theme=terminal", "terminal", "jetbrains-mono")]
+    [InlineData("library-theme=silicon", "silicon", "mona-sans")]
+    [InlineData("library-theme=gone", "dark", "figtree")]
     [InlineData("library-theme=\"><script>", "dark", "figtree")]
     public async Task The_theme_comes_from_a_cookie(string? cookie, string theme, string letters)
     {

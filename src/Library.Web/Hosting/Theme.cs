@@ -13,7 +13,7 @@ internal sealed record Theme(string Key, string Name, IReadOnlyList<string> Font
     [
         new("dark", "Dark", Lounge),
         new("light", "Light", Lounge),
-        new("terminal", "Terminal", ["jetbrains-mono-latin", "departure-mono-latin"]),
+        new("silicon", "Silicon", ["mona-sans-latin"]),
     ];
 
     public static Theme Of(HttpContext context) => All.FirstOrDefault(t => t.Key == context.Request.Cookies[Cookie]) ?? All[0];

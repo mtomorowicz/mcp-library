@@ -177,7 +177,7 @@ public sealed partial class SearchAndReadTests(WebFixture web)
     [GeneratedRegex(@"/books/([a-z0-9-]+)/(\d+)\?chunk=(\d+)#hit")]
     private static partial Regex HitLink();
 
-    [GeneratedRegex("data-book=\"([^\"]+)\"")]
+    [GeneratedRegex("<a [^>]*data-book=\"([^\"]+)\"")]
     private static partial Regex MatchedBooks();
 
     private sealed class NoEmbeddings : IEmbeddingClient

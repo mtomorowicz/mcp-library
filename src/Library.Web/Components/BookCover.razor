@@ -18,6 +18,8 @@
             </span>
         }
     }
+    @* The book as a chip, in the Silicon theme only. *@
+    <chip-die data-book="@Slug" data-chapter="@Chapter" data-named="@(Named ? "" : null)"></chip-die>
 </span>
 
 @code {
@@ -35,6 +37,14 @@
 
     [Parameter]
     public string? Class { get; set; }
+
+    /// <summary>The chapter that is lit on the chip; null for all.</summary>
+    [Parameter]
+    public int? Chapter { get; set; }
+
+    /// <summary>Writes the chapters of this page on the chip.</summary>
+    [Parameter]
+    public bool Named { get; set; }
 
     /// <summary>The subtitle stays off the cover.</summary>
     private string Short => Title!.IndexOf(": ", StringComparison.Ordinal) is > 2 and var colon ? Title[..colon] : Title;

@@ -72,10 +72,10 @@
     @foreach (var hit in outcome.Hits)
     {
         <li class="card">
-            <BookCover Slug="@hit.Book" />
+            <BookCover Slug="@hit.Book" Chapter="@hit.Chapter" />
             <div>
             <h2><a href="/books/@hit.Book/@hit.Chapter?chunk=@hit.ChunkOrdinal#@BookMarkdown.HitId">@hit.HeadingPath</a></h2>
-            <div class="excerpt text">@((MarkupString)BookMarkdown.ToHtml(hit.Book, hit.Excerpt))</div>
+            <div class="excerpt text">@((MarkupString)BookMarkdown.ToHtml(hit.Book, hit.Excerpt, _ => true))</div>
             <p class="facts"><span>@hit.Title, ch. @hit.Chapter</span><span class="score"><meter min="0" max="1" value="@hit.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"></meter>score @hit.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span></p>
             </div>
         </li>

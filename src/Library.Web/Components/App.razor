@@ -9,35 +9,20 @@
         <link rel="preload" href="/fonts/@(font).woff2" as="font" type="font/woff2" crossorigin />
     }
     <link rel="stylesheet" href="@Assets["app.css"]" />
-    <link rel="stylesheet" href="@Assets["terminal.css"]" />
+    <link rel="stylesheet" href="@Assets["silicon.css"]" />
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
     <HeadOutlet />
 </head>
 <body>
     <Routes />
-    @* For the covers in terminal.css: to grey, to black and white, to dark petrol and phosphor. *@
-    <svg class="defs" aria-hidden="true" focusable="false">
-        <filter id="phosphor" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-            <feColorMatrix type="matrix" values=".3 .59 .11 0 0 .3 .59 .11 0 0 .3 .59 .11 0 0 0 0 0 1 0" />
-            <feComponentTransfer>
-                <feFuncR type="linear" slope="5" intercept="-2" />
-                <feFuncG type="linear" slope="5" intercept="-2" />
-                <feFuncB type="linear" slope="5" intercept="-2" />
-            </feComponentTransfer>
-            <feComponentTransfer>
-                <feFuncR type="table" tableValues=".02 .33" />
-                <feFuncG type="table" tableValues=".1 .95" />
-                <feFuncB type="table" tableValues=".1 .72" />
-            </feComponentTransfer>
-        </filter>
-    </svg>
     <div id="components-reconnect-modal" role="status">
         Connection lost. Trying again… <a href="">Reload the page</a>
     </div>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["app.js"]" type="module"></script>
     <script src="@Assets["load-chart.js"]" type="module"></script>
-    <script src="@Assets["terminal.js"]" type="module"></script>
+    <script src="@Assets["silicon.js"]" type="module"></script>
+    <script src="@Assets["keys.js"]" type="module"></script>
 </body>
 </html>
 

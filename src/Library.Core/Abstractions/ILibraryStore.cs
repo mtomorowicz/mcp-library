@@ -42,7 +42,12 @@ public interface ILibraryStore
     Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(string slug, int chapter, int? fromOrdinal, int? toOrdinal, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken);
+
+    /// <summary>The chapters of all books, in the order of <see cref="ListBooksAsync"/> and of the chapters.</summary>
+    Task<IReadOnlyList<ChapterSize>> GetChapterSizesAsync(CancellationToken cancellationToken);
 }
+
+public sealed record ChapterSize(string Slug, int Ordinal, int Tokens, bool Skip);
 
 public sealed record ChunkHash(string Id, int Chapter, string ContentSha256, string TextSearchConfig);
 

@@ -12,7 +12,7 @@
 
 <div class="backdrop" aria-hidden="true"><BookCover Slug="@book.Slug" /></div>
 <section class="title">
-<BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
+<BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" Named />
 <div>
 <h1 class="@(book.Title.Length > 48 ? "long" : null)">@book.Title</h1>
 <p class="by">@string.Join(", ", book.Authors)</p>
