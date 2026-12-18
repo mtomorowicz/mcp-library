@@ -1,0 +1,23 @@
+# Routes of docker-compose.proxy.yml. With LIBRARY_HOSTNAME set only that name is answered, without it every name and address.
+{{ $host := env "LIBRARY_HOSTNAME" }}
+http:
+  routers:
+    mcp:
+      rule: "{{ if $host }}Host(`{{ $host }}`) && {{ end }}(Path(`/mcp`) || PathPrefix(`/mcp/`))"
+      priority: 20
+      entryPoints: [web]
+      service: mcp
+    web:
+      rule: "{{ if $host }}Host(`{{ $host }}`){{ else }}PathPrefix(`/`){{ end }}"
+      priority: 10
+      entryPoints: [web]
+      service: web
+  services:
+    mcp:
+      loadBalancer:
+        servers:
+          - url: http://library-mcp:8080
+    web:
+      loadBalancer:
+        servers:
+          - url: http://library-web:8080

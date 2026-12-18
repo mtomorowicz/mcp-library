@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Library.Infrastructure;
 using Library.Infrastructure.Configuration;
@@ -5,7 +6,9 @@ using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Telemetry;
 using Library.Mcp.Hosting;
 using Library.Mcp.Tools;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -21,7 +24,19 @@ builder.Services.AddEmbeddingModelCheck();
 builder.Services.AddOptions<McpOptions>()
     .Bind(builder.Configuration.GetSection(McpOptions.Section))
     .ValidateDataAnnotations()
+    .Validate(o => string.IsNullOrEmpty(o.ProxyAddress) || IPAddress.TryParse(o.ProxyAddress, out _), "Mcp:ProxyAddress is not an IP address")
     .ValidateOnStart();
+builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<McpOptions>>((headers, options) =>
+{
+    if (!string.IsNullOrEmpty(options.Value.ProxyAddress))
+    {
+        headers.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        // Loopback is trusted by default.
+        headers.KnownIPNetworks.Clear();
+        headers.KnownProxies.Clear();
+        headers.KnownProxies.Add(IPAddress.Parse(options.Value.ProxyAddress));
+    }
+});
 
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
@@ -75,6 +90,7 @@ var telemetry = builder.Services.AddOpenTelemetry()
 var app = builder.Build();
 app.Services.GetRequiredService<MigrationRunner>().Run();
 
+app.UseForwardedHeaders();
 app.UseMiddleware<BearerTokenMiddleware>();
 app.UseMiddleware<InitializeLogMiddleware>();
 app.MapHealthz();

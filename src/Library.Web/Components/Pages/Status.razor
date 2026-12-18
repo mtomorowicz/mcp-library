@@ -26,8 +26,10 @@
     private HttpContext Http { get; set; } = null!;
 
     private string Command(string token) =>
-        $"claude mcp add --transport http library {Http.Request.Scheme}://{Host}:{Options.Value.McpPort}/mcp --header \"Authorization: Bearer {token}\"";
+        $"claude mcp add --transport http library {Http.Request.Scheme}://{Host}/mcp --header \"Authorization: Bearer {token}\"";
 
-    // The name the browser used is one this host answers to.
-    private string Host => Http.Request.Host.Host;
+    // The name the browser used is one this host answers to. Without a port it came through the proxy, which serves /mcp too.
+    private string Host => Http.Request.Host is { Port: null } host && !string.IsNullOrEmpty(Options.Value.ProxyAddress)
+        ? host.Host
+        : $"{Http.Request.Host.Host}:{Options.Value.McpPort}";
 }

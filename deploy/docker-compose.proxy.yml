@@ -1,0 +1,50 @@
+# One address without a port: the web UI at http://<server>/ and the MCP server at http://<server>/mcp.
+#   Add docker-compose.proxy.yml to the end of COMPOSE_FILE in .env, then `docker compose up -d`.
+# The ports of the base file stay open as well. Port 80 on BIND_ADDRESS has to be free.
+services:
+  traefik:
+    image: traefik:v3.8.3
+    labels:
+      # Compose does not hash mounted files; the label recreates this service when a release changes its routes.
+      mcp-library.release: ${LIBRARY_VERSION:?set LIBRARY_VERSION}
+    command:
+      - --entryPoints.web.address=:8080
+      # The default of 60 seconds cuts the upload of a large book on a slow network.
+      - --entryPoints.web.transport.respondingTimeouts.readTimeout=0
+      # Routes come from the file only, so it needs no access to Docker.
+      - --providers.file.directory=/etc/traefik/routes
+      - --providers.file.watch=false
+      - --global.checkNewVersion=false
+      - --global.sendAnonymousUsage=false
+    environment:
+      LIBRARY_HOSTNAME: ${LIBRARY_HOSTNAME:-}
+    volumes:
+      - ./traefik:/etc/traefik/routes:ro
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:80:8080"
+    networks:
+      proxy:
+        ipv4_address: ${PROXY_NET:-10.213.80}.250
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  # Both take the client's address from a forwarded header when Traefik sends it, and from nobody else.
+  library-web:
+    environment:
+      Web__ProxyAddress: ${PROXY_NET:-10.213.80}.250
+    networks: [default, proxy]
+
+  library-mcp:
+    environment:
+      Mcp__ProxyAddress: ${PROXY_NET:-10.213.80}.250
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: ${PROXY_NET:-10.213.80}.0/24
+          # Docker hands out addresses from here, which leaves Traefik's free.
+          ip_range: ${PROXY_NET:-10.213.80}.0/25

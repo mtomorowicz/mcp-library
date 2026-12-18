@@ -1,3 +1,4 @@
+using System.Net;
 using Library.Infrastructure.Configuration;
 using Library.Web.Components;
 using Library.Web.Hosting;
@@ -5,6 +6,8 @@ using Library.Web.Reading;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentAliases(
@@ -18,7 +21,19 @@ builder.Services.AddLibraryHealthChecks().AddCheck<SchemaHealthCheck>("schema");
 builder.Services.AddOptions<WebOptions>()
     .Bind(builder.Configuration.GetSection(WebOptions.Section))
     .ValidateDataAnnotations()
+    .Validate(o => string.IsNullOrEmpty(o.ProxyAddress) || IPAddress.TryParse(o.ProxyAddress, out _), "Web:ProxyAddress is not an IP address")
     .ValidateOnStart();
+builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<WebOptions>>((headers, options) =>
+{
+    if (!string.IsNullOrEmpty(options.Value.ProxyAddress))
+    {
+        headers.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        // Loopback is trusted by default.
+        headers.KnownIPNetworks.Clear();
+        headers.KnownProxies.Clear();
+        headers.KnownProxies.Add(IPAddress.Parse(options.Value.ProxyAddress));
+    }
+});
 builder.Services.AddSingleton<SchemaGate>();
 builder.Services.AddSingleton<StatusReader>();
 builder.Services.AddSingleton<UploadStore>();
@@ -34,6 +49,7 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler("/problem/500", createScopeForErrors: true);
 app.UseStatusCodePagesWithReExecute("/problem/{0}", createScopeForStatusCodePages: true);

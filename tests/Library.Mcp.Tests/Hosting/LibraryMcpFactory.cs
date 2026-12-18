@@ -13,10 +13,13 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
 {
     public const string Token = "test-token-0123456789abcdef";
 
+    public string ProxyAddress { get; init; } = "";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Mcp:BearerToken", token);
+        builder.UseSetting("Mcp:ProxyAddress", ProxyAddress);
         if (connectionString is not null)
         {
             builder.UseSetting("Library:ConnectionString", connectionString);

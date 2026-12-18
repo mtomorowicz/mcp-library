@@ -23,4 +23,7 @@ public sealed record WebOptions
 
     /// <summary>The GPU setting of the model servers, as Compose passes it to them; the Status page marks the card whose UUID it is.</summary>
     public string? ModelGpu { get; init; }
+
+    /// <summary>The one address whose forwarded headers count; set by the proxy override, empty without it.</summary>
+    public string? ProxyAddress { get; init; }
 }
