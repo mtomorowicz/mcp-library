@@ -47,20 +47,20 @@ function move(step) {
     rows[Math.min(Math.max(from + step, 0), rows.length - 1)].focus();
 }
 
-/** Marks the row of a book, and its chip on the wafer. */
+/** Marks the row of a book, and its core on the processor. */
 function choose(row, lead) {
-    const wafer = document.querySelector("main > chip-wafer");
+    const processor = document.querySelector("main > chip-package");
     const before = document.querySelector(".books li.current");
-    if (wafer && active() && row !== before) {
+    if (processor && active() && row !== before) {
         before?.classList.remove("current");
         row?.classList.add("current");
-        wafer.show(row ? new URL(row.querySelector("a").href).pathname.split("/")[2] : null, lead);
+        processor.show(row ? new URL(row.querySelector("a").href).pathname.split("/")[2] : null, lead);
     }
 }
 
 for (const type of ["focusin", "pointerover"]) {
     document.addEventListener(type, event => {
-        if (!(event.target instanceof Element) || event.target.closest("chip-wafer")) {
+        if (!(event.target instanceof Element) || event.target.closest("chip-package")) {
             return;
         }
         // With the mouse elsewhere the row that has the focus counts.

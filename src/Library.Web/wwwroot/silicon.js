@@ -1,5 +1,8 @@
 // The pictures of the Silicon theme. A book is a chip: its chapters are the blocks, sized by their tokens. <chip-die> draws
-// one book, <chip-wafer> the whole shelf. The colours are those of a diffraction grating and move with the light, which follows the pointer.
+// one book, <chip-package> the whole shelf as one processor with a core for each book. The colours are those of a diffraction grating and move with the light, which follows the pointer.
+// Half the side of the processor's body, of the die in it and of a row of legs, and the legs in a row. The legs end at 1.
+const [BODY, DIE, ROW, LEGS] = [.88, .7, .75, 24];
+
 const VERTEX = `#version 300 es
 layout(location = 0) in vec4 box;
 layout(location = 1) in vec4 look;
@@ -22,8 +25,10 @@ in vec2 at, inside;
 flat in vec2 size;
 flat in vec4 kind;
 uniform vec3 light;
-uniform float round;
 out vec4 color;
+
+const float BODY = ${BODY}, DIE = ${DIE}, ROW = ${ROW}, LEGS = ${LEGS}.;
+const vec3 GOLD = vec3(.86, .66, .36);
 
 float hash(vec2 p) {
     p = fract(p * vec2(.1031, .1030));
@@ -57,19 +62,60 @@ vec3 grating(vec2 halfway, vec2 along, float pitch) {
         sum += spectrum((path / n - .4) / .3) / sqrt(n);
     return sum;
 }
+// How far p lies outside a square with rounded corners; negative inside.
+float square(vec2 p, float side, float corner) {
+    vec2 d = abs(p) - side + corner;
+    return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - corner;
+}
+// The traces leave the die close together and reach the legs further apart; the half width of the bundle, v from the middle.
+float fan(float v) { return mix(DIE * .88, ROW, clamp((v - DIE - .045) / .075, 0., 1.)); }
+// The body of the processor: traces run from the die to the legs, some end in a via.
+vec4 body(float falloff, float mirror) {
+    float px = fwidth(at.x), outside = square(at, BODY, .035), a = 1. - smoothstep(-px, 0., outside);
+    bool wide = abs(at.x) > abs(at.y);
+    float v = wide ? abs(at.x) : abs(at.y), u = wide ? at.y : at.x;
+    float k = u / fan(v) * LEGS * .5, index = floor(k), chance = hash(vec2(index, wide ? sign(at.x) : 3. + sign(at.y)));
+    float end = chance > .62 ? DIE + .035 + (chance - .62) * .3 : 2.;
+    float within = step(abs(k), LEGS * .5);
+    float copper = lines(k + .5, .34) * within * (1. - smoothstep(end - px, end, v));
+    float via = within * (1. - smoothstep(.011 - px, .011 + px, length(vec2(u - (index + .5) / (LEGS * .5) * fan(end), v - end))));
+    vec3 c = vec3(.068, .082, .088) * (.75 + .7 * falloff) + mirror * vec3(.07, .075, .08);
+    c = mix(c, vec3(.3, .26, .17) * (.3 + .8 * falloff) + mirror * .25 * GOLD, copper * .8);
+    c = mix(c, GOLD * (.35 + .6 * falloff), via);
+    // The triangle that marks the first pin.
+    vec2 corner = vec2(at.x + BODY - .045, BODY - .045 - at.y);
+    float mark = min(min(corner.x, corner.y), (.085 - corner.x - corner.y) * .707);
+    c = mix(c, GOLD * (.45 + .7 * falloff) + mirror * .4, smoothstep(-px, px, mark));
+    // The die stands in a bead of dark glue, and the edge of the body catches the light.
+    c *= mix(.18, 1., smoothstep(.0, .035, square(at, DIE, .01)));
+    // 0. and not 0: Direct3D has sign() return an integer and then finds the constructor ambiguous.
+    vec2 normal = wide ? vec2(sign(at.x), 0.) : vec2(0., sign(at.y));
+    float toLight = max(dot(normal, normalize(light.xy - at + .001)), 0.);
+    c += smoothstep(-.016, -.004, outside) * (.07 + .3 * toLight * falloff);
+    return vec4(c * a, a);
+}
+vec4 leg(float falloff, float mirror) {
+    vec2 share = inside / size;
+    bool wide = abs(at.x) > abs(at.y);
+    float across = wide ? share.y : share.x, v = wide ? abs(at.x) : abs(at.y);
+    float bend = (v - BODY) / (1. - BODY);
+    // Flat at the body, steep in the middle, flat again at the foot.
+    float slope = smoothstep(.28, .36, bend) * (1. - smoothstep(.6, .68, bend));
+    float shine = (1. - .75 * pow(abs(across * 2. - 1.), 3.)) * mix(1., .62, slope);
+    return vec4(GOLD * shine * (.22 + .72 * falloff) + mirror * shine * vec3(.7, .62, .48), 1);
+}
+vec4 capacitor(float falloff, float mirror) {
+    vec2 share = inside / size;
+    float along = size.x > size.y ? share.x : share.y, across = size.x > size.y ? share.y : share.x;
+    vec3 c = along < .27 || along > .73 ? vec3(.62, .62, .64) : vec3(.3, .22, .15);
+    return vec4(c * (.3 + .7 * falloff) * (1. - .5 * pow(abs(across * 2. - 1.), 2.)) + mirror * .3, 1);
+}
 void main() {
     vec3 L = normalize(light - vec3(at, 0)), V = normalize(vec3(-at * .55, 2.4));
     vec2 H = L.xy + V.xy;
     float mirror = exp(-dot(H, H) * 5.), falloff = .35 + .65 * exp(-dot(light.xy - at, light.xy - at) * .55);
-    float edge = length(at);
-    if (kind.x > 2.5) { // the bare wafer
-        float blur = fwidth(edge), a = 1. - smoothstep(1. - blur, 1., edge);
-        float notch = length(at - vec2(0, 1.012));
-        a *= smoothstep(.03, .03 + blur, notch);
-        float rim = smoothstep(.972, .982, edge);
-        vec3 c = mix(vec3(.085, .085, .1), vec3(.3, .3, .34), rim * (.35 + .65 * pow(max(dot(normalize(at), normalize(light.xy + .001)), 0.), 3.)));
-        c += mirror * .22 + grating(H, normalize(vec2(1, .02)), 1.1) * .03;
-        color = vec4(c * a, a);
+    if (kind.x > 2.5) {
+        color = kind.x < 3.5 ? body(falloff, mirror) : kind.x < 4.5 ? leg(falloff, mirror) : capacitor(falloff, mirror);
         return;
     }
     float seed = kind.y, tone = fract(seed * 7.13), lit = kind.z;
@@ -107,15 +153,13 @@ void main() {
     if (kind.w > .5) c = vec3(dot(c, vec3(.3, .59, .11))) * .22 + .03; // nothing printed here
     c = mix(vec3(dot(c, vec3(.3, .59, .11))) * .3, c, lit);
     c = 1. - exp(-c * 1.55);
-    float a = 1.;
-    if (round > .5) a = 1. - smoothstep(.968 - fwidth(edge), .968, edge);
-    color = vec4(c * a, a);
+    color = vec4(c, 1);
 }`;
 
 const FLOATS = 8;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-let shared;
+let shared, losses = 0;
 /** One WebGL context for every picture, because a browser allows only a few; each picture copies its result. */
 function painter() {
     if (shared) {
@@ -148,11 +192,12 @@ function painter() {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     canvas.addEventListener("webglcontextlost", () => {
-        shared = null;
+        // Once may be the driver starting again; a shader that it cannot run loses the context every time.
+        shared = ++losses > 1 ? flat : null;
         redraw();
     });
-    const [viewAt, lightAt, roundAt] = ["view", "light", "round"].map(name => gl.getUniformLocation(program, name));
-    return shared = (target, data, view, at, round) => {
+    const [viewAt, lightAt] = ["view", "light"].map(name => gl.getUniformLocation(program, name));
+    return shared = (target, data, view, at) => {
         const { width, height } = target.canvas;
         if (canvas.width < width || canvas.height < height) {
             canvas.width = Math.max(canvas.width, width);
@@ -163,7 +208,6 @@ function painter() {
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.uniform4fv(viewAt, view);
         gl.uniform3fv(lightAt, at);
-        gl.uniform1f(roundAt, round ? 1 : 0);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / FLOATS);
         target.clearRect(0, 0, width, height);
@@ -172,7 +216,7 @@ function painter() {
 }
 
 /** The same plan in plain colours, for a browser without WebGL 2. */
-function flat(target, data, [x, y, zoom], at, round) {
+function flat(target, data, [x, y, zoom]) {
     const { width, height } = target.canvas;
     target.clearRect(0, 0, width, height);
     target.save();
@@ -180,14 +224,9 @@ function flat(target, data, [x, y, zoom], at, round) {
     target.translate(1, 1);
     target.scale(zoom, zoom);
     target.translate(-x, -y);
-    if (round) {
-        target.beginPath();
-        target.arc(0, 0, 1, 0, 7);
-        target.clip();
-    }
     for (let i = 0; i < data.length; i += FLOATS) {
         const [left, top, w, h, kind, seed, lit, blank] = data.subarray(i, i + FLOATS);
-        target.fillStyle = kind === 1 && !blank ? `hsl(${seed * 360} ${lit * 45}% ${14 + lit * 34}%)` : kind === 2 ? "#8d8778" : `hsl(240 8% ${kind === 3 ? 12 : 17}%)`;
+        target.fillStyle = kind === 1 && !blank ? `hsl(${seed * 360} ${lit * 45}% ${14 + lit * 34}%)` : ["#292930", "#292930", "#8d8778", "#16191b", "#a98a55", "#77695a"][kind];
         target.fillRect(left, top, w, h);
     }
     target.restore();
@@ -241,9 +280,9 @@ function plan(chapters) {
     return blocks;
 }
 
-/** Adds the rectangles of a chip at x, y with the side s: for each its box, kind, seed, how brightly it is lit, and whether the place is empty. */
-function addDie(out, book, x, y, s, { lit = () => 1, pads = false, blank = 0 } = {}) {
-    const push = (left, top, w, h, kind, seed, light) => out.push(x + left * s, y + top * s, w * s, h * s, kind, seed, light, blank);
+/** Adds the rectangles of a chip: for each its box, kind, seed, how brightly it is lit, and whether the place is empty. */
+function addDie(out, book, x, y, width, height, { lit = () => 1, pads = false, blank = 0 } = {}) {
+    const push = (left, top, w, h, kind, seed, light) => out.push(x + left * width, y + top * height, w * width, h * height, kind, seed, light, blank);
     push(0, 0, 1, 1, 0, seedOf(book.book), lit(null));
     for (let i = 0; pads && i < 22; i++) {
         const along = (i + .75) / 22.5 - .011;
@@ -259,30 +298,6 @@ function addDie(out, book, x, y, s, { lit = () => 1, pads = false, blank = 0 } =
 const book = (name, chapters) => ({ book: name, blocks: plan(chapters) });
 const EMPTY = book("empty", [[1, 5, 1], [2, 4, 1], [3, 3, 1], [4, 2, 1], [5, 1, 0]]);
 
-/** The places of at least n whole chips on a wafer of radius 1, and the places at its rim, which no chip fits. */
-function places(n) {
-    for (let side = .62; ; side *= .985) {
-        const reach = Math.ceil(1 / side) + 1;
-        for (const offset of [0, .5]) {
-            const [whole, rim] = [[], []];
-            for (let row = -reach; row <= reach; row++) {
-                for (let column = -reach; column <= reach; column++) {
-                    const [x, y] = [(column + offset) * side, (row + offset) * side];
-                    const corners = [[x, y], [x + side, y], [x, y + side], [x + side, y + side]].map(p => Math.hypot(...p));
-                    if (Math.max(...corners) < .955) {
-                        whole.push([x, y]);
-                    } else if (Math.min(...corners) < .95) {
-                        rim.push([x, y]);
-                    }
-                }
-            }
-            if (whole.length >= n) {
-                return { side, whole, rim };
-            }
-        }
-    }
-}
-
 let loading;
 /** The chapters of every book, in the order of the shelf. */
 function shelf() {
@@ -294,12 +309,12 @@ function shelf() {
 
 /** What the sign-in page shows: as many chips as look good, and nothing of what is on the shelf. */
 function pattern() {
-    return Array.from({ length: 60 }, (_, i) => book(`pattern ${i}`, Array.from({ length: 6 + Math.floor(seedOf(`count ${i}`) * 16) }, (_, c) => [c, 1 + 9 * seedOf(`${i}/${c}`) ** 2, 1])));
+    return Array.from({ length: 36 }, (_, i) => book(`pattern ${i}`, Array.from({ length: 6 + Math.floor(seedOf(`count ${i}`) * 16) }, (_, c) => [c, 1 + 9 * seedOf(`${i}/${c}`) ** 2, 1])));
 }
 
 // The light is a point of the window. It starts outside and comes in, and from then on follows the pointer.
-const light = { x: calm.matches ? innerWidth * .6 : -innerWidth * .3, y: innerHeight * .3 };
-const aim = { x: innerWidth * .6, y: innerHeight * .3 };
+const light = { x: calm.matches ? innerWidth * .72 : -innerWidth * .3, y: innerHeight * .3 };
+const aim = { x: innerWidth * .72, y: innerHeight * .3 };
 const visible = new Set();
 let frame = 0;
 
@@ -396,7 +411,7 @@ class Chip extends HTMLElement {
             const scale = this.reach / box.width;
             let [x, y] = [(light.x - box.left - box.width / 2) * scale, (light.y - box.top - box.height / 2) * scale];
             const far = Math.max(Math.hypot(x, y) / (this.reach * .62), 1);
-            painter()(this.target, this.data, [0, 0, 2 / this.reach, this.side], [x / far, y / far, this.reach * .44], this.round);
+            painter()(this.target, this.data, [0, 0, 2 / this.reach, this.side], [x / far, y / far, this.reach * .44]);
         }
     }
 }
@@ -404,7 +419,6 @@ class Chip extends HTMLElement {
 customElements.define("chip-die", class extends Chip {
     reach = 1;
     side = 1;
-    round = false;
 
     async read() {
         this.content = (await shelf()).find(b => b.book === this.dataset.book);
@@ -417,7 +431,7 @@ customElements.define("chip-die", class extends Chip {
         const chapter = this.dataset.chapter ? Number(this.dataset.chapter) : null;
         const chosen = this.chosen ?? null;
         const lit = ordinal => chosen !== null && ordinal === chosen || chapter !== null && ordinal === chapter ? 1 : chapter !== null ? 0 : chosen === null ? 1 : .3;
-        addDie(out, this.content ?? EMPTY, -.5, -.5, 1, { lit, pads: this.clientWidth > 120, blank: this.content ? 0 : 1 });
+        addDie(out, this.content ?? EMPTY, -.5, -.5, 1, 1, { lit, pads: this.clientWidth > 120, blank: this.content ? 0 : 1 });
     }
 
     /** The chapters of this page as links on their blocks. */
@@ -457,9 +471,8 @@ customElements.define("chip-die", class extends Chip {
     }
 });
 
-customElements.define("chip-wafer", class extends Chip {
-    reach = 2.06;
-    round = true;
+customElements.define("chip-package", class extends Chip {
+    reach = 2.04;
 
     constructor() {
         super();
@@ -485,28 +498,39 @@ customElements.define("chip-wafer", class extends Chip {
     async read() {
         this.books = this.dataset.pattern === undefined ? await shelf() : this.books ?? pattern();
         this.rows = this.dataset.pattern === undefined ? new Map([...document.querySelectorAll(".books a")].map(a => [slugOf(a), a])) : null;
-        const { side, whole, rim } = places(Math.max(this.books.length, 24));
-        Object.assign(this, { side, rim });
-        this.spots = whole.map(([x, y], i) => ({ x, y, content: this.books[i] }));
+        const count = Math.max(this.books.length, 4);
+        this.columns = Math.ceil(Math.sqrt(count));
+        this.rowCount = Math.ceil(count / this.columns);
+        [this.side, this.tall] = [DIE * 2 / this.columns, DIE * 2 / this.rowCount];
+        this.spots = Array.from({ length: this.columns * this.rowCount }, (_, i) => ({ x: i % this.columns * this.side - DIE, y: Math.floor(i / this.columns) * this.tall - DIE, content: this.books[i] }));
     }
 
     lay(out) {
-        const gap = this.side * .035;
-        const add = (content, x, y, options) => addDie(out, content, x + gap / 2, y + gap / 2, this.side - gap, options);
-        out.push(-1.05, -1.05, 2.1, 2.1, 3, 0, 1, 0);
-        for (const [x, y] of this.rim) {
-            add(EMPTY, x, y, { blank: 1 });
+        const gap = this.side * .05;
+        const pitch = ROW * 2 / LEGS;
+        for (let i = 0; i < LEGS; i++) {
+            const [along, length] = [(i - LEGS / 2 + .24) * pitch, 1 - BODY + .02];
+            for (const near of [-1, BODY - .02]) {
+                out.push(along, near, pitch * .52, length, 4, 0, 1, 0, near, along, length, pitch * .52, 4, 0, 1, 0);
+            }
         }
+        out.push(-BODY, -BODY, BODY * 2, BODY * 2, 3, 0, 1, 0);
+        for (const [x, y] of [[-1, -1], [1, -1], [1, 1]]) {
+            for (const [dx, dy, w, h] of [[.818, .838, .062, .03], [.818, .79, .062, .03]]) {
+                out.push(x * dx - w / 2, y * dy - h / 2, w, h, 5, 0, 1, 0);
+            }
+        }
+        out.push(-DIE - .008, -DIE - .008, DIE * 2 + .016, DIE * 2 + .016, 0, .9, .25, 0);
         for (const { x, y, content } of this.spots) {
             const bright = !content ? 1 : this.rows && !this.rows.has(content.book) ? 0 : !this.chosen || this.chosen === content.book ? 1 : .42;
-            add(content ?? EMPTY, x, y, { lit: () => bright, blank: content ? 0 : 1 });
+            addDie(out, content ?? EMPTY, x + gap / 2, y + gap / 2, this.side - gap, this.tall - gap, { lit: () => bright, blank: content ? 0 : 1 });
         }
     }
 
     at(event) {
         const box = this.getBoundingClientRect();
         const [x, y] = [((event.clientX - box.left) / box.width - .5) * this.reach, ((event.clientY - box.top) / box.height - .5) * this.reach];
-        return this.spots?.find(s => x >= s.x && x < s.x + this.side && y >= s.y && y < s.y + this.side)?.content;
+        return this.spots?.find(s => x >= s.x && x < s.x + this.side && y >= s.y && y < s.y + this.tall)?.content;
     }
 
     point(event) {
@@ -531,21 +555,21 @@ customElements.define("chip-wafer", class extends Chip {
         this.label.hidden = this.frame.hidden = !spot || !row;
         if (spot && row) {
             const box = this.getBoundingClientRect();
-            const [left, top, side] = [(spot.x / this.reach + .5) * box.width, (spot.y / this.reach + .5) * box.height, this.side / this.reach * box.width];
+            const [left, top, side, tall] = [(spot.x / this.reach + .5) * box.width, (spot.y / this.reach + .5) * box.height, this.side / this.reach * box.width, this.tall / this.reach * box.height];
             this.label.replaceChildren(...[["title", "strong"], ["by", ".by"], ["count", ".peek small"]].map(([part, source]) => {
                 const line = document.createElement("div");
                 line.part = part;
                 line.textContent = row.querySelector(source)?.textContent ?? "";
                 return line;
             }));
-            Object.assign(this.frame.style, { left: `${left}px`, top: `${top}px`, width: `${side}px`, height: `${side}px` });
+            Object.assign(this.frame.style, { left: `${left}px`, top: `${top}px`, width: `${side}px`, height: `${tall}px` });
             const above = top > box.height / 2;
             Object.assign(this.label.style, {
                 left: `${Math.min(Math.max(left + side / 2 - this.label.offsetWidth / 2, 0), box.width - this.label.offsetWidth)}px`,
-                top: `${above ? top - this.label.offsetHeight - 12 : top + side + 12}px`,
+                top: `${above ? top - this.label.offsetHeight - 12 : top + tall + 12}px`,
             });
             if (lead) {
-                shine(box.left + left + side * .9, box.top + top + side * .2);
+                shine(box.left + left + side * .9, box.top + top + tall * .2);
             }
         }
         if (this.data) {
@@ -561,7 +585,7 @@ const ordinalOf = link => Number(parts(link)[3]);
 // Blazor has changed the page without loading it: the books may have changed too.
 Blazor.addEventListener("enhancedload", () => {
     loading = null;
-    for (const chip of document.querySelectorAll("chip-die, chip-wafer")) {
+    for (const chip of document.querySelectorAll("chip-die, chip-package")) {
         chip.load();
     }
 });

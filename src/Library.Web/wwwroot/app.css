@@ -83,7 +83,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; fon
 .round:hover { color: var(--ink); background: var(--high); }
 
 /* Only in the Silicon theme. */
-.keys, chip-die, chip-wafer { display: none; }
+.keys, chip-die, chip-package { display: none; }
 .themes { position: fixed; inset: 4.4rem 1rem auto auto; margin: 0; padding: .4rem; width: 11rem; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: 1.2rem; box-shadow: 0 24px 60px -20px rgb(0 0 0 / .7); }
 .themes button.plain { width: 100%; justify-content: flex-start; background: none; border: 0; border-radius: .9rem; padding-inline: .8rem; gap: .75rem; }
 .themes button.plain:hover, .themes button[aria-pressed=true] { background: var(--high); }
@@ -91,7 +91,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; fon
 .swatch { width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 1px solid var(--line); }
 .swatch.dark { background: linear-gradient(135deg, #1a161f 50%, #ff7d7f 50%); }
 .swatch.light { background: linear-gradient(135deg, #fff 50%, #ff7d7f 50%); }
-.swatch.silicon { background: conic-gradient(from 20deg, #8d86ff, #54c8ff, #9be7a0, #ffd479, #ff8f8f, #8d86ff); }
+.swatch.silicon { background: linear-gradient(135deg, #8d7bff, #45b8f5 35%, #5fd6a4 60%, #ffc766 85%, #ff8a7a); }
 
 /* Controls */
 button:not(.round), .button {

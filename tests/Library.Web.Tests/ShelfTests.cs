@@ -114,7 +114,7 @@ public sealed class ShelfTests(WebFixture web)
         using var browser = web.Factory.CreateBrowser();
         using var response = await browser.GetAsync(DieEndpoint.Path);
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await browser.GetStringAsync("/login")).ShouldContain("<chip-wafer data-pattern");
+        (await browser.GetStringAsync("/login")).ShouldContain("<chip-package data-pattern");
     }
 
     private async Task<string> PageAsync(string path) => WebUtility.HtmlDecode(await web.Browser.GetStringAsync(path));
