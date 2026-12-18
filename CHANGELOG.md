@@ -2,7 +2,7 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
-## Unreleased
+## v0.2.0 (2026-12-18)
 
 The library gets a web UI: add books, search, read, and see what is running, without the command line.
 
