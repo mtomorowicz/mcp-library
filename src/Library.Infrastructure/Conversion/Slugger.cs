@@ -42,6 +42,9 @@ public static partial class Slugger
         return slug.Length == 0 ? "untitled" : slug;
     }
 
+    /// <summary>True for what <see cref="FromTitle"/> could have made; a slug typed by a person becomes a folder name.</summary>
+    public static bool IsSlug(string text) => text.Length <= MaxLength && Plain().IsMatch(text);
+
     /// <summary>A slug not used by a different book under the Markdown root; the same source keeps its slug.</summary>
     public static string Unique(string markdownRoot, string title, string sourceSha256)
     {
@@ -65,6 +68,9 @@ public static partial class Slugger
             candidate = FormattableString.Invariant($"{slug}-{i}");
         }
     }
+
+    [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*\z")]
+    private static partial Regex Plain();
 
     [GeneratedRegex("-{2,}")]
     private static partial Regex Dashes();

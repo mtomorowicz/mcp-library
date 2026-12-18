@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Library.Infrastructure;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Telemetry;

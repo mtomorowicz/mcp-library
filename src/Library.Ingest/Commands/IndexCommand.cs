@@ -16,7 +16,7 @@ internal static class IndexCommand
         command.Add(bookOption);
         command.Add(forceOption);
         command.SetAction(async (parseResult, cancellationToken) =>
-            await RunAsync(services, parseResult.GetValue(bookOption), parseResult.GetValue(forceOption), cancellationToken));
+            await LockedAsync(services, "index", () => RunAsync(services, parseResult.GetValue(bookOption), parseResult.GetValue(forceOption), cancellationToken), cancellationToken));
         return command;
     }
 
@@ -26,7 +26,7 @@ internal static class IndexCommand
         reasonOption.AcceptOnlyFromAmong("chunker", "model");
         var command = new Command("reindex", "Drop every chunk and rebuild the whole index.");
         command.Add(reasonOption);
-        command.SetAction(async (parseResult, cancellationToken) =>
+        command.SetAction(async (parseResult, cancellationToken) => await LockedAsync(services, "reindex", async () =>
         {
             var reason = parseResult.GetValue(reasonOption);
             Console.WriteLine($"Rebuilding the index (reason: {reason})");
@@ -43,17 +43,15 @@ internal static class IndexCommand
             }
 
             return exit;
-        });
+        }, cancellationToken));
         return command;
     }
 
+    private static async Task<int> LockedAsync(IServiceProvider services, string command, Func<Task<int>> action, CancellationToken cancellationToken) =>
+        DatabaseGate.TryMigrate(services) ? await PipelineGate.RunAsync(services, command, action, cancellationToken) : 2;
+
     private static async Task<int> RunAsync(IServiceProvider services, string? book, bool force, CancellationToken cancellationToken)
     {
-        if (!DatabaseGate.TryMigrate(services))
-        {
-            return 2;
-        }
-
         IReadOnlyList<IndexReport> reports;
         try
         {

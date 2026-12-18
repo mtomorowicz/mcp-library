@@ -21,7 +21,7 @@ public sealed class SchemaGateTests(IngestCliFixture cli)
         var (exit, output) = await IngestCliFixture.RunAsync(services, args);
 
         exit.ShouldBe(2, output);
-        output.ShouldContain("(empty) is older than this version expects (004_tool_call_protocol_version)");
+        output.ShouldContain("(empty) is older than this version expects (005_ingest_job)");
         (await ScalarAsync(database, "select count(*) from information_schema.tables where table_schema = 'public'")).ShouldBe(0);
     }
 
@@ -31,18 +31,18 @@ public sealed class SchemaGateTests(IngestCliFixture cli)
         var database = await cli.CreateDatabaseAsync();
         await using var services = IngestCliFixture.BuildServices(database, cli.DataRoot);
         services.GetRequiredService<MigrationRunner>().Run();
-        await ExecuteAsync(database, "alter table tool_call drop column protocol_version; delete from schemaversions where scriptname like '%004_%'");
+        await ExecuteAsync(database, "drop table ingest_job, ingest_worker; delete from schemaversions where scriptname like '%005_%'");
         var queries = Path.Combine(cli.DataRoot, "older-schema-queries.json");
         await File.WriteAllTextAsync(queries, """[ { "id": "q001", "query": "rabbit", "books": ["flatland"] } ]""");
 
         var (exit, output) = await IngestCliFixture.RunAsync(services, "eval", "--queries", queries);
         exit.ShouldBe(2, output);
-        output.ShouldContain("(003_tool_call) is older than this version expects (004_tool_call_protocol_version)");
-        (await ScalarAsync(database, "select count(*) from schemaversions")).ShouldBe(3);
+        output.ShouldContain("(004_tool_call_protocol_version) is older than this version expects (005_ingest_job)");
+        (await ScalarAsync(database, "select count(*) from schemaversions")).ShouldBe(4);
 
         (exit, output) = await IngestCliFixture.RunAsync(services, "index", "--book", "flatland");
         exit.ShouldBe(0, output);
-        (await ScalarAsync(database, "select count(*) from schemaversions")).ShouldBe(4);
+        (await ScalarAsync(database, "select count(*) from schemaversions")).ShouldBe(5);
     }
 
     [Fact]
@@ -51,12 +51,12 @@ public sealed class SchemaGateTests(IngestCliFixture cli)
         var database = await cli.CreateDatabaseAsync();
         await using var services = IngestCliFixture.BuildServices(database, cli.DataRoot);
         services.GetRequiredService<MigrationRunner>().Run();
-        await ExecuteAsync(database, "insert into schemaversions (scriptname, applied) values ('Library.Infrastructure.Postgres.Migrations.005_next.sql', now())");
+        await ExecuteAsync(database, "insert into schemaversions (scriptname, applied) values ('Library.Infrastructure.Postgres.Migrations.006_next.sql', now())");
 
         var (exit, output) = await IngestCliFixture.RunAsync(services, "status");
 
         exit.ShouldBe(0, output);
-        output.ShouldContain("(005_next) is newer than this version expects (004_tool_call_protocol_version)");
+        output.ShouldContain("(006_next) is newer than this version expects (005_ingest_job)");
         output.ShouldContain("flatland");
     }
 

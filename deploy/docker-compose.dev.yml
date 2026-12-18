@@ -8,7 +8,7 @@ services:
       context: ..
       dockerfile: src/Library.Mcp/Dockerfile
 
-  library-ingest:
+  library-ingest: &ingest
     pull_policy: build
     build:
       context: ..
@@ -16,3 +16,5 @@ services:
       args:
         # Only when CONVERT_IMAGE is set in .env: a conversion base built from tools/convert.Dockerfile instead of the published one.
         - CONVERT_IMAGE
+
+  library-worker: *ingest

@@ -1,10 +1,12 @@
 using System.Globalization;
+using Dapper;
 using DbUp;
 using DbUp.Engine;
 using DbUp.Engine.Output;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Library.Infrastructure.Configuration;
+using Npgsql;
 
 namespace Library.Infrastructure.Postgres;
 
@@ -24,6 +26,11 @@ public sealed partial class MigrationRunner(IOptions<LibraryOptions> options, IL
 {
     public void Run()
     {
+        // The MCP server and the worker start together, and DbUp itself does not keep two runs apart. Closing the connection frees the lock.
+        using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(options.Value.ConnectionString) { Pooling = false }.ConnectionString);
+        connection.Open();
+        connection.Execute("SELECT pg_advisory_lock(@Application, @Migrations)", new { AdvisoryLocks.Application, AdvisoryLocks.Migrations }, commandTimeout: 0);
+
         var result = Engine().PerformUpgrade();
         if (!result.Successful)
         {

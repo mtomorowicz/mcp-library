@@ -7,6 +7,7 @@ using Library.Infrastructure.Conversion.Pdf;
 using Library.Infrastructure.Eval;
 using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Models;
+using Library.Infrastructure.Pipeline;
 using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Search;
 using Library.Infrastructure.Telemetry;
@@ -28,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddTeiClients();
         services.AddSummaries();
         services.AddLibraryConversion();
+        services.AddIngestPipeline();
         return services;
     }
 
@@ -60,6 +62,12 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(SummaryOptions.Section))
             .ValidateDataAnnotations()
             .Validate(o => !o.IsConfigured || !string.IsNullOrWhiteSpace(o.Model), "Summaries:Model is required when Summaries:BaseUrl is set")
+            .ValidateOnStart();
+
+        services.AddOptions<WorkerOptions>()
+            .Bind(configuration.GetSection(WorkerOptions.Section))
+            .ValidateDataAnnotations()
+            .Validate(o => o.StaleAfterSeconds > 2 * o.PollSeconds, "Worker:StaleAfterSeconds must be more than twice Worker:PollSeconds")
             .ValidateOnStart();
 
         services.AddOptions<ChunkingOptions>()
@@ -97,6 +105,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MigrationRunner>();
         services.AddSingleton<ILibraryStore, PostgresLibraryStore>();
         services.AddSingleton<IUsageLog, PostgresUsageLog>();
+        services.AddSingleton<IIngestJobs, PostgresIngestJobs>();
+        services.AddSingleton<PipelineLock>();
         services.AddSingleton<IChunker>(sp => new HeadingChunker(sp.GetRequiredService<IOptions<ChunkingOptions>>().Value, sp.GetRequiredService<ITokenCounter>()));
         services.AddSingleton<BatchEmbedder>();
         services.AddSingleton<BookIndexer>();
@@ -164,6 +174,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => TagVocabulary.Load(sp.GetRequiredService<IOptions<SummaryOptions>>().Value.TagsFile));
         services.AddSingleton<BookSummaryEmbedder>();
         services.AddSingleton<IndexGenerator>();
+        return services;
+    }
+
+    private static IServiceCollection AddIngestPipeline(this IServiceCollection services)
+    {
+        services.AddSingleton<IngestPipeline>();
+        services.AddSingleton<BookRemover>();
+        services.AddSingleton<IngestWorker>();
         return services;
     }
 }

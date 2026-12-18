@@ -27,16 +27,23 @@ public sealed partial class BookIndexer(
     IOptions<ModelsOptions> models,
     ILogger<BookIndexer> logger)
 {
-    public async Task<IReadOnlyList<IndexReport>> IndexAsync(string? slug, bool force, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<IndexReport>> IndexAsync(string? slug, bool force, CancellationToken cancellationToken) =>
+        IndexAsync(slug is null ? null : [slug], force, progress: null, cancellationToken);
+
+    /// <param name="slugs">Only these books; null for every converted one.</param>
+    /// <param name="progress">Called with a slug and null when its turn comes, and with its report when it is done.</param>
+    public async Task<IReadOnlyList<IndexReport>> IndexAsync(IReadOnlyCollection<string>? slugs, bool force, Action<string, IndexReport?>? progress, CancellationToken cancellationToken)
     {
         var markdownRoot = Path.Combine(library.Value.DataRoot, "md");
         var reports = new List<IndexReport>();
         foreach (var (directory, manifest) in BookManifestFile.Enumerate(markdownRoot))
         {
-            if (slug is not null && !string.Equals(manifest.Book.Slug, slug, StringComparison.OrdinalIgnoreCase))
+            if (slugs?.Contains(manifest.Book.Slug, StringComparer.OrdinalIgnoreCase) == false)
             {
                 continue;
             }
+
+            progress?.Invoke(manifest.Book.Slug, null);
 
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
@@ -53,6 +60,8 @@ public sealed partial class BookIndexer(
                 Log.BookFailed(logger, ex, manifest.Book.Slug);
                 reports.Add(new IndexReport(manifest.Book.Slug, 0, 0, 0, 0, 0, System.Diagnostics.Stopwatch.GetElapsedTime(started), $"{ex.GetType().Name}: {ex.Message}"));
             }
+
+            progress?.Invoke(manifest.Book.Slug, reports[^1]);
         }
 
         return reports;

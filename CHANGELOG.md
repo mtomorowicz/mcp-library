@@ -2,6 +2,17 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
+## Unreleased
+
+### Added
+
+- A new service, `library-worker`, adds and removes books in the background, one job at a time.
+
+### Changed
+
+- Only one thing at a time writes to the shelf. `add`, `index`, `reindex`, `generate-index` and `remove` stop with a message while another of them, or the worker, is busy.
+- `remove` also takes the book out of `library://index`, where agents still saw it.
+
 ## v0.1.1 (2026-12-17)
 
 A licensing release. Search, ingest and the database work exactly as in v0.1.0, and there is nothing to change in your `.env`.

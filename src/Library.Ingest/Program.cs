@@ -1,3 +1,4 @@
+using System.CommandLine;
 using Library.Infrastructure.Configuration;
 using Library.Ingest;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,4 +19,5 @@ builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 builder.Services.Configure<ConsoleLoggerOptions>(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 
 using var host = builder.Build();
-return await IngestCli.Build(host.Services).Parse(args).InvokeAsync();
+// Long enough for the worker to stop its converter and put the job back; library-worker's stop_grace_period is longer still.
+return await IngestCli.Build(host.Services).Parse(args).InvokeAsync(new InvocationConfiguration { ProcessTerminationTimeout = TimeSpan.FromSeconds(20) });

@@ -15,17 +15,14 @@ internal static class GenerateIndexCommand
         command.Add(bookOption);
         command.Add(forceOption);
         command.SetAction(async (parseResult, cancellationToken) =>
-            await RunAsync(services, parseResult.GetValue(bookOption), parseResult.GetValue(forceOption), cancellationToken));
+            DatabaseGate.TryMigrate(services)
+                ? await PipelineGate.RunAsync(services, "generate-index", () => RunAsync(services, parseResult.GetValue(bookOption), parseResult.GetValue(forceOption), cancellationToken), cancellationToken)
+                : 2);
         return command;
     }
 
     private static async Task<int> RunAsync(IServiceProvider services, string? book, bool force, CancellationToken cancellationToken)
     {
-        if (!DatabaseGate.TryMigrate(services))
-        {
-            return 2;
-        }
-
         var generator = services.GetRequiredService<IndexGenerator>();
         IReadOnlyList<IndexGenerationReport> reports;
         try

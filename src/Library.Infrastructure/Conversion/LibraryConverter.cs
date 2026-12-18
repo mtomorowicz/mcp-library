@@ -35,18 +35,31 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
     public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, CancellationToken cancellationToken) =>
         ConvertAsync(pathOrDirectory, markdownRoot, force, dryRun, overrides: null, cancellationToken);
 
-    /// <param name="dryRun">Plan only: every file is hashed and probed and reported, but nothing is converted or written.</param>
-    /// <param name="overrides">Slug, title or authors fixed by hand; only for a single file, whose own metadata they replace.</param>
-    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, BookOverrides? overrides, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ConversionReport>> ConvertAsync(string pathOrDirectory, string markdownRoot, bool force, bool dryRun, BookOverrides? overrides, CancellationToken cancellationToken)
     {
         if (overrides is not null && Directory.Exists(pathOrDirectory))
         {
             throw new ArgumentException("Overrides apply to one file, not to a directory", nameof(overrides));
         }
 
-        var sources = Directory.Exists(pathOrDirectory)
-            ? Directory.EnumerateFiles(pathOrDirectory).Order(StringComparer.OrdinalIgnoreCase).ToList()
-            : [pathOrDirectory];
+        return ConvertAsync(Directory.Exists(pathOrDirectory) ? SourcesIn(pathOrDirectory) : [pathOrDirectory], markdownRoot, force, dryRun, overrides, progress: null, cancellationToken);
+    }
+
+    /// <summary>The files a run over a folder takes; subfolders such as <c>raw/.incoming</c> are not books.</summary>
+    public static IReadOnlyList<string> SourcesIn(string directory) =>
+        Directory.EnumerateFiles(directory).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <param name="dryRun">Plan only: every file is hashed and probed and reported, but nothing is converted or written.</param>
+    /// <param name="overrides">Slug, title or authors fixed by hand; only for a single file, whose own metadata they replace.</param>
+    /// <param name="progress">Called with a source and null when its conversion starts, and with its report when it is done; from several threads.</param>
+    public async Task<IReadOnlyList<ConversionReport>> ConvertAsync(
+        IReadOnlyList<string> sources, string markdownRoot, bool force, bool dryRun, BookOverrides? overrides, Action<string, ConversionReport?>? progress, CancellationToken cancellationToken)
+    {
+        if (overrides is not null && sources.Count != 1)
+        {
+            throw new ArgumentException("Overrides apply to one file", nameof(overrides));
+        }
+
         Directory.CreateDirectory(markdownRoot);
 
         var shelf = force ? [] : BookManifestFile.Enumerate(markdownRoot).Select(e => e.Manifest).ToList();
@@ -72,6 +85,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             else
             {
                 reports[i] = report;
+                progress?.Invoke(sources[i], report);
             }
         }
 
@@ -87,10 +101,10 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
 
         var epubs = planned.Where(p => p.Converter.Format == BookFormat.Epub).ToList();
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = options.Value.Parallelism, CancellationToken = cancellationToken };
-        await Parallel.ForEachAsync(epubs, parallel, async (plan, ct) => reports[plan.Index] = await RunAsync(plan, markdownRoot, ct).ConfigureAwait(false)).ConfigureAwait(false);
+        await Parallel.ForEachAsync(epubs, parallel, async (plan, ct) => reports[plan.Index] = await RunAsync(plan, markdownRoot, progress, ct).ConfigureAwait(false)).ConfigureAwait(false);
         foreach (var plan in planned.Where(p => p.Converter.Format != BookFormat.Epub))
         {
-            reports[plan.Index] = await RunAsync(plan, markdownRoot, cancellationToken).ConfigureAwait(false);
+            reports[plan.Index] = await RunAsync(plan, markdownRoot, progress, cancellationToken).ConfigureAwait(false);
         }
 
         return reports.Select(r => r!).ToList();
@@ -159,7 +173,15 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
         }
     }
 
-    private async Task<ConversionReport> RunAsync(Plan plan, string markdownRoot, CancellationToken cancellationToken)
+    private async Task<ConversionReport> RunAsync(Plan plan, string markdownRoot, Action<string, ConversionReport?>? progress, CancellationToken cancellationToken)
+    {
+        progress?.Invoke(plan.Source, null);
+        var report = await ConvertOneAsync(plan, markdownRoot, cancellationToken).ConfigureAwait(false);
+        progress?.Invoke(plan.Source, report);
+        return report;
+    }
+
+    private async Task<ConversionReport> ConvertOneAsync(Plan plan, string markdownRoot, CancellationToken cancellationToken)
     {
         // Anything a malformed book can throw (XML, format, argument, Win32 from a tool that will not start) is a Failed row.
         try

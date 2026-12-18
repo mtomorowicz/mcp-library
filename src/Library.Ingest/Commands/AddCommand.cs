@@ -1,9 +1,9 @@
 using System.CommandLine;
-using Library.Core.Abstractions;
 using Library.Infrastructure;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Indexing;
+using Library.Infrastructure.Pipeline;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -64,71 +64,86 @@ internal static class AddCommand
 
     private static async Task<int> RunAsync(IServiceProvider services, IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
-        var dataRoot = services.GetRequiredService<IOptions<LibraryOptions>>().Value.DataRoot;
-        var stage = "start";
+        if (!DatabaseGate.TryMigrate(services))
+        {
+            return 2;
+        }
+
+        return await PipelineGate.RunAsync(services, "add", () => RunLockedAsync(services, paths, cancellationToken), cancellationToken);
+    }
+
+    private static async Task<int> RunLockedAsync(IServiceProvider services, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        var stage = "copy";
         try
         {
-            // Both are needed after a conversion that can take hours, so they are tried before anything is copied.
-            if (!DatabaseGate.TryMigrate(services))
-            {
-                return 2;
-            }
+            var pipeline = services.GetRequiredService<IngestPipeline>();
+            await pipeline.ProbeAsync(cancellationToken);
 
-            await services.GetRequiredService<IEmbeddingClient>().EmbedAsync(["availability probe"], cancellationToken);
-
-            stage = "copy";
-            var raw = Path.Combine(dataRoot, "raw");
+            var raw = Path.Combine(services.GetRequiredService<IOptions<LibraryOptions>>().Value.DataRoot, "raw");
             Directory.CreateDirectory(raw);
             Copy(paths, raw);
 
-            stage = "convert";
-            var converted = await services.GetRequiredService<LibraryConverter>().ConvertAsync(raw, Path.Combine(dataRoot, "md"), force: false, cancellationToken);
-            ConvertCommand.Print(converted);
-
-            stage = "index";
-            var indexed = await services.GetRequiredService<BookIndexer>().IndexAsync(null, force: false, cancellationToken);
-            if (indexed.Count > 0)
-            {
-                Console.WriteLine();
-                IndexCommand.Print(indexed);
-            }
-
-            stage = "generate-index";
-            Console.WriteLine();
-            IReadOnlyList<IndexGenerationReport> summarised = [];
-            if (services.GetRequiredService<IOptions<SummaryOptions>>().Value.IsConfigured)
-            {
-                var generator = services.GetRequiredService<IndexGenerator>();
-                summarised = await generator.GenerateAsync(null, force: false, cancellationToken);
-                if (summarised.Count > 0)
-                {
-                    GenerateIndexCommand.Print(summarised, generator.IndexPath);
-                }
-            }
-            else
-            {
-                Console.WriteLine("No summary model is configured (LITELLM_URL); summaries and tags were skipped");
-            }
+            var run = new ConsoleObserver(services.GetRequiredService<IndexGenerator>().IndexPath);
+            await pipeline.RunAsync(new IngestRequest(), run, cancellationToken);
 
             stage = "status";
             Console.WriteLine();
             await StatusCommand.PrintAsync(services, cancellationToken);
 
-            var skipped = converted.Where(r => r.Outcome == ConversionOutcome.NeedsMetadata).Select(r => $"{Path.GetFileName(r.Source)}: {r.Note}").ToList();
-            var failures = converted.Where(r => r.Outcome == ConversionOutcome.Failed).Select(r => $"{Path.GetFileName(r.Source)}: not converted: {r.Error}")
-                .Concat(indexed.Where(r => r.Error is not null).Select(r => $"{r.Slug}: not indexed: {r.Error}"))
-                .Concat(summarised.Where(GenerateIndexCommand.HasFailures).Select(r => $"{r.Slug}: summaries incomplete; run generate-index to retry"))
-                .ToList();
-            PrintList("Skipped until their metadata is given by hand:", skipped);
-            PrintList("Failed:", failures);
-            return failures.Count > 0 ? 1 : 0;
+            PrintList("Skipped until their metadata is given by hand:", run.Skipped);
+            PrintList("Failed:", run.Failures);
+            return run.Failures.Count > 0 ? 1 : 0;
         }
-        catch (Exception ex) when (ex is ServiceUnavailableException || ServiceOutage.Identify(ex, cancellationToken) is not null)
+        catch (Exception ex) when (ex is IngestStoppedException || ServiceOutage.Describe(ex, cancellationToken) is not null)
         {
-            var message = ex is ServiceUnavailableException ? ex.Message : $"{ServiceOutage.Identify(ex, cancellationToken)} is not available: {ex.Message}";
-            Console.Error.WriteLine($"add stopped at {stage}: {message}");
+            var (stoppedAt, reason) = ex is IngestStoppedException stopped ? (stopped.Stage, stopped.Message) : (stage, ServiceOutage.Describe(ex, cancellationToken)!);
+            Console.Error.WriteLine($"add stopped at {stoppedAt}: {reason}");
             Console.Error.WriteLine("Run it again once the service is back; finished work is not repeated.");
             return 2;
+        }
+    }
+
+    /// <summary>Prints each stage's table as it ends and keeps what the closing lists need.</summary>
+    private sealed class ConsoleObserver(string indexPath) : IIngestObserver
+    {
+        public List<string> Skipped { get; } = [];
+
+        public List<string> Failures { get; } = [];
+
+        public void Converted(IReadOnlyList<ConversionReport> reports)
+        {
+            ConvertCommand.Print(reports);
+            Skipped.AddRange(reports.Where(r => r.Outcome == ConversionOutcome.NeedsMetadata).Select(r => $"{Path.GetFileName(r.Source)}: {r.Note}"));
+            Failures.AddRange(reports.Where(r => r.Outcome == ConversionOutcome.Failed).Select(r => $"{Path.GetFileName(r.Source)}: not converted: {r.Error}"));
+        }
+
+        public void Indexed(IReadOnlyList<IndexReport> reports)
+        {
+            if (reports.Count > 0)
+            {
+                Console.WriteLine();
+                IndexCommand.Print(reports);
+            }
+
+            Failures.AddRange(reports.Where(r => r.Error is not null).Select(r => $"{r.Slug}: not indexed: {r.Error}"));
+        }
+
+        public void Summarised(IReadOnlyList<IndexGenerationReport>? reports)
+        {
+            Console.WriteLine();
+            if (reports is null)
+            {
+                Console.WriteLine("No summary model is configured (LITELLM_URL); summaries and tags were skipped");
+                return;
+            }
+
+            if (reports.Count > 0)
+            {
+                GenerateIndexCommand.Print(reports, indexPath);
+            }
+
+            Failures.AddRange(reports.Where(GenerateIndexCommand.HasFailures).Select(r => $"{r.Slug}: summaries incomplete; run generate-index to retry"));
         }
     }
 

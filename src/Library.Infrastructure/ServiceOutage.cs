@@ -14,6 +14,12 @@ public static class ServiceOutage
     public const string Database = "the database";
     public const string ModelServer = "the embedding server";
 
+    /// <summary>One sentence about a lost service; null when the error is none.</summary>
+    public static string? Describe(Exception exception, CancellationToken cancellationToken) =>
+        exception is ServiceUnavailableException ? exception.Message
+        : Identify(exception, cancellationToken) is { } service ? $"{service} is not available: {exception.Message}"
+        : null;
+
     /// <summary>Names the service behind a lost connection; null when the error belongs to the book being processed or to a cancelled run.</summary>
     public static string? Identify(Exception exception, CancellationToken cancellationToken)
     {

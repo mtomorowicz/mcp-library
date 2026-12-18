@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Infrastructure.Configuration;
@@ -52,7 +53,12 @@ public sealed partial class IndexGenerator(
 
     private TagVocabulary? vocabulary;
 
-    public async Task<IReadOnlyList<IndexGenerationReport>> GenerateAsync(string? slug, bool force, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<IndexGenerationReport>> GenerateAsync(string? slug, bool force, CancellationToken cancellationToken) =>
+        GenerateAsync(slug is null ? null : [slug], force, progress: null, cancellationToken);
+
+    /// <param name="slugs">Only these books are reported on and forced; null for every indexed one.</param>
+    /// <param name="progress">Called with a slug and null when its turn comes, and with its report when it is done.</param>
+    public async Task<IReadOnlyList<IndexGenerationReport>> GenerateAsync(IReadOnlyCollection<string>? slugs, bool force, Action<string, IndexGenerationReport?>? progress, CancellationToken cancellationToken)
     {
         if (!summaries.Value.IsConfigured)
         {
@@ -61,7 +67,7 @@ public sealed partial class IndexGenerator(
 
         vocabulary ??= TagVocabulary.Load(summaries.Value.TagsFile);
         var indexed = (await store.ListBooksAsync(null, null, cancellationToken).ConfigureAwait(false)).Where(b => b.IndexedAt is not null).ToList();
-        var books = indexed.Where(b => slug is null || string.Equals(b.Slug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
+        var books = indexed.Where(b => slugs is null || slugs.Contains(b.Slug, StringComparer.OrdinalIgnoreCase)).ToList();
         if (books.Count == 0)
         {
             return [];
@@ -72,13 +78,15 @@ public sealed partial class IndexGenerator(
         var lines = new List<string>();
         foreach (var book in books)
         {
+            progress?.Invoke(book.Slug, null);
             var (report, line) = await SummariseBookAsync(book, force, cancellationToken).ConfigureAwait(false);
             reports.Add(report);
             lines.Add(line);
+            progress?.Invoke(book.Slug, report);
         }
 
-        // Only the requested book is regenerated, but the shelf file always covers every book.
-        if (slug is not null)
+        // Only the requested books are regenerated, but the shelf file always covers every book.
+        if (slugs is not null)
         {
             foreach (var other in indexed.Where(b => !books.Contains(b)))
             {
@@ -89,6 +97,39 @@ public sealed partial class IndexGenerator(
         await WriteIndexAsync(lines, cancellationToken).ConfigureAwait(false);
         return reports;
     }
+
+    /// <summary>Takes a removed book out of the files agents read through <c>library://index</c>; works without a summary model.</summary>
+    public async Task ForgetAsync(string slug, CancellationToken cancellationToken)
+    {
+        // File.Delete accepts a missing file but not a missing folder, and a shelf without a summary model has none.
+        foreach (var path in new[] { BookPagePath(slug), Path.Combine(BookCacheDirectory, slug + ".json") }.Where(File.Exists))
+        {
+            File.Delete(path);
+        }
+
+        if (!File.Exists(IndexPath))
+        {
+            return;
+        }
+
+        var lines = (await File.ReadAllTextAsync(IndexPath, cancellationToken).ConfigureAwait(false)).Split('\n');
+        var kept = lines.Where(l => !IsShelfLineOf(slug, l)).ToList();
+        if (kept.Count == lines.Length)
+        {
+            return;
+        }
+
+        var books = kept.Count(l => l.StartsWith("- ", StringComparison.Ordinal));
+        var text = BookCount().Replace(string.Join('\n', kept), string.Create(CultureInfo.InvariantCulture, $"; {books} books -->"), 1);
+        await WriteAtomicAsync(IndexPath, text, cancellationToken).ConfigureAwait(false);
+    }
+
+    // BookPage.ShelfLine: "- slug [tags] — summary", without the brackets when the book has no tags.
+    private static bool IsShelfLineOf(string slug, string line) =>
+        line.StartsWith($"- {slug} [", StringComparison.Ordinal) || line.StartsWith($"- {slug} — ", StringComparison.Ordinal);
+
+    [GeneratedRegex(@"; \d+ books -->")]
+    private static partial Regex BookCount();
 
     private async Task<(IndexGenerationReport Report, string Line)> SummariseBookAsync(Book book, bool force, CancellationToken cancellationToken)
     {
