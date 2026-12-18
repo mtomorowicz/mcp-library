@@ -1,0 +1,48 @@
+@using Library.Web.Reading
+@inject Covers Covers
+
+@* Decoration: the title always stands next to it as text. *@
+<span class="cover @Class" aria-hidden="true">
+    @if (url is not null)
+    {
+        <img src="@url" alt="" loading="lazy" decoding="async" />
+    }
+    else
+    {
+        @((MarkupString)DrawnCover.Svg(Slug))
+        @if (Title is not null)
+        {
+            <span class="print @(DrawnCover.HasDarkTitle(Slug) ? "dark" : null) @Size">
+                <span>@Short</span>
+                <small>@Author</small>
+            </span>
+        }
+    }
+</span>
+
+@code {
+    private string? url;
+
+    [Parameter, EditorRequired]
+    public string Slug { get; set; } = "";
+
+    /// <summary>Printed on a drawn cover; null where the cover is too small to read.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<string> Authors { get; set; } = [];
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>The subtitle stays off the cover.</summary>
+    private string Short => Title!.IndexOf(": ", StringComparison.Ordinal) is > 2 and var colon ? Title[..colon] : Title;
+
+    /// <summary>Small enough for the longest word to stay in one piece.</summary>
+    private string Size => (Short.Length, Short.Split(' ', '-').Max(w => w.Length)) switch { (< 16, < 9) => "big", (< 42, < 13) => "", _ => "small" };
+
+    private string? Author => Authors.Count switch { 0 => null, 1 => Authors[0], _ => $"{Authors[0]} and others" };
+
+    protected override void OnParametersSet() => url = Covers.UrlOf(Slug);
+}

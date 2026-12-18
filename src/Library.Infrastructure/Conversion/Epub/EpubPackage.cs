@@ -61,7 +61,7 @@ public sealed class EpubPackage
         ZipFile.ExtractToDirectory(Path, directory, overwriteFiles: true);
     }
 
-    private static string ReadOpfPath(ZipArchive zip)
+    internal static string ReadOpfPath(ZipArchive zip)
     {
         var container = LoadXml(zip, "META-INF/container.xml");
         return container.Descendants(Container + "rootfile").FirstOrDefault()?.Attribute("full-path")?.Value
@@ -204,14 +204,14 @@ public sealed class EpubPackage
         return nodes;
     }
 
-    private static XDocument LoadXml(ZipArchive zip, string entryName)
+    internal static XDocument LoadXml(ZipArchive zip, string entryName)
     {
         var entry = zip.GetEntry(entryName) ?? throw new InvalidDataException($"EPUB entry {entryName} is missing");
         using var stream = entry.Open();
         return XDocument.Load(stream, LoadOptions.None);
     }
 
-    private static string DirectoryOf(string entryName)
+    internal static string DirectoryOf(string entryName)
     {
         var slash = entryName.LastIndexOf('/');
         return slash < 0 ? "" : entryName[..(slash + 1)];

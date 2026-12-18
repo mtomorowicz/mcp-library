@@ -67,8 +67,8 @@ public sealed class IngestCliFixture : IAsyncLifetime
         services.AddSingleton<IRerankClient, OverlapRerankClient>();
         services.RemoveAll<IChatCompletionClient>();
         services.AddSingleton<IChatCompletionClient, TitleEchoChatClient>();
-        services.RemoveAll<IGpuProbe>();
-        services.AddSingleton<IGpuProbe>(new FakeGpuProbe());
+        services.RemoveAll<IHardwareProbe>();
+        services.AddSingleton<IHardwareProbe>(new FakeHardwareProbe());
         configure?.Invoke(services);
         return services.BuildServiceProvider();
     }
@@ -134,11 +134,11 @@ public sealed class IngestCliFixture : IAsyncLifetime
     }
 
     /// <summary>One card, so that no test starts the real nvidia-smi.</summary>
-    internal sealed class FakeGpuProbe : IGpuProbe
+    internal sealed class FakeHardwareProbe : IHardwareProbe
     {
         public static readonly Gpu Card = new(0, "GPU-11111111-1111-1111-1111-111111111111", "Test card", 24576, 4091, 20, 45);
 
-        public Task<GpuReport> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(new GpuReport(DateTimeOffset.UtcNow, [Card]));
+        public Task<HardwareReport> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(new HardwareReport(DateTimeOffset.UtcNow, [Card]));
     }
 
     /// <summary>Scores a document by how many query words it contains, so the rerank step is deterministic and needs no GPU.</summary>

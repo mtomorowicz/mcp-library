@@ -7,12 +7,28 @@
 <h1>Add books</h1>
 <form class="drop" data-upload="@UploadEndpoint.Path">
     <AntiforgeryToken />
-    <p><label for="files">Drop EPUB or PDF files here, or choose them</label></p>
+    <svg class="pages" viewBox="0 0 160 110" aria-hidden="true" focusable="false">
+        <rect x="22" y="26" width="52" height="70" rx="6" transform="rotate(-14 48 61)" />
+        <rect x="86" y="26" width="52" height="70" rx="6" transform="rotate(14 112 61)" />
+        <rect x="52" y="14" width="56" height="76" rx="6" />
+        <path d="M64 34h32M64 46h32M64 58h20" />
+    </svg>
+    <p class="call">Drop EPUB or PDF files here</p>
     <input id="files" type="file" name="files" multiple accept=".epub,.pdf,application/epub+zip,application/pdf" />
+    <label class="button" for="files">Choose files</label>
     <p class="hint">Up to @Options.Value.MaxUploadMb MB each. An EPUB gives better text than a PDF of the same book.</p>
     <progress max="1" value="0" aria-label="Upload" hidden></progress>
     <div data-upload-result role="status"></div>
 </form>
 
-<h2>Progress</h2>
+<section class="load" aria-labelledby="load-title">
+    <header>
+        <h2 id="load-title">Under the hood</h2>
+        <p class="hint">The whole machine, with everything that runs on it, not only this library.</p>
+    </header>
+    @* load-chart.js draws in here; Blazor must leave that alone when it updates the page. *@
+    <load-chart data-source="@LoadEndpoint.Path" data-permanent><p class="hint">Waiting for a reading…</p></load-chart>
+</section>
+
+<h2>Jobs</h2>
 <JobList @rendermode="InteractiveServer" />

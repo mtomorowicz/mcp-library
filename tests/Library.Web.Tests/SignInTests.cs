@@ -130,5 +130,27 @@ public sealed partial class SignInTests(WebFixture web)
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex Parameter();
 
+    /// <summary>The sign-in page comes in the visitor's colours and letters already.</summary>
+    [Theory]
+    [InlineData(null, "dark")]
+    [InlineData("library-theme=light", "light")]
+    [InlineData("library-theme=\"><script>", "dark")]
+    public async Task The_colours_come_from_a_cookie(string? cookie, string theme)
+    {
+        using var browser = web.Factory.CreateBrowser();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/login");
+        if (cookie is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Cookie", cookie);
+        }
+
+        using var page = await browser.SendAsync(request);
+        (await page.Content.ReadAsStringAsync()).ShouldContain($"<html lang=\"en\" data-theme=\"{theme}\">");
+
+        using var font = await browser.GetAsync("/fonts/figtree-latin.woff2");
+        font.StatusCode.ShouldBe(HttpStatusCode.OK);
+        font.Content.Headers.ContentType!.MediaType.ShouldBe("font/woff2");
+    }
+
     private static bool IsStaticFile(string path) => Path.HasExtension(path) && !path.StartsWith("/_blazor", StringComparison.Ordinal);
 }

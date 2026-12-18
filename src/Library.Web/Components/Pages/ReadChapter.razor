@@ -12,7 +12,19 @@
 
 <PageTitle>@chapter.Title · @book.Title · Library</PageTitle>
 
-<p class="by"><a href="/books/@book.Slug">@book.Title</a>, ch. @chapter.Ordinal</p>
+<div class="read-progress" aria-hidden="true"></div>
+<div class="reader">
+<aside>
+    <a class="back" href="/books/@book.Slug"><BookCover Slug="@book.Slug" /><span>@book.Title</span></a>
+    <ol>
+        @foreach (var entry in chapters)
+        {
+            <li><a href="/books/@book.Slug/@entry.Ordinal" aria-current="@(entry.Ordinal == Ordinal ? "page" : null)">@entry.Title</a></li>
+        }
+    </ol>
+</aside>
+<div>
+<p class="by crumb"><a href="/books/@book.Slug">@book.Title</a>, ch. @chapter.Ordinal</p>
 <h1>@chapter.Title</h1>
 @if (html is null)
 {
@@ -33,6 +45,8 @@ else
         <a href="/books/@book.Slug/@next.Ordinal" rel="next">@next.Title →</a>
     }
 </nav>
+</div>
+</div>
 
 @code {
     private Book? book;

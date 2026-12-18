@@ -1,16 +1,50 @@
 @page "/"
 @inject ILibraryStore Store
 @inject TagVocabulary Vocabulary
+@inject Library.Web.Reading.Covers Covers
 
 <PageTitle>Shelf · Library</PageTitle>
 
-<h1>Shelf</h1>
 @if (all.Count == 0)
 {
-    <p class="card">No books yet. <a href="/add">Add the first ones</a>.</p>
+    <section class="empty">
+        <h1>An empty shelf</h1>
+        <p>No books yet. Drop in an EPUB or a PDF, and you and your agent can search it.</p>
+        <a class="button" href="/add">Add the first ones</a>
+    </section>
     return;
 }
 
+@if (!Filtered)
+{
+    <section class="hero">
+        <div>
+            <h1>What are you looking&nbsp;for?</h1>
+            <form action="/search" method="get" class="ask">
+                <Icon Name="search" />
+                <input type="search" name="q" placeholder="Ask a question or name a topic" aria-label="Question or topic" required />
+                <button>Search</button>
+            </form>
+            <p class="hint">The same passages your agent gets, out of @Show.Count(all.Count, "book") and @Show.Count(counts.Values.Sum(c => c.Chapters), "chapter").</p>
+        </div>
+        <div class="fan" aria-hidden="true">
+            @foreach (var book in fan)
+            {
+                <BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
+            }
+        </div>
+    </section>
+}
+
+<div class="shelf-head">
+@if (Filtered)
+{
+    <h1>@(string.IsNullOrWhiteSpace(Tag) ? "Shelf" : Tag)</h1>
+}
+else
+{
+    <h2>On the shelf</h2>
+}
 <form method="get" class="filter" data-enhance>
     <input type="search" name="q" value="@Q" placeholder="Title or author" aria-label="Title or author" />
     <select name="tag" aria-label="Subject">
@@ -25,44 +59,46 @@
             </optgroup>
         }
     </select>
-    <button>Filter</button>
+    <button class="plain">Filter</button>
     @if (Filtered)
     {
         <a href="/">Show all</a>
     }
 </form>
+</div>
+<nav class="chips" aria-label="Common subjects">
+    @foreach (var (tag, count) in tags.SelectMany(g => g).OrderByDescending(t => t.Count).Take(12))
+    {
+        <a class="tag @(tag == Tag ? "active" : null)" href="/?tag=@Uri.EscapeDataString(tag)">@tag <span>@count</span></a>
+    }
+</nav>
 <p class="hint">@(Filtered ? $"{shown.Count} of {Show.Count(all.Count, "book")}" : Show.Count(all.Count, "book"))</p>
 
 <ul class="books">
     @foreach (var book in shown)
     {
-        <li class="card">
-            <h2><a href="/books/@book.Slug">@book.Title</a></h2>
-            <p class="by">@string.Join(", ", book.Authors)</p>
-            @if (!string.IsNullOrWhiteSpace(book.Summary))
+        <li>
+            <a href="/books/@book.Slug">
+                <span class="stand">
+                    <BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
+                    <span class="peek">
+                        @if (!string.IsNullOrWhiteSpace(book.Summary))
+                        {
+                            <span>@book.Summary</span>
+                        }
+                        @if (counts.GetValueOrDefault(book.Slug) is { IndexedAt: not null } index)
+                        {
+                            <small>@Show.Count(index.Chapters, "chapter") · @Show.Count(index.Chunks, "chunk") · @book.Language</small>
+                        }
+                    </span>
+                </span>
+                <strong>@book.Title</strong>
+            </a>
+            <p class="by">@string.Join(", ", book.Authors)@(book.Year is null ? "" : $" · {book.Year}")</p>
+            @if (counts.GetValueOrDefault(book.Slug) is not { IndexedAt: not null })
             {
-                <p>@book.Summary</p>
+                <span class="badge warn">not indexed yet</span>
             }
-            <p class="facts">
-                @if (book.Year is not null)
-                {
-                    <span>@book.Year</span>
-                }
-                <span>@book.Language</span>
-                @if (counts.GetValueOrDefault(book.Slug) is { IndexedAt: not null } index)
-                {
-                    <span>@Show.Count(index.Chapters, "chapter")</span>
-                    <span>@Show.Count(index.Chunks, "chunk")</span>
-                }
-                else
-                {
-                    <span class="badge warn">not indexed yet</span>
-                }
-                @foreach (var tag in book.Tags)
-                {
-                    <a class="tag" href="/?tag=@Uri.EscapeDataString(tag)">@tag</a>
-                }
-            </p>
         </li>
     }
 </ul>
@@ -70,6 +106,7 @@
 @code {
     private IReadOnlyList<Book> all = [];
     private IReadOnlyList<Book> shown = [];
+    private IReadOnlyList<Book> fan = [];
     private Dictionary<string, BookIndexStatus> counts = [];
     private List<IGrouping<string, (string Tag, int Count)>> tags = [];
 
@@ -85,6 +122,8 @@
     {
         all = await Store.ListBooksAsync(null, null, default);
         shown = Filtered ? await Store.ListBooksAsync(Q, Tag, default) : all;
+        // Photographed covers first: they make the better picture.
+        fan = Filtered ? [] : all.OrderByDescending(b => Covers.UrlOf(b.Slug) is not null).ThenBy(b => b.Id).Take(5).ToList();
         counts = (await Store.GetIndexStatusAsync(default)).ToDictionary(s => s.Slug, StringComparer.Ordinal);
         tags = all.SelectMany(b => b.Tags)
             .GroupBy(t => t, StringComparer.Ordinal)

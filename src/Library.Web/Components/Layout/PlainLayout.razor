@@ -1,5 +1,12 @@
 @inherits LayoutComponentBase
 
-<main class="narrow">
+@* Patterns only: somebody who is not signed in must not learn which books are here. *@
+<div class="collage" aria-hidden="true">
+    @foreach (var seed in Enumerable.Range(0, 28))
+    {
+        <span class="cover">@((MarkupString)Library.Web.Reading.DrawnCover.Svg($"collage-{seed}"))</span>
+    }
+</div>
+<main class="door">
     @Body
 </main>

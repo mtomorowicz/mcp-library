@@ -149,8 +149,8 @@ public sealed class InitCommandTests(IngestCliFixture cli) : IDisposable
     {
         await using var blind = IngestCliFixture.BuildServices("", "", s =>
         {
-            s.RemoveAll<IGpuProbe>();
-            s.AddSingleton<IGpuProbe>(new NoGpu());
+            s.RemoveAll<IHardwareProbe>();
+            s.AddSingleton<IHardwareProbe>(new NoGpu());
         });
 
         var (exit, output) = await IngestCliFixture.RunAsync(blind, "gpus");
@@ -170,8 +170,8 @@ public sealed class InitCommandTests(IngestCliFixture cli) : IDisposable
         .Select(l => l.Split('=', 2))
         .ToDictionary(p => p[0], p => p[1]);
 
-    private sealed class NoGpu : IGpuProbe
+    private sealed class NoGpu : IHardwareProbe
     {
-        public Task<GpuReport> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(new GpuReport(DateTimeOffset.UtcNow, []));
+        public Task<HardwareReport> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(new HardwareReport(DateTimeOffset.UtcNow, []));
     }
 }

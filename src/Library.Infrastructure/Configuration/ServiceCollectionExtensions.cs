@@ -140,7 +140,8 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton<ProcessRunner>();
         services.AddSingleton<PdfText>();
-        services.AddSingleton<IGpuProbe>(sp => new NvidiaSmi(sp.GetRequiredService<ProcessRunner>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<NvidiaSmi>>()));
+        services.AddSingleton<IHardwareProbe>(sp => new HardwareProbe(
+            new NvidiaSmi(sp.GetRequiredService<ProcessRunner>(), sp.GetRequiredService<ILogger<NvidiaSmi>>()), new ProcFs(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IConverter, EpubConverter>();
         services.AddSingleton<IConverter, MarkerConverter>();
         services.AddSingleton<LibraryConverter>();

@@ -88,9 +88,11 @@ Now ask it something your books know. Any other client that speaks MCP over Stre
 `http://<server>:8322`, behind the one password in `.env`:
 
 - **Search** shows the passages your agent would get, and opens the chapter at the hit.
-- **Shelf** lists the books with their subjects and summaries. A book's page has its chapters to read, and removes the book.
-- **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
+- **Shelf** shows the books by cover, with their subjects and summaries. A PDF, or an EPUB without a cover, gets a drawn one. A book's page has its chapters to read, and removes the book.
+- **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is next to a live chart of CPU and GPU load, and asks for the title when a PDF does not carry one.
 - **Status** says which part is down, what the GPUs are doing, and how to connect an agent.
+
+The half-filled circle at the top switches between the dark and the light theme.
 
 It speaks plain HTTP, like the rest of the stack, so keep it on a network you trust.
 
@@ -253,13 +255,20 @@ These run from their publishers' own images.
 | [Prometheus](https://prometheus.io) | metrics, optional | Apache-2.0 |
 | [Grafana](https://grafana.com/oss/grafana/) | dashboard, optional | AGPL-3.0 |
 
+### Fonts, in the web UI
+
+| Component | Used for | Licence |
+|---|---|---|
+| [Bodoni Moda](https://github.com/indestructible-type/Bodoni) | titles | OFL-1.1 |
+| [Figtree](https://github.com/erikdkennedy/figtree) | the rest of the interface; the text of a book uses a font of your device | OFL-1.1 |
+
 ### Libraries
 
-Both applications are built with [.NET](https://github.com/dotnet/runtime) and open-source libraries, and marker brings its own Python packages. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists every one with its licence; it is also in both images, under `/licenses`.
+The three images are built with [.NET](https://github.com/dotnet/runtime) and open-source libraries, and marker brings its own Python packages. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists every one with its licence; it is also in each image, under `/licenses`.
 
 The EPUB test fixtures are public-domain books from [Project Gutenberg](https://www.gutenberg.org).
 
-The ingest image is built on Debian 12 (`python:3.11-slim-bookworm`) and the server image on Ubuntu 24.04 (Microsoft's `aspnet:10.0`). Their system packages come under many licences, the GPL and LGPL among them. Inside an image, `dpkg-query -W` lists the packages and `/usr/share/doc/<package>/copyright` holds each licence.
+The ingest image is built on Debian 12 (`python:3.11-slim-bookworm`) and the images of the MCP server and the web UI on Ubuntu 24.04 (Microsoft's `aspnet:10.0`). Their system packages come under many licences, the GPL and LGPL among them. Inside an image, `dpkg-query -W` lists the packages and `/usr/share/doc/<package>/copyright` holds each licence.
 
 ## License
 

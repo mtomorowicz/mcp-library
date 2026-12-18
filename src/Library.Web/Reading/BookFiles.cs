@@ -13,10 +13,18 @@ internal sealed class BookFiles(IOptions<LibraryOptions> library)
 
     private string Markdown => Path.Combine(library.Value.DataRoot, "md");
 
+    public string? FindManifest(string slug) => Find(Markdown, slug, BookManifestFile.FileName);
+
+    /// <returns>Where the file that the book was converted from belongs, whether or not it is still there.</returns>
+    public string? FindSource(string manifest) =>
+        BookManifestFile.TryRead(manifest)?.Book.SourceFile is { Length: > 0 } name && Path.GetFileName(name) == name && name[0] != '.'
+            ? Path.Combine(library.Value.DataRoot, "raw", name)
+            : null;
+
     /// <returns>The Markdown of a chapter without its front matter and title, or null when there is no such file.</returns>
     public async Task<string?> ReadChapterAsync(string slug, int ordinal, CancellationToken cancellationToken)
     {
-        var chapter = Find(Markdown, slug, BookManifestFile.FileName) is { } manifest
+        var chapter = FindManifest(slug) is { } manifest
             ? BookManifestFile.TryRead(manifest)?.Chapters.FirstOrDefault(c => c.Ordinal == ordinal)
             : null;
         if (chapter is null || Find(Path.Combine(Markdown, slug), chapter.RelativePath) is not { } path)

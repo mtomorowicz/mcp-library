@@ -116,7 +116,7 @@ public sealed class JobPagesTests(WebFixture web) : IAsyncLifetime
         var id = await Jobs.EnqueueAsync(IngestJobKind.Add, new IngestJobPayload { Files = ["a.epub", "b.pdf"] }, CancellationToken.None);
         (await PageAsync("/add")).ShouldContain("library-worker, is not running");
 
-        await Jobs.BeatWorkerAsync("1.0.0", starting: true, new GpuReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
+        await Jobs.BeatWorkerAsync("1.0.0", starting: true, new HardwareReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
         await Jobs.ClaimAsync(CancellationToken.None);
         await Jobs.BeatAsync(id, new IngestProgress([new("a.epub", IngestBookState.Indexing), new("b.pdf", IngestBookState.Converting)]), CancellationToken.None);
 

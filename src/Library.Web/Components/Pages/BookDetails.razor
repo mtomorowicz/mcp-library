@@ -10,7 +10,11 @@
 
 <PageTitle>@book.Title · Library</PageTitle>
 
-<h1>@book.Title</h1>
+<div class="backdrop" aria-hidden="true"><BookCover Slug="@book.Slug" /></div>
+<section class="title">
+<BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
+<div>
+<h1 class="@(book.Title.Length > 48 ? "long" : null)">@book.Title</h1>
 <p class="by">@string.Join(", ", book.Authors)</p>
 <p class="facts">
     @if (book.Year is not null)
@@ -38,11 +42,20 @@
     </details>
 }
 
-<form action="/search" method="get" class="filter">
-    <input type="hidden" name="book" value="@book.Slug" />
-    <input type="search" name="q" placeholder="Search in this book" aria-label="Search in this book" required />
-    <button>Search</button>
-</form>
+<div class="actions">
+    @if (chapters.FirstOrDefault(c => !c.Skip) is { } first)
+    {
+        <a class="button" href="/books/@book.Slug/@first.Ordinal"><Icon Name="read" />Start reading</a>
+    }
+    <form action="/search" method="get" class="ask small">
+        <Icon Name="search" />
+        <input type="hidden" name="book" value="@book.Slug" />
+        <input type="search" name="q" placeholder="Search in this book" aria-label="Search in this book" required />
+        <button>Search</button>
+    </form>
+</div>
+</div>
+</section>
 
 <h2>Chapters</h2>
 <ol class="chapters">

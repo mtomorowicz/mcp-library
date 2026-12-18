@@ -14,7 +14,7 @@ public sealed partial class StatusTests(WebFixture web)
     public async Task A_running_stack_is_shown_as_running()
     {
         await using var factory = new WebFactory(web.ConnectionString, web.DataRoot, web.Models);
-        await factory.Services.GetRequiredService<IIngestJobs>().BeatWorkerAsync("9.9.9", starting: true, new GpuReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
+        await factory.Services.GetRequiredService<IIngestJobs>().BeatWorkerAsync("9.9.9", starting: true, new HardwareReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
         using var browser = await factory.SignedInAsync();
 
         var html = await browser.GetStringAsync("/status");
@@ -71,7 +71,7 @@ public sealed partial class StatusTests(WebFixture web)
         using (var early = await browser.GetAsync("/"))
         {
             early.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
-            (await early.Content.ReadAsStringAsync()).ShouldContain("this release needs 006_ingest_worker_gpus");
+            (await early.Content.ReadAsStringAsync()).ShouldContain("this release needs 006_ingest_worker_hardware");
         }
 
         States(await browser.GetStringAsync("/status"))["schema"].ShouldBe("down");
@@ -92,7 +92,7 @@ public sealed partial class StatusTests(WebFixture web)
         (await browser.GetStringAsync("/status")).ShouldContain("Has never started.");
 
         var jobs = factory.Services.GetRequiredService<IIngestJobs>();
-        await jobs.BeatWorkerAsync("1.0.0", starting: true, new GpuReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
+        await jobs.BeatWorkerAsync("1.0.0", starting: true, new HardwareReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
         await jobs.EnqueueAsync(IngestJobKind.Remove, new IngestJobPayload { Slug = "x" }, CancellationToken.None);
         await WebFixture.ExecuteAsync(database, "UPDATE ingest_worker SET heartbeat_at = now() - interval '5 minutes'");
 
@@ -127,7 +127,7 @@ public sealed partial class StatusTests(WebFixture web)
             new(0, "GPU-11111111-1111-1111-1111-111111111111", "First card", 16303, 4121, 1, 38),
             new(1, "GPU-22222222-2222-2222-2222-222222222222", "Second card", 24576, 4091, null, null),
         ];
-        await jobs.BeatWorkerAsync("1.0.0", starting: true, new GpuReport(DateTimeOffset.UtcNow.AddSeconds(-10), gpus), CancellationToken.None);
+        await jobs.BeatWorkerAsync("1.0.0", starting: true, new HardwareReport(DateTimeOffset.UtcNow.AddSeconds(-10), gpus), CancellationToken.None);
 
         var fresh = await GpusAsync();
         fresh.ShouldContain("4.0 GB of 15.9 GB");
@@ -141,13 +141,13 @@ public sealed partial class StatusTests(WebFixture web)
         fresh.Split("search and ranking models").Length.ShouldBe(2, "only the card in the setting is marked");
         fresh.IndexOf("search and ranking models", StringComparison.Ordinal).ShouldBeGreaterThan(fresh.IndexOf("Second card", StringComparison.Ordinal));
 
-        await jobs.BeatWorkerAsync("1.0.0", starting: false, new GpuReport(DateTimeOffset.UtcNow.AddMinutes(-7), gpus), CancellationToken.None);
+        await jobs.BeatWorkerAsync("1.0.0", starting: false, new HardwareReport(DateTimeOffset.UtcNow.AddMinutes(-7), gpus), CancellationToken.None);
         var stale = await GpusAsync();
         stale.ShouldContain("This reading is old");
         stale.ShouldContain("7 minutes ago");
         stale.ShouldContain("First card");
 
-        await jobs.BeatWorkerAsync("1.0.0", starting: false, new GpuReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
+        await jobs.BeatWorkerAsync("1.0.0", starting: false, new HardwareReport(DateTimeOffset.UtcNow, []), CancellationToken.None);
         (await GpusAsync()).ShouldContain("No GPU visible.");
     }
 

@@ -21,7 +21,7 @@ public sealed class SchemaGateTests(IngestCliFixture cli)
         var (exit, output) = await IngestCliFixture.RunAsync(services, args);
 
         exit.ShouldBe(2, output);
-        output.ShouldContain("(empty) is older than this version expects (006_ingest_worker_gpus)");
+        output.ShouldContain("(empty) is older than this version expects (006_ingest_worker_hardware)");
         (await ScalarAsync(database, "select count(*) from information_schema.tables where table_schema = 'public'")).ShouldBe(0);
     }
 
@@ -37,7 +37,7 @@ public sealed class SchemaGateTests(IngestCliFixture cli)
 
         var (exit, output) = await IngestCliFixture.RunAsync(services, "eval", "--queries", queries);
         exit.ShouldBe(2, output);
-        output.ShouldContain("(004_tool_call_protocol_version) is older than this version expects (006_ingest_worker_gpus)");
+        output.ShouldContain("(004_tool_call_protocol_version) is older than this version expects (006_ingest_worker_hardware)");
         (await ScalarAsync(database, "select count(*) from schemaversions")).ShouldBe(4);
 
         (exit, output) = await IngestCliFixture.RunAsync(services, "index", "--book", "flatland");
@@ -56,7 +56,7 @@ public sealed class SchemaGateTests(IngestCliFixture cli)
         var (exit, output) = await IngestCliFixture.RunAsync(services, "status");
 
         exit.ShouldBe(0, output);
-        output.ShouldContain("(007_next) is newer than this version expects (006_ingest_worker_gpus)");
+        output.ShouldContain("(007_next) is newer than this version expects (006_ingest_worker_hardware)");
         output.ShouldContain("flatland");
     }
 

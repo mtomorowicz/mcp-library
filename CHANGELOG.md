@@ -10,7 +10,7 @@ The library gets a web UI: add books, search, read, and see what is running, wit
 
 ### Added
 
-- A web UI, `library-web`, on port 8322: add books by dropping files on the page, follow their progress, browse the shelf, remove a book, search and read, and see what is running and how busy the GPUs are. Set `WEB_PASSWORD` in `.env` to sign in; `WEB_PORT` changes the port.
+- A web UI, `library-web`, on port 8322: add books by dropping files on the page and watch them being processed, with a live chart of CPU and GPU load; browse the shelf by cover, search and read, remove a book, and see what is running. Dark by default, with a light theme. Set `WEB_PASSWORD` in `.env` to sign in; `WEB_PORT` changes the port.
 - `init` writes `.env` for a new installation, with generated passwords and token: no file to edit before the first start. `gpus` lists the GPUs with the UUIDs for the GPU setting.
 - `docker-compose.proxy.yml`, optional: the web UI and the MCP server on port 80 of one address, at `/` and `/mcp`.
 - A new service, `library-worker`, adds and removes books in the background, one job at a time.

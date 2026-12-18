@@ -12,7 +12,7 @@ internal static class GpusCommand
         var command = new Command("gpus", "List the NVIDIA GPUs that Docker can use, with the UUID for the GPU setting in .env. Needs no database: docker run --rm --gpus all <this image> gpus.");
         command.SetAction(async (_, cancellationToken) =>
         {
-            var report = await services.GetRequiredService<IGpuProbe>().ReadAsync(cancellationToken);
+            var report = await services.GetRequiredService<IHardwareProbe>().ReadAsync(cancellationToken);
             if (report.Gpus.Count == 0)
             {
                 Console.WriteLine("No GPU visible. Was the container started with --gpus all?");

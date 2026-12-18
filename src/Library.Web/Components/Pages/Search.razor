@@ -10,8 +10,13 @@
 <PageTitle>@(string.IsNullOrWhiteSpace(Q) ? "Search" : Q) · Library</PageTitle>
 
 <h1>Search</h1>
-<form method="get" class="filter" data-enhance>
-    <input type="search" name="q" value="@Q" placeholder="Ask a question or name a topic" aria-label="Question or topic" autofocus />
+<form method="get" class="question" data-enhance>
+    <div class="ask">
+        <Icon Name="search" />
+        <input type="search" name="q" value="@Q" placeholder="Ask a question or name a topic" aria-label="Question or topic" autofocus />
+        <button>Search</button>
+    </div>
+    <div class="filter">
     <select name="book" aria-label="Book">
         <option value="">All books</option>
         @foreach (var book in books)
@@ -26,7 +31,7 @@
             <option value="@tag" selected="@(tag == Tag)">@tag</option>
         }
     </select>
-    <button>Search</button>
+    </div>
 </form>
 
 @if (notice is not null)
@@ -36,6 +41,16 @@
 
 @if (outcome is null)
 {
+    if (notice is null)
+    {
+        <nav class="chips wide" aria-label="Subjects to start with">
+            @foreach (var tag in books.SelectMany(b => b.Tags).GroupBy(t => t, StringComparer.Ordinal).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(24))
+            {
+                <a class="tag" href="/search?q=@Uri.EscapeDataString(tag.Key.Replace('-', ' '))">@tag.Key.Replace('-', ' ')</a>
+            }
+        </nav>
+    }
+
     return;
 }
 
@@ -57,9 +72,12 @@
     @foreach (var hit in outcome.Hits)
     {
         <li class="card">
+            <BookCover Slug="@hit.Book" />
+            <div>
             <h2><a href="/books/@hit.Book/@hit.Chapter?chunk=@hit.ChunkOrdinal#@BookMarkdown.HitId">@hit.HeadingPath</a></h2>
             <div class="excerpt text">@((MarkupString)BookMarkdown.ToHtml(hit.Book, hit.Excerpt))</div>
-            <p class="facts"><span>@hit.Title, ch. @hit.Chapter</span><span>score @hit.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span></p>
+            <p class="facts"><span>@hit.Title, ch. @hit.Chapter</span><span class="score"><meter min="0" max="1" value="@hit.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"></meter>score @hit.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span></p>
+            </div>
         </li>
     }
 </ol>

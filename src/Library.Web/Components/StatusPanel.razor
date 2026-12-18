@@ -77,8 +77,8 @@ else
                                 <span class="badge good">search and ranking models</span>
                             }
                         </th>
-                        <td>@Show.Gigabytes(gpu.MemoryUsedMb) of @Show.Gigabytes(gpu.MemoryTotalMb)</td>
-                        <td>@Show.Figure(gpu.UtilisationPercent, " %")</td>
+                        <td><meter min="0" max="@(gpu.MemoryTotalMb ?? 1)" value="@(gpu.MemoryUsedMb ?? 0)"></meter>@Show.Gigabytes(gpu.MemoryUsedMb) of @Show.Gigabytes(gpu.MemoryTotalMb)</td>
+                        <td><meter min="0" max="100" value="@(gpu.UtilisationPercent ?? 0)"></meter>@Show.Figure(gpu.UtilisationPercent, " %")</td>
                         <td>@Show.Figure(gpu.TemperatureC, " °C")</td>
                     </tr>
                 }

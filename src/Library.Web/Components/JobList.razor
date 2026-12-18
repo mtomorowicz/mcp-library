@@ -13,7 +13,7 @@ else if (!workerUp)
 
 @if (jobs.Count == 0)
 {
-    <p class="hint">Nothing has been added or removed here yet.</p>
+    <p class="card hint">Nothing has been added or removed here yet.</p>
 }
 
 @foreach (var job in jobs)
@@ -34,6 +34,10 @@ else if (!workerUp)
                 @foreach (var book in report.Books)
                 {
                     <li data-outcome="@book.Outcome.ToString().ToLowerInvariant()">
+                        @if (book.Outcome is IngestOutcome.Added or IngestOutcome.Unchanged && book.Slug is not null)
+                        {
+                            <BookCover Slug="@book.Slug" @key="book.Slug" />
+                        }
                         <span class="file">@(book.File ?? book.Slug)</span>
                         @switch (book.Outcome)
                         {
@@ -75,9 +79,15 @@ else if (!workerUp)
             {
                 @foreach (var file in job.Payload.Files ?? [])
                 {
+                    var state = job.Progress?.Books.FirstOrDefault(b => b.File == file)?.State ?? IngestBookState.Waiting;
                     <li>
                         <span class="file">@file</span>
-                        <span>@Word(job.Progress?.Books.FirstOrDefault(b => b.File == file)?.State ?? IngestBookState.Waiting)</span>
+                        <span class="steps" aria-hidden="true">
+                            <i class="@Step(state, IngestBookState.Converting)"></i>
+                            <i class="@Step(state, IngestBookState.Indexing)"></i>
+                            <i class="@Step(state, IngestBookState.Summarising)"></i>
+                        </span>
+                        <span>@Word(state)</span>
                     </li>
                 }
             }
@@ -114,6 +124,9 @@ else if (!workerUp)
         IngestJobStatus.Failed => "bad",
         _ => "",
     };
+
+    /// <summary>The states follow each other in the order of the enum.</summary>
+    private static string? Step(IngestBookState state, IngestBookState step) => state == step ? "now" : state > step ? "done" : null;
 
     private static string Word(IngestJobStatus status) => status switch
     {

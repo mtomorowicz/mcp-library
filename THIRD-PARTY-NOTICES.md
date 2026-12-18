@@ -4,7 +4,7 @@
 
 The images of this project contain the libraries below. Each keeps its own licence; the MIT licence of this repository covers only the code written here. The conversion tools, the models and the services are in the [README](README.md#acknowledgments).
 
-Inside both images this file is under `/licenses`, and `/licenses/nuget` holds the licence and notice files that the NuGet packages themselves carry. The .NET runtime's own are in `/usr/share/dotnet`.
+Inside each image this file is under `/licenses`, and `/licenses/nuget` holds the licence and notice files that the NuGet packages themselves carry. The .NET runtime's own are in `/usr/share/dotnet`.
 
 ## NuGet packages
 
@@ -110,6 +110,15 @@ Inside both images this file is under `/licenses`, and `/licenses/nuget` holds t
 | PSF-2.0 | `typing_extensions` |
 
 Some of these bundle further libraries; their notices are inside the image, next to each package in `/usr/local/lib/python3.11/site-packages`.
+
+## Fonts, in the image of the web UI
+
+| Font | Licence | Copyright |
+|---|---|---|
+| [Bodoni Moda](https://github.com/indestructible-type/Bodoni) | OFL-1.1 | 2020 The Bodoni Moda Project Authors |
+| [Figtree](https://github.com/erikdkennedy/figtree) | OFL-1.1 | 2022 The Figtree Project Authors |
+
+The licence texts are next to the fonts, in `src/Library.Web/wwwroot/fonts` and in the image in `/app/wwwroot/fonts`.
 
 ## Licence texts of the NuGet packages
 

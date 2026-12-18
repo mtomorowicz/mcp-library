@@ -5,6 +5,15 @@ document.getElementById("components-reconnect-modal")?.addEventListener("compone
     }
 });
 
+// The server reads the cookie, so the next page comes in the right colours from the start.
+document.addEventListener("click", event => {
+    if (event.target instanceof Element && event.target.closest("[data-theme-switch]")) {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+        document.cookie = `library-theme=${root.dataset.theme}; path=/; max-age=31536000; samesite=lax`;
+    }
+});
+
 // Uploads. The listeners sit on the document because Blazor replaces the page content without loading this file again.
 const dropZone = event => event.target instanceof Element ? event.target.closest("form[data-upload]") : null;
 let uploading = false;

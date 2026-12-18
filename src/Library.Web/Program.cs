@@ -39,6 +39,9 @@ builder.Services.AddSingleton<StatusReader>();
 builder.Services.AddSingleton<UploadStore>();
 builder.Services.AddSingleton<UiUsageRecorder>();
 builder.Services.AddSingleton<BookFiles>();
+builder.Services.AddSingleton<Covers>();
+builder.Services.AddSingleton<LoadHistory>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LoadHistory>());
 
 // The container has no writable folder of its own, so the keys end with the process and a restart signs everybody out.
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -75,6 +78,8 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapSignIn();
 app.MapUpload();
 app.MapAssets();
+app.MapCovers();
+app.MapLoad();
 app.MapRazorComponents<App>()
     // SecurityHeadersMiddleware sends the whole policy; two headers would be checked one after the other.
     .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);

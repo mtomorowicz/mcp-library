@@ -1,13 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
-using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Infrastructure.Conversion;
 using Microsoft.Extensions.Logging;
 
 namespace Library.Infrastructure.Hardware;
 
-internal sealed partial class NvidiaSmi(ProcessRunner runner, TimeProvider clock, ILogger<NvidiaSmi> logger, string tool = "nvidia-smi") : IGpuProbe
+internal sealed partial class NvidiaSmi(ProcessRunner runner, ILogger<NvidiaSmi> logger, string tool = "nvidia-smi")
 {
     private static readonly string[] Arguments =
     [
@@ -20,7 +19,8 @@ internal sealed partial class NvidiaSmi(ProcessRunner runner, TimeProvider clock
 
     private string? lastProblem;
 
-    public async Task<GpuReport> ReadAsync(CancellationToken cancellationToken)
+    /// <summary>Never fails for want of a GPU or a driver: the list is empty then.</summary>
+    public async Task<IReadOnlyList<Gpu>> ReadAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<Gpu> gpus = [];
         string? problem = null;
@@ -50,7 +50,7 @@ internal sealed partial class NvidiaSmi(ProcessRunner runner, TimeProvider clock
         }
 
         lastProblem = problem;
-        return new GpuReport(clock.GetUtcNow(), gpus);
+        return gpus;
     }
 
     /// <summary>One card per line; a line that is not one is skipped.</summary>

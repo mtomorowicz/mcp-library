@@ -32,7 +32,7 @@ internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, 
     /// <summary>Null when the worker has not reported any reading.</summary>
     public GpuStatus? Gpus(IngestWorkerStatus? worker)
     {
-        if (worker?.Gpus is not { } report)
+        if (worker?.Hardware is not { } report)
         {
             return null;
         }

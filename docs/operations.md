@@ -32,7 +32,7 @@ Every long-running service has the `unless-stopped` restart policy, so with Dock
 - Only one thing at a time writes to the shelf. While the worker is busy, `add`, `index`, `reindex`, `generate-index` and `remove` stop with a message that names the job, and the other way round a job waits until the command is done.
 - A worker that is stopped puts its job back in the queue. One that was killed leaves its job to be marked as failed two minutes later; queue it again with **Try again**, since finished books are not converted twice.
 - Every restart of `library-web` signs everybody out.
-- The worker can see every GPU, through `nvidia-smi`, for the table on the Status page. It does not compute on them.
+- The worker can see every GPU, through `nvidia-smi`, for the Status page and the chart on the Add books page. It does not compute on them.
 
 ### One address without a port
 

@@ -93,5 +93,5 @@ public sealed record IngestReport(IReadOnlyList<IngestBookReport> Books, string?
     }
 }
 
-/// <param name="Gpus">Null when the worker has not reported any reading.</param>
-public sealed record IngestWorkerStatus(string Version, DateTimeOffset StartedAt, DateTimeOffset HeartbeatAt, GpuReport? Gpus);
+/// <param name="Hardware">Null when the worker has not reported any reading.</param>
+public sealed record IngestWorkerStatus(string Version, DateTimeOffset StartedAt, DateTimeOffset HeartbeatAt, HardwareReport? Hardware);

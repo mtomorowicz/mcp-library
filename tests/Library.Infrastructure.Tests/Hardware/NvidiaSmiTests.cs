@@ -38,14 +38,10 @@ public sealed class NvidiaSmiTests
     [InlineData("no-such-tool-anywhere")]
     // Present, but it refuses these arguments.
     [InlineData("dotnet")]
-    public async Task A_missing_or_failing_tool_reports_no_gpu_and_the_time(string tool)
+    public async Task A_missing_or_failing_tool_reports_no_gpu(string tool)
     {
-        var before = DateTimeOffset.UtcNow;
-        var probe = new NvidiaSmi(new ProcessRunner(NullLogger<ProcessRunner>.Instance), TimeProvider.System, NullLogger<NvidiaSmi>.Instance, tool);
+        var probe = new NvidiaSmi(new ProcessRunner(NullLogger<ProcessRunner>.Instance), NullLogger<NvidiaSmi>.Instance, tool);
 
-        var report = await probe.ReadAsync(CancellationToken.None);
-
-        report.Gpus.ShouldBeEmpty();
-        report.At.ShouldBeInRange(before, DateTimeOffset.UtcNow);
+        (await probe.ReadAsync(CancellationToken.None)).ShouldBeEmpty();
     }
 }
