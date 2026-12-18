@@ -20,6 +20,9 @@ internal sealed partial class WebFactory(string? connectionString, string dataRo
 
     private bool onSocket;
 
+    /// <summary>Replaces the fake that embeds by words.</summary>
+    public IEmbeddingClient Embeddings { get; init; } = new WordEmbeddingClient();
+
     /// <summary>Further settings, applied last.</summary>
     public Dictionary<string, string> Settings { get; } = [];
 
@@ -40,7 +43,7 @@ internal sealed partial class WebFactory(string? connectionString, string dataRo
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmbeddingClient>();
-            services.AddSingleton<IEmbeddingClient, WordEmbeddingClient>();
+            services.AddSingleton(Embeddings);
             services.RemoveAll<IRerankClient>();
             services.AddSingleton<IRerankClient, OverlapRerankClient>();
         });

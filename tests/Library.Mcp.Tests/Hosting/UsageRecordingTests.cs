@@ -36,7 +36,7 @@ public sealed class UsageRecordingTests(McpServerFixture server)
         using var headerResponse = await http.SendAsync(headerCall);
         headerResponse.EnsureSuccessStatusCode();
 
-        var report = await server.Factory.Services.GetRequiredService<IUsageLog>().ReportAsync(since, TimeSpan.FromMinutes(10), CancellationToken.None);
+        var report = await server.Factory.Services.GetRequiredService<IUsageLog>().ReportAsync(since, TimeSpan.FromMinutes(10), includeUi: false, CancellationToken.None);
 
         report.Sessions.ShouldBeGreaterThanOrEqualTo(1);
         report.TopQueries.ShouldContain(q => string.Equals(q.Query, query, StringComparison.OrdinalIgnoreCase) && q.Calls == 1);

@@ -41,9 +41,10 @@ internal static partial class UsageCommand
         };
         var candidates = new Option<bool>("--candidates") { Description = "Instead of the report: draft evaluation queries from the logged searches that are not in the query set yet, as JSON on stdout plus a Markdown audit table." };
         var audit = new Option<string?>("--audit") { Description = "Where --candidates writes the audit table; default <data root>/eval/candidates-<date>.md." };
+        var includeUi = new Option<bool>("--include-ui") { Description = "Count the searches and reads of the web UI with those of the agents. Without it they are only named at the end." };
         var command = new Command("usage", "How the MCP tools were used: calls per tool per day and per protocol version, top queries, searches followed by a read, sessions without a call.")
         {
-            since, candidates, audit,
+            since, candidates, audit, includeUi,
         };
         command.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -59,13 +60,15 @@ internal static partial class UsageCommand
                 var dataRoot = services.GetRequiredService<IOptions<LibraryOptions>>().Value.DataRoot;
                 var auditPath = parseResult.GetValue(audit)
                     ?? Path.Combine(dataRoot, "eval", "candidates-" + services.GetRequiredService<TimeProvider>().GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".md");
-                return await WriteCandidatesAsync(log, from, Path.Combine(dataRoot, "eval", "queries.json"), auditPath, cancellationToken);
+                return await WriteCandidatesAsync(log, from, Path.Combine(dataRoot, "eval", "queries.json"), auditPath, parseResult.GetValue(includeUi), cancellationToken);
             }
 
-            var report = await log.ReportAsync(from, FollowUpWindow, cancellationToken);
+            var report = await log.ReportAsync(from, FollowUpWindow, parseResult.GetValue(includeUi), cancellationToken);
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Usage since {0:yyyy-MM-dd HH:mm} UTC: {1} tool calls, {2} sessions", from.ToUniversalTime(), report.Calls, report.Sessions));
+            var ui = string.Format(CultureInfo.InvariantCulture, "web UI: {0} searches, {1} chapters opened ({2})", report.Ui.Searches, report.Ui.Reads, parseResult.GetValue(includeUi) ? "counted above" : "not counted above");
             if (report.Calls == 0 && report.Sessions == 0)
             {
+                Console.WriteLine(ui);
                 return 0;
             }
 
@@ -99,6 +102,7 @@ internal static partial class UsageCommand
             Console.WriteLine();
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "search_library followed by read_section within {0} min in the same session: {1}", FollowUpWindow.TotalMinutes, Share(report.SearchesFollowedByRead, report.Searches)));
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "sessions with no library call: {0}", Share(report.SessionsWithoutCalls, report.Sessions)));
+            Console.WriteLine(ui);
             return 0;
         });
         return command;
@@ -108,7 +112,7 @@ internal static partial class UsageCommand
     /// A draft entry per logged query the set does not hold yet. A read that followed the search prefills accept; without
     /// one, accept stays empty and the matched books go into the note, so the set stays invalid until a human has judged it.
     /// </summary>
-    private static async Task<int> WriteCandidatesAsync(IUsageLog log, DateTimeOffset since, string queriesPath, string auditPath, CancellationToken cancellationToken)
+    private static async Task<int> WriteCandidatesAsync(IUsageLog log, DateTimeOffset since, string queriesPath, string auditPath, bool includeUi, CancellationToken cancellationToken)
     {
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var nextId = 1;
@@ -126,7 +130,7 @@ internal static partial class UsageCommand
             }
         }
 
-        var all = await log.CandidatesAsync(since, FollowUpWindow, cancellationToken);
+        var all = await log.CandidatesAsync(since, FollowUpWindow, includeUi, cancellationToken);
         var fresh = all.Where(c => !known.Contains(Normalise(c.Query))).ToList();
 
         var entries = new List<CandidateEntry>();

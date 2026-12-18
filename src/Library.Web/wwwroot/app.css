@@ -108,6 +108,26 @@ td { overflow-wrap: anywhere; }
 pre.command { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem; overflow-x: auto; user-select: all; }
 details > summary { cursor: pointer; color: var(--accent); margin-bottom: .5rem; }
 
+.hits { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .75rem; }
+.hits h2 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.hits .facts { margin: .5rem 0 0; }
+
+.text { overflow-wrap: break-word; }
+.text pre { background: var(--ground); border: 1px solid var(--line); border-radius: .4rem; padding: .7rem .9rem; overflow-x: auto; }
+.text img { max-width: 100%; height: auto; background: #fff; }
+.text table { display: block; overflow-x: auto; border: 0; background: none; }
+.text .right { text-align: right; }
+.text .center { text-align: center; }
+.text blockquote { margin: 0 0 .75rem; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--soft); }
+.excerpt { max-height: 11rem; overflow: hidden; font-size: .95rem; mask-image: linear-gradient(#000 75%, transparent); }
+.excerpt :is(h1, h2, h3, h4, h5, h6) { font-size: 1rem; margin: .4rem 0; }
+.excerpt img { display: none; }
+
+article.text { max-width: 44rem; font-size: 1.06rem; line-height: 1.65; }
+article .hit { background: var(--mark); box-shadow: 0 0 0 .35rem var(--mark); }
+#hit { scroll-margin-top: 4rem; }
+.turn { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+
 .foot { margin-top: 2.5rem; }
 .fields { max-width: 36rem; }
 .check { font-weight: 400; display: flex; gap: .5rem; align-items: baseline; }

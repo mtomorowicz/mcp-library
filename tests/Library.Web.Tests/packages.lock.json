@@ -717,6 +717,7 @@
         "dependencies": {
           "Library.Core": "[0.0.0-dev, )",
           "Library.Infrastructure": "[0.0.0-dev, )",
+          "Markdig": "[1.6.0, )",
           "Microsoft.AspNetCore.App.Internal.Assets": "[10.0.16, )"
         }
       },

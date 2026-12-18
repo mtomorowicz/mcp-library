@@ -1,0 +1,74 @@
+@page "/books/{Slug}/{Ordinal:int}"
+@using Library.Web.Reading
+@inject ILibraryStore Store
+@inject BookFiles Files
+@inject UiUsageRecorder Usage
+@inject NavigationManager Navigation
+
+@if (book is null || chapter is null)
+{
+    return;
+}
+
+<PageTitle>@chapter.Title · @book.Title · Library</PageTitle>
+
+<p class="by"><a href="/books/@book.Slug">@book.Title</a>, ch. @chapter.Ordinal</p>
+<h1>@chapter.Title</h1>
+@if (html is null)
+{
+    <p>The text of this chapter is not on the server any more.</p>
+}
+else
+{
+    <article class="text" lang="@book.Language">@((MarkupString)html)</article>
+}
+
+<nav class="turn" aria-label="Chapters">
+    @if (Neighbour(-1) is { } previous)
+    {
+        <a href="/books/@book.Slug/@previous.Ordinal" rel="prev">← @previous.Title</a>
+    }
+    @if (Neighbour(1) is { } next)
+    {
+        <a href="/books/@book.Slug/@next.Ordinal" rel="next">@next.Title →</a>
+    }
+</nav>
+
+@code {
+    private Book? book;
+    private TocEntry? chapter;
+    private List<TocEntry> chapters = [];
+    private string? html;
+
+    [CascadingParameter]
+    private HttpContext Http { get; set; } = null!;
+
+    [Parameter]
+    public string Slug { get; set; } = "";
+
+    [Parameter]
+    public int Ordinal { get; set; }
+
+    /// <summary>The chunk of the search hit that led here.</summary>
+    [SupplyParameterFromQuery]
+    private int? Chunk { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        book = await Store.GetBookAsync(Slug, Http.RequestAborted);
+        chapters = book is null ? [] : (await Store.GetTocAsync(book.Slug, Http.RequestAborted)).ToList();
+        chapter = chapters.Find(c => c.Ordinal == Ordinal);
+        if (book is null || chapter is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        var chunks = await Usage.ReadAsync(Http, book.Slug, Ordinal, Chunk, () => Store.ReadChunksAsync(book.Slug, Ordinal, null, null, Http.RequestAborted));
+        html = chunks.Count > 0 ? BookMarkdown.ToHtml(book.Slug, chunks, Chunk)
+            : await Files.ReadChapterAsync(book.Slug, Ordinal, Http.RequestAborted) is { } text ? BookMarkdown.ToHtml(book.Slug, text)
+            : null;
+    }
+
+    private TocEntry? Neighbour(int step) => chapters.ElementAtOrDefault(chapters.IndexOf(chapter!) + step);
+}

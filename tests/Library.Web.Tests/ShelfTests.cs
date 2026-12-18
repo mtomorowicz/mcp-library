@@ -66,6 +66,9 @@ public sealed class ShelfTests(WebFixture web)
     [InlineData("/status")]
     [InlineData("/login")]
     [InlineData("/no-such-page")]
+    [InlineData("/add")]
+    [InlineData("/search?q=rabbit")]
+    [InlineData("/books/flatland/2?chunk=1")]
     public async Task Every_page_carries_the_policy_and_nothing_that_breaks_it(string path)
     {
         using var response = await web.Browser.GetAsync(path);

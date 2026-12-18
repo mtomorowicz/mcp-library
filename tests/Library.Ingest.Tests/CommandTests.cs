@@ -20,10 +20,17 @@ public sealed partial class CommandTests(IngestCliFixture cli)
         await log.RecordAsync(new ToolCall(t0.AddMinutes(3), key, null, null, "read_section", """{"book": "flatland", "chapter": 2}""", 5000, null, 20, false, "2025-06-18"), CancellationToken.None);
         await log.RecordAsync(new ToolCall(t0.AddMinutes(5), key, null, null, "search_library", """{"query": "who is the square"}""", 900, """[{"slug":"flatland","bestScore":0.7}]""", 150, false), CancellationToken.None);
 
+        await log.RecordAsync(new ToolCall(t0.AddMinutes(6), "web:" + key, ToolCall.WebUi, null, "search_library", """{"query": "typed by a person"}""", 900, null, 150, false), CancellationToken.None);
+
         var (exit, output) = await cli.RunAsync("usage", "--since", "2032-05-01");
 
         exit.ShouldBe(0, output);
         output.ShouldContain("3 tool calls, 1 sessions");
+        output.ShouldNotContain("typed by a person");
+        output.ShouldContain("web UI: 1 searches, 0 chapters opened (not counted above)");
+        var withUi = await cli.RunAsync("usage", "--since", "2032-05-01", "--include-ui");
+        withUi.Output.ShouldContain("4 tool calls, 1 sessions");
+        withUi.Output.ShouldContain("typed by a person");
         output.ShouldContain("2032-05-01  search_library       2");
         output.ShouldContain("2025-06-18           2");
         output.ShouldContain("unknown              1");

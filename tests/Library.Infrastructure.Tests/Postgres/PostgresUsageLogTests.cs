@@ -39,7 +39,7 @@ public sealed class PostgresUsageLogTests(PostgresFixture postgres) : IAsyncLife
         await Record(t0.AddDays(1).AddHours(2).AddMinutes(1), b, "list_books", "{}", protocol: "2026-07-28");
         await Record(t0.AddDays(1).AddHours(2).AddMinutes(2), b, "search_library", """{"query": "flatland dimensions"}""", books: """[{"slug":"flatland","bestScore":0.8}]""", protocol: "2026-07-28");
 
-        var report = await log.ReportAsync(t0, TimeSpan.FromMinutes(10), CancellationToken.None);
+        var report = await log.ReportAsync(t0, TimeSpan.FromMinutes(10), includeUi: false, CancellationToken.None);
 
         report.Sessions.ShouldBe(3);
         report.SessionsWithoutCalls.ShouldBe(1);
@@ -54,7 +54,7 @@ public sealed class PostgresUsageLogTests(PostgresFixture postgres) : IAsyncLife
         report.PerProtocol.ShouldContain(p => p.ProtocolVersion == "2026-07-28" && p.Calls == 2);
         report.PerProtocol.ShouldContain(p => p.ProtocolVersion == "unknown" && p.Calls >= 2);
 
-        var candidates = await log.CandidatesAsync(t0, TimeSpan.FromMinutes(10), CancellationToken.None);
+        var candidates = await log.CandidatesAsync(t0, TimeSpan.FromMinutes(10), includeUi: false, CancellationToken.None);
         var rrf = candidates.Single(c => c.Query.Equals("what is rrf?", StringComparison.OrdinalIgnoreCase));
         rrf.Calls.ShouldBe(2);
         rrf.Reads.ShouldBe([new CandidateRead("flatland", 2, 1)]);
@@ -63,9 +63,35 @@ public sealed class PostgresUsageLogTests(PostgresFixture postgres) : IAsyncLife
         dimensions.Reads.ShouldBeEmpty();
         dimensions.BooksMatched.ShouldBe([new CandidateBook("flatland", 0.8)]);
 
-        (await log.ReportAsync(t0.AddYears(1), TimeSpan.FromMinutes(10), CancellationToken.None)).Calls.ShouldBe(0);
+        (await log.ReportAsync(t0.AddYears(1), TimeSpan.FromMinutes(10), includeUi: false, CancellationToken.None)).Calls.ShouldBe(0);
     }
 
-    private Task Record(DateTimeOffset at, string session, string tool, string arguments, string? books = null, string? protocol = null) =>
-        log.RecordAsync(new ToolCall(at, session, "test", "1", tool, arguments, tool == ToolCall.Initialize ? null : 100, books, 12, false, protocol), CancellationToken.None);
+    [Fact]
+    public async Task Calls_of_the_web_ui_are_counted_apart_unless_they_are_asked_for()
+    {
+        var t0 = new DateTimeOffset(2033, 1, 1, 9, 0, 0, TimeSpan.Zero);
+        await Record(t0, "client:agent", "search_library", """{"query": "asked by an agent"}""");
+        await Record(t0.AddMinutes(1), "web:person", "search_library", """{"query": "asked by a person"}""", client: ToolCall.WebUi);
+        await Record(t0.AddMinutes(2), "web:person", "read_section", """{"book": "flatland", "chapter": 2}""", client: ToolCall.WebUi);
+        // A client that gave no name is an agent.
+        await Record(t0.AddMinutes(3), "client:other", "read_section", """{"book": "flatland", "chapter": 2}""", client: null);
+
+        var report = await log.ReportAsync(t0, TimeSpan.FromMinutes(10), includeUi: false, CancellationToken.None);
+        report.Calls.ShouldBe(2);
+        report.Searches.ShouldBe(1);
+        report.SearchesFollowedByRead.ShouldBe(0);
+        report.TopQueries.Select(q => q.Query).ShouldBe(["asked by an agent"]);
+        report.PerProtocol.Sum(p => p.Calls).ShouldBe(2);
+        report.Ui.ShouldBe(new UiUsage(1, 1));
+        (await log.CandidatesAsync(t0, TimeSpan.FromMinutes(10), includeUi: false, CancellationToken.None)).Select(c => c.Query).ShouldBe(["asked by an agent"]);
+
+        var all = await log.ReportAsync(t0, TimeSpan.FromMinutes(10), includeUi: true, CancellationToken.None);
+        all.Calls.ShouldBe(4);
+        all.SearchesFollowedByRead.ShouldBe(1);
+        all.Ui.ShouldBe(new UiUsage(1, 1));
+        (await log.CandidatesAsync(t0, TimeSpan.FromMinutes(10), includeUi: true, CancellationToken.None)).Count.ShouldBe(2);
+    }
+
+    private Task Record(DateTimeOffset at, string session, string tool, string arguments, string? books = null, string? protocol = null, string? client = "test") =>
+        log.RecordAsync(new ToolCall(at, session, client, "1", tool, arguments, tool == ToolCall.Initialize ? null : 100, books, 12, false, protocol), CancellationToken.None);
 }

@@ -1,0 +1,114 @@
+@page "/search"
+@using Library.Core.Search
+@using Library.Infrastructure
+@using Library.Infrastructure.Search
+@using Library.Web.Reading
+@inject ILibraryStore Store
+@inject SearchService Service
+@inject UiUsageRecorder Usage
+
+<PageTitle>@(string.IsNullOrWhiteSpace(Q) ? "Search" : Q) · Library</PageTitle>
+
+<h1>Search</h1>
+<form method="get" class="filter" data-enhance>
+    <input type="search" name="q" value="@Q" placeholder="Ask a question or name a topic" aria-label="Question or topic" autofocus />
+    <select name="book" aria-label="Book">
+        <option value="">All books</option>
+        @foreach (var book in books)
+        {
+            <option value="@book.Slug" selected="@(book.Slug == Book)">@book.Title</option>
+        }
+    </select>
+    <select name="tag" aria-label="Subject">
+        <option value="">All subjects</option>
+        @foreach (var tag in books.SelectMany(b => b.Tags).Distinct().Order(StringComparer.Ordinal))
+        {
+            <option value="@tag" selected="@(tag == Tag)">@tag</option>
+        }
+    </select>
+    <button>Search</button>
+</form>
+
+@if (notice is not null)
+{
+    <p class="banner warn" role="status">@notice</p>
+}
+
+@if (outcome is null)
+{
+    return;
+}
+
+@if (outcome.Hits.Count == 0)
+{
+    <p>Nothing found.</p>
+    return;
+}
+
+<p class="facts">
+    Books with a match:
+    @foreach (var match in outcome.BooksMatched)
+    {
+        <a class="tag" href="/search?q=@Uri.EscapeDataString(Q!)&book=@match.Slug" data-book="@match.Slug">@match.Title (@match.Hits)</a>
+    }
+</p>
+
+<ol class="hits">
+    @foreach (var hit in outcome.Hits)
+    {
+        <li class="card">
+            <h2><a href="/books/@hit.Book/@hit.Chapter?chunk=@hit.ChunkOrdinal#@BookMarkdown.HitId">@hit.HeadingPath</a></h2>
+            <div class="excerpt text">@((MarkupString)BookMarkdown.ToHtml(hit.Book, hit.Excerpt))</div>
+            <p class="facts"><span>@hit.Title, ch. @hit.Chapter</span><span>score @hit.Score.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)</span></p>
+        </li>
+    }
+</ol>
+
+@code {
+    private IReadOnlyList<Book> books = [];
+    private SearchOutcome? outcome;
+    private string? notice;
+
+    [CascadingParameter]
+    private HttpContext Http { get; set; } = null!;
+
+    [SupplyParameterFromQuery]
+    private string? Q { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Book { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Tag { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        books = (await Store.ListBooksAsync(null, null, Http.RequestAborted)).Where(b => b.IndexedAt is not null).ToList();
+        if (string.IsNullOrWhiteSpace(Q))
+        {
+            return;
+        }
+
+        var wanted = books.Where(b => (string.IsNullOrEmpty(Book) || b.Slug == Book) && (string.IsNullOrEmpty(Tag) || b.Tags.Contains(Tag, StringComparer.Ordinal))).Select(b => b.Slug).ToList();
+        if (wanted.Count == 0)
+        {
+            notice = books.Count == 0 ? "The shelf is empty." : "No book fits these filters.";
+            return;
+        }
+
+        var filtered = !string.IsNullOrEmpty(Book) || !string.IsNullOrEmpty(Tag);
+        var request = new SearchRequest(Q.Trim(), Books: filtered ? wanted : null);
+        try
+        {
+            outcome = await RunAsync(request);
+        }
+        catch (Exception ex) when (ServiceOutage.Identify(ex, Http.RequestAborted) == ServiceOutage.ModelServer)
+        {
+            notice = "The search model is not available, so these results contain the exact words only.";
+            outcome = await RunAsync(request with { Mode = SearchMode.Lexical });
+        }
+    }
+
+    private Task<SearchOutcome> RunAsync(SearchRequest request) =>
+        Usage.SearchAsync(Http, request, () => Service.SearchWithBooksAsync(request, Http.RequestAborted));
+}

@@ -38,12 +38,18 @@
     </details>
 }
 
+<form action="/search" method="get" class="filter">
+    <input type="hidden" name="book" value="@book.Slug" />
+    <input type="search" name="q" placeholder="Search in this book" aria-label="Search in this book" required />
+    <button>Search</button>
+</form>
+
 <h2>Chapters</h2>
 <ol class="chapters">
     @foreach (var chapter in chapters)
     {
         <li value="@chapter.Ordinal" class="@(chapter.Skip ? "skipped" : null)">
-            <span class="title">@chapter.Title</span>
+            <a class="title" href="/books/@book.Slug/@chapter.Ordinal">@chapter.Title</a>
             @if (chapter.Skip)
             {
                 <span class="hint">not searched</span>

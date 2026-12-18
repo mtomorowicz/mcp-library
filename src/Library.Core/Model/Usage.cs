@@ -20,6 +20,9 @@ public sealed record ToolCall(
     string? ProtocolVersion = null)
 {
     public const string Initialize = "initialize";
+
+    /// <summary>Client name of the web UI's own searches and reads, which are a person's and not an agent's.</summary>
+    public const string WebUi = "library-web";
 }
 
 public sealed record UsageReport(
@@ -31,7 +34,11 @@ public sealed record UsageReport(
     int SearchesFollowedByRead,
     int Sessions,
     int SessionsWithoutCalls,
-    IReadOnlyList<CallsPerProtocol> PerProtocol);
+    IReadOnlyList<CallsPerProtocol> PerProtocol,
+    UiUsage Ui);
+
+/// <summary>What people did in the web UI in the same period, counted apart from the agents' calls.</summary>
+public sealed record UiUsage(int Searches, int Reads);
 
 /// <param name="ProtocolVersion">"unknown" when the client never said.</param>
 public sealed record CallsPerProtocol(string ProtocolVersion, int Calls);

@@ -1,6 +1,7 @@
 using Library.Infrastructure.Configuration;
 using Library.Web.Components;
 using Library.Web.Hosting;
+using Library.Web.Reading;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
@@ -21,6 +22,8 @@ builder.Services.AddOptions<WebOptions>()
 builder.Services.AddSingleton<SchemaGate>();
 builder.Services.AddSingleton<StatusReader>();
 builder.Services.AddSingleton<UploadStore>();
+builder.Services.AddSingleton<UiUsageRecorder>();
+builder.Services.AddSingleton<BookFiles>();
 
 // The container has no writable folder of its own, so the keys end with the process and a restart signs everybody out.
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -55,6 +58,7 @@ app.MapHealthChecks("/healthz", new() { Predicate = _ => false }).AllowAnonymous
 app.MapStaticAssets().AllowAnonymous();
 app.MapSignIn();
 app.MapUpload();
+app.MapAssets();
 app.MapRazorComponents<App>()
     // SecurityHeadersMiddleware sends the whole policy; two headers would be checked one after the other.
     .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);
