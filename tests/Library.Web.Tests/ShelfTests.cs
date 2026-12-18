@@ -38,7 +38,7 @@ public sealed class ShelfTests(WebFixture web)
     [Fact]
     public async Task A_book_page_has_its_chapters_and_their_summaries()
     {
-        const string slug = "alice-s-adventures-in-wonderland";
+        const string slug = WebFixture.Alice;
         var toc = new[] { new TocEntry(1, "CHAPTER I. Down the Rabbit-Hole", 10, 1, false) };
         var book = new Book(1, slug, "Alice", [], null, "en", "", null, null, null);
         var page = Path.Combine(web.DataRoot, "index", "books", slug + ".md");

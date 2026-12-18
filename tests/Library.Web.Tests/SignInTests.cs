@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Library.Web.Hosting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -7,12 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Library.Web.Tests;
 
 [Collection(SharedWeb.Name)]
-public sealed class SignInTests(WebFixture web)
+public sealed partial class SignInTests(WebFixture web)
 {
     [Theory]
     [InlineData("/")]
     [InlineData("/books/flatland")]
     [InlineData("/status")]
+    [InlineData("/add")]
+    [InlineData("/books/flatland/remove")]
     [InlineData("/no/such/page")]
     public async Task A_page_sends_a_stranger_to_the_sign_in_page(string path)
     {
@@ -40,7 +43,7 @@ public sealed class SignInTests(WebFixture web)
 
         foreach (var endpoint in endpoints.Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null))
         {
-            var path = "/" + endpoint.RoutePattern.RawText!.TrimStart('/').Replace("{Slug}", "flatland", StringComparison.Ordinal);
+            var path = "/" + Parameter().Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "1");
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods is [var first, ..] ? first : "GET";
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
             using var response = await browser.SendAsync(request);
@@ -123,6 +126,9 @@ public sealed class SignInTests(WebFixture web)
 
         Should.Throw<Exception>(() => factory.CreateClient()).ToString().ShouldContain(reason);
     }
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex Parameter();
 
     private static bool IsStaticFile(string path) => Path.HasExtension(path) && !path.StartsWith("/_blazor", StringComparison.Ordinal);
 }

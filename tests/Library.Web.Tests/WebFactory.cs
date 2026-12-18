@@ -18,6 +18,8 @@ internal sealed partial class WebFactory(string? connectionString, string dataRo
     /// <summary>Nothing listens here.</summary>
     private static readonly Uri Nowhere = new("http://127.0.0.1:9");
 
+    private bool onSocket;
+
     /// <summary>Further settings, applied last.</summary>
     public Dictionary<string, string> Settings { get; } = [];
 
@@ -45,7 +47,24 @@ internal sealed partial class WebFactory(string? connectionString, string dataRo
     }
 
     /// <summary>A client that keeps cookies and shows redirects instead of following them.</summary>
-    public HttpClient CreateBrowser() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+    public HttpClient CreateBrowser()
+    {
+        if (!onSocket)
+        {
+            return CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        }
+
+        // The factory's own client for Kestrel follows redirects whatever the options say.
+        StartServer();
+        return new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { BaseAddress = ClientOptions.BaseAddress };
+    }
+
+    /// <summary>Real Kestrel on a free port instead of the in-memory server.</summary>
+    public void ListenOnSocket()
+    {
+        onSocket = true;
+        UseKestrel(0);
+    }
 
     public async Task<HttpClient> SignedInAsync()
     {

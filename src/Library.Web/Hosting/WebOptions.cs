@@ -10,6 +10,10 @@ public sealed record WebOptions
     [Required(ErrorMessage = "Set WEB_PASSWORD"), MinLength(10, ErrorMessage = "WEB_PASSWORD must have at least 10 characters")]
     public string Password { get; init; } = "";
 
+    /// <summary>Largest file the upload accepts; a batch may hold any number of them.</summary>
+    [Range(1, 10240)]
+    public int MaxUploadMb { get; init; } = 500;
+
     /// <summary>Shown on the Status page as part of the command that registers the MCP server; from LIBRARY_TOKEN.</summary>
     public string? McpToken { get; init; }
 

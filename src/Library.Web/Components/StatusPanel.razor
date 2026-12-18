@@ -1,4 +1,4 @@
-@implements IDisposable
+@inherits PollingComponent
 @inject StatusReader Reader
 @inject TimeProvider Clock
 
@@ -59,38 +59,11 @@ else
 }
 
 @code {
-    private readonly CancellationTokenSource gone = new();
     private StatusSnapshot? status;
 
-    protected override async Task OnInitializedAsync() => status = await Reader.ReadAsync(gone.Token);
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(5);
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender)
-        {
-            return;
-        }
-
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(gone.Token))
-            {
-                status = await Reader.ReadAsync(gone.Token);
-                StateHasChanged();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The page was left.
-        }
-    }
-
-    public void Dispose()
-    {
-        gone.Cancel();
-        gone.Dispose();
-    }
+    protected override async Task ReadAsync(CancellationToken cancellationToken) => status = await Reader.ReadAsync(cancellationToken);
 
     private static string Name(string check) => check switch
     {

@@ -13,6 +13,8 @@ namespace Library.Web.Tests;
 /// <summary>One Postgres, a data root with the two fixture books indexed, a model server that says it is healthy, and a signed-in browser.</summary>
 public sealed class WebFixture : IAsyncLifetime
 {
+    public const string Alice = "alice-s-adventures-in-wonderland";
+
     private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:0.8.7-pg17-bookworm").Build();
     private WebApplication? models;
 
@@ -38,11 +40,9 @@ public sealed class WebFixture : IAsyncLifetime
 
         CopyDirectory(Path.Combine(Fixtures.Root, "md"), Path.Combine(DataRoot, "md"));
         Factory = new WebFactory(ConnectionString, DataRoot, Models);
-        Factory.Services.GetRequiredService<MigrationRunner>().Run();
-        var reports = await Factory.Services.GetRequiredService<BookIndexer>().IndexAsync(null, force: false, CancellationToken.None);
-        reports.ShouldAllBe(r => r.Error == null);
+        await IndexAsync(Factory);
         var store = Factory.Services.GetRequiredService<ILibraryStore>();
-        var alice = (await store.GetBookAsync("alice-s-adventures-in-wonderland", CancellationToken.None))!;
+        var alice = (await store.GetBookAsync(Alice, CancellationToken.None))!;
         await store.SetBookSummaryAsync(alice.Id, "A girl follows a rabbit.", ["classic-ai"], new float[1024], "BAAI/bge-m3", CancellationToken.None);
         Browser = await Factory.SignedInAsync();
     }
@@ -54,6 +54,25 @@ public sealed class WebFixture : IAsyncLifetime
         await models!.DisposeAsync();
         await postgres.DisposeAsync();
         Directory.Delete(DataRoot, recursive: true);
+    }
+
+    /// <summary>A database and a data root of its own with both fixture books, for a test that changes them.</summary>
+    internal async Task<Shelf> CreateShelfAsync(Action<WebFactory>? configure = null)
+    {
+        var database = await CreateDatabaseAsync();
+        var dataRoot = Directory.CreateTempSubdirectory("web-shelf-").FullName;
+        CopyDirectory(Path.Combine(Fixtures.Root, "md"), Path.Combine(dataRoot, "md"));
+        var factory = new WebFactory(database, dataRoot, Models);
+        configure?.Invoke(factory);
+        await IndexAsync(factory);
+        return new Shelf(factory, database, dataRoot, await factory.SignedInAsync());
+    }
+
+    private static async Task IndexAsync(WebFactory factory)
+    {
+        factory.Services.GetRequiredService<MigrationRunner>().Run();
+        var reports = await factory.Services.GetRequiredService<BookIndexer>().IndexAsync(null, force: false, CancellationToken.None);
+        reports.ShouldAllBe(r => r.Error == null);
     }
 
     /// <summary>An empty database on the same server.</summary>
@@ -84,6 +103,16 @@ public sealed class WebFixture : IAsyncLifetime
         {
             CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
         }
+    }
+}
+
+internal sealed record Shelf(WebFactory Factory, string Database, string DataRoot, HttpClient Browser) : IAsyncDisposable
+{
+    public async ValueTask DisposeAsync()
+    {
+        Browser.Dispose();
+        await Factory.DisposeAsync();
+        Directory.Delete(DataRoot, recursive: true);
     }
 }
 

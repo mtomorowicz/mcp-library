@@ -9,6 +9,8 @@ internal static class Show
 
     public static string Count(int value, string noun) => $"{Number(value)} {noun}{(value == 1 ? "" : "s")}";
 
+    public static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+
     public static string Ago(TimeSpan age) => age.TotalSeconds switch
     {
         < 5 => "just now",

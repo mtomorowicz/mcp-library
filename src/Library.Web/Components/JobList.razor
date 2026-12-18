@@ -1,0 +1,137 @@
+@inherits PollingComponent
+@inject IIngestJobs Jobs
+@inject StatusReader Status
+
+@if (Stale)
+{
+    <p class="banner bad" role="alert">The database does not answer. Trying again…</p>
+}
+else if (!workerUp)
+{
+    <p class="banner bad" role="alert">The service that adds books, library-worker, is not running. Jobs wait until it is.</p>
+}
+
+@if (jobs.Count == 0)
+{
+    <p class="hint">Nothing has been added or removed here yet.</p>
+}
+
+@foreach (var job in jobs)
+{
+    <section class="card job" @key="job.Id" data-job="@job.Id" data-status="@job.Status.ToString().ToLowerInvariant()">
+        <h3>
+            <span>@(job.Kind == IngestJobKind.Remove ? $"Remove {job.Payload.Slug}" : $"Add {Show.Count(job.Payload.Files?.Count ?? 0, "file")}")</span>
+            <span class="badge @Tone(job.Status)">@Word(job.Status)</span>
+            <span class="hint">@Show.Time(job.CreatedAt)</span>
+        </h3>
+        @if (job.Report?.Error is { } error)
+        {
+            <p class="error">@error</p>
+        }
+        <ul>
+            @if (job.Report is { } report)
+            {
+                @foreach (var book in report.Books)
+                {
+                    <li data-outcome="@book.Outcome.ToString().ToLowerInvariant()">
+                        <span class="file">@(book.File ?? book.Slug)</span>
+                        @switch (book.Outcome)
+                        {
+                            case IngestOutcome.Added:
+                                <span>added as <a href="/books/@book.Slug">@book.Slug</a></span>
+                                break;
+                            case IngestOutcome.Unchanged:
+                                <span>already on the shelf as <a href="/books/@book.Slug">@book.Slug</a></span>
+                                break;
+                            case IngestOutcome.Duplicate:
+                                <span>not added, the same book as <a href="/books/@book.Slug">@book.Slug</a></span>
+                                break;
+                            case IngestOutcome.NeedsMetadata:
+                                <span>has no title and no ISBN inside</span>
+                                break;
+                            case IngestOutcome.Removed:
+                                <span>removed @(book.Detail is null ? "" : $"({book.Detail})")</span>
+                                break;
+                            default:
+                                <span class="error">@book.Detail</span>
+                                break;
+                        }
+                        @if (book.SummariesIncomplete)
+                        {
+                            <span>searchable, but some summaries are missing</span>
+                        }
+                        @if (JobSteps.TakenUpAgain(job, book.File, jobs))
+                        {
+                            <span class="hint">queued again</span>
+                        }
+                        else if (book.Outcome is IngestOutcome.NeedsMetadata or IngestOutcome.Duplicate)
+                        {
+                            <a href="/add/@job.Id/fix?file=@Uri.EscapeDataString(book.File!)">@(book.Outcome == IngestOutcome.Duplicate ? "It is a different book" : "Fill in the details")</a>
+                        }
+                    </li>
+                }
+            }
+            else
+            {
+                @foreach (var file in job.Payload.Files ?? [])
+                {
+                    <li>
+                        <span class="file">@file</span>
+                        <span>@Word(job.Progress?.Books.FirstOrDefault(b => b.File == file)?.State ?? IngestBookState.Waiting)</span>
+                    </li>
+                }
+            }
+        </ul>
+        @if (JobSteps.Retry(job) is { } payload && !(payload.Files ?? []).Any(f => JobSteps.TakenUpAgain(job, f, jobs)))
+        {
+            <button @onclick="() => QueueAsync(job.Kind, payload)">Try again</button>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<IngestJob> jobs = [];
+    private bool workerUp = true;
+
+    protected override TimeSpan Interval => TimeSpan.FromSeconds(1.5);
+
+    protected override async Task ReadAsync(CancellationToken cancellationToken)
+    {
+        jobs = await Jobs.ListAsync(20, cancellationToken);
+        workerUp = Status.IsUp(await Jobs.GetWorkerAsync(cancellationToken));
+    }
+
+    private async Task QueueAsync(IngestJobKind kind, IngestJobPayload payload)
+    {
+        await Jobs.EnqueueAsync(kind, payload, default);
+        await RefreshAsync();
+    }
+
+    private static string Tone(IngestJobStatus status) => status switch
+    {
+        IngestJobStatus.Succeeded => "good",
+        IngestJobStatus.Partial => "warn",
+        IngestJobStatus.Failed => "bad",
+        _ => "",
+    };
+
+    private static string Word(IngestJobStatus status) => status switch
+    {
+        IngestJobStatus.Queued => "waiting",
+        IngestJobStatus.Running => "working",
+        IngestJobStatus.Succeeded => "done",
+        IngestJobStatus.Partial => "needs a look",
+        _ => "failed",
+    };
+
+    private static string Word(IngestBookState state) => state switch
+    {
+        IngestBookState.Waiting => "waiting",
+        IngestBookState.Converting => "reading the book…",
+        IngestBookState.Converted => "read, waiting for the index",
+        IngestBookState.Indexing => "indexing…",
+        IngestBookState.Indexed => "searchable, waiting for summaries",
+        IngestBookState.Summarising => "writing summaries…",
+        _ => "done",
+    };
+}

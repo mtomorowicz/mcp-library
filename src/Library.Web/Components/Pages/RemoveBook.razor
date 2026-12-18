@@ -1,0 +1,48 @@
+@page "/books/{Slug}/remove"
+@inject ILibraryStore Store
+@inject IIngestJobs Jobs
+@inject NavigationManager Navigation
+
+@if (book is null)
+{
+    return;
+}
+
+<PageTitle>Remove @book.Title · Library</PageTitle>
+
+<h1>Remove @book.Title?</h1>
+<form method="post" @formname="remove" @onsubmit="QueueAsync" class="stack card">
+    <AntiforgeryToken />
+    <p>The book leaves the shelf, and neither you nor an agent can search it any more.</p>
+    <p>Its file is kept in <code>raw/.removed/</code> on the server. To bring the book back, upload it again.</p>
+    <p><button class="danger">Remove the book</button> <a href="/books/@book.Slug">Keep it</a></p>
+</form>
+
+@code {
+    private Book? book;
+
+    [Parameter]
+    public string Slug { get; set; } = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        book = await Store.GetBookAsync(Slug, default);
+        if (book is null)
+        {
+            Navigation.NotFound();
+        }
+    }
+
+    private async Task QueueAsync()
+    {
+        // A second click would only leave a failed job behind.
+        var waiting = (await Jobs.ListAsync(50, default))
+            .Any(j => j.Kind == IngestJobKind.Remove && j.Payload.Slug == book!.Slug && j.Status is IngestJobStatus.Queued or IngestJobStatus.Running);
+        if (!waiting)
+        {
+            await Jobs.EnqueueAsync(IngestJobKind.Remove, new IngestJobPayload { Slug = book!.Slug }, default);
+        }
+
+        Navigation.NavigateTo("/add");
+    }
+}

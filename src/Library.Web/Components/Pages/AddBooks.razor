@@ -1,0 +1,18 @@
+@page "/add"
+@using Microsoft.Extensions.Options
+@inject IOptions<WebOptions> Options
+
+<PageTitle>Add books · Library</PageTitle>
+
+<h1>Add books</h1>
+<form class="drop" data-upload="@UploadEndpoint.Path">
+    <AntiforgeryToken />
+    <p><label for="files">Drop EPUB or PDF files here, or choose them</label></p>
+    <input id="files" type="file" name="files" multiple accept=".epub,.pdf,application/epub+zip,application/pdf" />
+    <p class="hint">Up to @Options.Value.MaxUploadMb MB each. An EPUB gives better text than a PDF of the same book.</p>
+    <progress max="1" value="0" aria-label="Upload" hidden></progress>
+    <div data-upload-result role="status"></div>
+</form>
+
+<h2>Progress</h2>
+<JobList @rendermode="InteractiveServer" />

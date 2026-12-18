@@ -1,0 +1,98 @@
+@page "/add/{JobId:long}/fix"
+@using Library.Infrastructure.Configuration
+@using Library.Infrastructure.Pipeline
+@using Microsoft.Extensions.Options
+@inject IIngestJobs Jobs
+@inject IOptions<LibraryOptions> Library
+@inject NavigationManager Navigation
+
+@if (report is null)
+{
+    return;
+}
+
+<PageTitle>Book details · Library</PageTitle>
+
+<h1>@(NeedsTitle ? "Fill in the details" : "Add it as a different book")</h1>
+<p>
+    <code>@report.File</code>
+    @(NeedsTitle ? "carries no title and no ISBN, so it needs at least a title." : $"looks like {report.Slug}, which is on the shelf.")
+</p>
+<form method="post" @formname="fix" @onsubmit="QueueAsync" class="stack card fields">
+    <AntiforgeryToken />
+    <label for="title">Title</label>
+    <input id="title" name="Input.Title" value="@Input!.Title" required="@NeedsTitle" autofocus />
+    <label for="authors">Authors, separated by commas</label>
+    <input id="authors" name="Input.Authors" value="@Input.Authors" />
+    <label for="slug">Short name for addresses and citations (optional)</label>
+    <input id="slug" name="Input.Slug" value="@Input.Slug" placeholder="made from the title" />
+    <label class="check"><input type="checkbox" name="Input.Force" value="true" checked="@Input.Force" /> Add it even if it looks like a book on the shelf</label>
+    @if (problem is not null)
+    {
+        <p class="error" role="alert">@problem</p>
+    }
+    <p><button>Add the book</button> <a href="/add">Cancel</a></p>
+</form>
+
+@code {
+    private IngestBookReport? report;
+    private string? problem;
+
+    [Parameter]
+    public long JobId { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? File { get; set; }
+
+    [SupplyParameterFromForm(FormName = "fix")]
+    private Details? Input { get; set; }
+
+    private bool NeedsTitle => report!.Outcome == IngestOutcome.NeedsMetadata;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Only a file that a job reported can be named here, so the address cannot point at anything else.
+        var job = await Jobs.GetAsync(JobId, default);
+        report = job?.Report?.Books.FirstOrDefault(b => b.File is not null && b.File == File && b.Outcome is IngestOutcome.NeedsMetadata or IngestOutcome.Duplicate);
+        if (report is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        Input ??= new Details { Force = !NeedsTitle };
+    }
+
+    private async Task QueueAsync()
+    {
+        var title = Blank(Input!.Title);
+        var slug = Blank(Input.Slug);
+        var authors = (Input.Authors ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        problem = title is null && NeedsTitle ? "Give the book a title."
+            : slug is null ? null
+            : await SlugRule.CheckAsync(Library.Value.DataRoot, report!.File!, slug, default);
+        if (problem is not null)
+        {
+            return;
+        }
+
+        await Jobs.EnqueueAsync(
+            IngestJobKind.Add,
+            new IngestJobPayload { Files = [report!.File!], Overrides = new BookOverrides(slug, title, authors.Length == 0 ? null : authors), Force = Input.Force },
+            default);
+        Navigation.NavigateTo("/add");
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private sealed class Details
+    {
+        public string? Title { get; set; }
+
+        public string? Authors { get; set; }
+
+        public string? Slug { get; set; }
+
+        public bool Force { get; set; }
+    }
+}

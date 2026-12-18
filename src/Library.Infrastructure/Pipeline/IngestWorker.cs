@@ -1,8 +1,6 @@
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Infrastructure.Configuration;
-using Library.Infrastructure.Conversion;
-using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Postgres;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -134,7 +132,8 @@ public sealed partial class IngestWorker(
         var problem = files.Count == 0 ? "The job names no files"
             : files.FirstOrDefault(f => !IsFileName(f)) is { } bad ? $"'{bad}' is not the name of a file in raw/"
             : payload.Overrides is not null && files.Count != 1 ? "A title, author or slug can be given for one file only"
-            : await CheckSlugAsync(files, payload.Overrides?.Slug, cancellationToken).ConfigureAwait(false);
+            : payload.Overrides?.Slug is { } slug ? await SlugRule.CheckAsync(library.Value.DataRoot, files[0], slug, cancellationToken).ConfigureAwait(false)
+            : null;
         if (problem is not null)
         {
             return new IngestReport([], problem);
@@ -142,26 +141,6 @@ public sealed partial class IngestWorker(
 
         await pipeline.ProbeAsync(cancellationToken).ConfigureAwait(false);
         return await pipeline.RunAsync(new IngestRequest(files, payload.Overrides, payload.Force), progress, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>The converter replaces the folder of a slug it is given, so one that belongs to another book is refused here.</summary>
-    private async Task<string?> CheckSlugAsync(IReadOnlyList<string> files, string? slug, CancellationToken cancellationToken)
-    {
-        if (slug is null)
-        {
-            return null;
-        }
-
-        if (!Slugger.IsSlug(slug))
-        {
-            return $"'{slug}' is not a slug: use lower-case letters, digits and single dashes";
-        }
-
-        var source = Path.Combine(library.Value.DataRoot, "raw", files[0]);
-        var holder = BookManifestFile.TryRead(Path.Combine(library.Value.DataRoot, "md", slug, BookManifestFile.FileName));
-        return holder is null || (File.Exists(source) && holder.Book.SourceSha256 == await EpubConverter.HashAsync(source, cancellationToken).ConfigureAwait(false))
-            ? null
-            : $"The slug '{slug}' belongs to '{holder.Book.Title}'";
     }
 
     private async Task<IngestReport> RemoveAsync(IngestJobPayload payload, CancellationToken cancellationToken)

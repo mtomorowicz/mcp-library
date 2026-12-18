@@ -28,6 +28,8 @@ internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, 
 
     private (DateTime WrittenAt, IndexFile File)? counted;
 
+    public bool IsUp(IngestWorkerStatus? worker) => worker is not null && clock.GetUtcNow() - worker.HeartbeatAt < WorkerSilence;
+
     public async Task<StatusSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
         var report = await health.CheckHealthAsync(cancellationToken);
@@ -43,7 +45,7 @@ internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, 
                 var worker = await jobs.GetWorkerAsync(cancellationToken);
                 ingest = new IngestStatus(
                     worker,
-                    worker is not null && clock.GetUtcNow() - worker.HeartbeatAt < WorkerSilence,
+                    IsUp(worker),
                     await jobs.CountQueuedAsync(cancellationToken),
                     await jobs.GetRunningAsync(cancellationToken));
                 var books = await store.GetIndexStatusAsync(cancellationToken);

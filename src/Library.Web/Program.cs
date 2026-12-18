@@ -20,6 +20,7 @@ builder.Services.AddOptions<WebOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton<SchemaGate>();
 builder.Services.AddSingleton<StatusReader>();
+builder.Services.AddSingleton<UploadStore>();
 
 // The container has no writable folder of its own, so the keys end with the process and a restart signs everybody out.
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -53,6 +54,7 @@ app.UseMiddleware<SchemaGateMiddleware>();
 app.MapHealthChecks("/healthz", new() { Predicate = _ => false }).AllowAnonymous();
 app.MapStaticAssets().AllowAnonymous();
 app.MapSignIn();
+app.MapUpload();
 app.MapRazorComponents<App>()
     // SecurityHeadersMiddleware sends the whole policy; two headers would be checked one after the other.
     .AddInteractiveServerRenderMode(o => o.ContentSecurityFrameAncestorsPolicy = null);

@@ -108,6 +108,23 @@ td { overflow-wrap: anywhere; }
 pre.command { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem; overflow-x: auto; user-select: all; }
 details > summary { cursor: pointer; color: var(--accent); margin-bottom: .5rem; }
 
+.foot { margin-top: 2.5rem; }
+.fields { max-width: 36rem; }
+.check { font-weight: 400; display: flex; gap: .5rem; align-items: baseline; }
+
+.drop { border: 2px dashed var(--line); border-radius: .8rem; padding: 2rem 1rem; text-align: center; background: var(--card); }
+.drop.over { border-color: var(--accent); background: var(--good-ground); }
+.drop progress { width: min(100%, 28rem); accent-color: var(--accent); }
+.drop ul { list-style: none; padding: 0; margin: .5rem 0 0; }
+
+.job { margin-bottom: .75rem; }
+.job h3 { margin: 0; font-size: 1rem; display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; }
+.job h3 .hint { font-weight: 400; }
+.job ul { margin: .5rem 0 0; padding: 0; list-style: none; }
+.job li { display: flex; flex-wrap: wrap; gap: .1rem .6rem; padding: .2rem 0; overflow-wrap: anywhere; }
+.job .file { font-weight: 600; }
+.job button { margin-top: .5rem; }
+
 #components-reconnect-modal { display: none; }
 #components-reconnect-modal.components-reconnect-show,
 #components-reconnect-modal.components-reconnect-retrying,
