@@ -139,7 +139,14 @@ The release notes say what changed and list files that are no longer needed. [`C
 
 ### Roll back
 
-Unpack the previous version's archive over the folder and run the same last two commands. The database stays as it is, since each release can work with the schema of the next one.
+Unpack the previous version's archive over the folder, then:
+
+```
+docker compose --profile ingest pull
+docker compose up -d --remove-orphans
+```
+
+`--remove-orphans` stops the services that the older version does not have. Before you go back to v0.1.1 or earlier, take `docker-compose.proxy.yml` out of `COMPOSE_FILE`. The database stays as it is, since each release can work with the schema of the next one.
 
 ## What the agent gets
 
