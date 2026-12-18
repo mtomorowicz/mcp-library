@@ -8,6 +8,8 @@ public static class IngestCli
     public static RootCommand Build(IServiceProvider services)
     {
         var root = new RootCommand("mcp-library ingest: convert books to Markdown and index them for search.");
+        root.Add(InitCommand.Create(services));
+        root.Add(GpusCommand.Create(services));
         root.Add(AddCommand.Create(services));
         root.Add(ConvertCommand.Create(services));
         root.Add(IndexCommand.Create(services));

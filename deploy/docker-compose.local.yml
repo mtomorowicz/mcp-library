@@ -1,19 +1,19 @@
-# Override for developing the full stack on node A (Windows 11, Docker Desktop on WSL 2).
+# Override for a workstation with Docker Desktop. `init --docker-desktop` adds it, or by hand
 #   COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml in .env
-# Differences from node B:
+# Differences from a Linux server:
 #   - named volumes: Postgres refuses NTFS bind mounts and WSL 2 I/O across the Windows filesystem is slow
 #   - GPU pinned through CUDA_VISIBLE_DEVICES: the WSL 2 backend exposes every GPU and ignores device_ids
-#   - Windows data root from LIBRARY_DATA_ROOT
+#   - the data root is the folder data next to this file unless LIBRARY_DATA_ROOT names another
 services:
   postgres:
     volumes: !override
       - pgdata:/var/lib/postgresql/data
-    # 3090 box shares RAM with an IDE; keep Postgres modest here
+    # A workstation has other uses for its RAM.
     command: postgres -c shared_buffers=1GB -c maintenance_work_mem=512MB
 
   tei-embed:
     environment:
-      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID:?set TEI_GPU_UUID (nvidia-smi -L) in .env}
+      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID:-0}
     volumes: !override
       - tei-models:/data
     deploy: !override
@@ -26,7 +26,7 @@ services:
 
   tei-rerank:
     environment:
-      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID}
+      CUDA_VISIBLE_DEVICES: ${TEI_GPU_UUID:-0}
     volumes: !override
       - tei-models:/data
     deploy: !override
@@ -39,29 +39,29 @@ services:
 
   library-mcp:
     volumes: !override
-      - ${LIBRARY_DATA_ROOT:?set LIBRARY_DATA_ROOT in .env}:/data/library:ro
+      - ${LIBRARY_DATA_ROOT:-./data}:/data/library:ro
 
   library-web:
     environment:
-      Web__ModelGpu: ${TEI_GPU_UUID}
+      Web__ModelGpu: ${TEI_GPU_UUID:-0}
     volumes: !override
-      - ${LIBRARY_DATA_ROOT}/raw:/data/library/raw
-      - ${LIBRARY_DATA_ROOT}/md:/data/library/md:ro
-      - ${LIBRARY_DATA_ROOT}/index:/data/library/index:ro
+      - ${LIBRARY_DATA_ROOT:-./data}/raw:/data/library/raw
+      - ${LIBRARY_DATA_ROOT:-./data}/md:/data/library/md:ro
+      - ${LIBRARY_DATA_ROOT:-./data}/index:/data/library/index:ro
 
   backup:
     volumes: !override
       - ./backup/backup.sh:/backup/backup.sh:ro
-      - ${LIBRARY_DATA_ROOT}/backups:/backups
+      - ${LIBRARY_DATA_ROOT:-./data}/backups:/backups
 
   library-ingest:
     volumes: !override
-      - ${LIBRARY_DATA_ROOT}:/data/library
+      - ${LIBRARY_DATA_ROOT:-./data}:/data/library
       - marker-models:/models
 
   library-worker:
     volumes: !override
-      - ${LIBRARY_DATA_ROOT}:/data/library
+      - ${LIBRARY_DATA_ROOT:-./data}:/data/library
       - marker-models:/models
 
 volumes:

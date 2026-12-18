@@ -108,6 +108,8 @@ td { overflow-wrap: anywhere; }
 pre.command { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .7rem .9rem; overflow-x: auto; user-select: all; }
 details > summary { cursor: pointer; color: var(--accent); margin-bottom: .5rem; }
 
+.gpus .badge { margin-left: .5rem; }
+
 .hits { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .75rem; }
 .hits h2 { margin: 0 0 .4rem; font-size: 1.05rem; }
 .hits .facts { margin: .5rem 0 0; }

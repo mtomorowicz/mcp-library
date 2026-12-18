@@ -1,4 +1,4 @@
-# Optional metrics stack. Add after the base file (and the local override on node A):
+# Optional metrics stack. Add after the base file (and docker-compose.local.yml, with Docker Desktop):
 #   COMPOSE_FILE=docker-compose.yml,docker-compose.observability.yml in .env
 # library-mcp exports over OTLP only when this file is included; nothing is exported otherwise.
 services:

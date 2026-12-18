@@ -23,6 +23,8 @@ while IFS= read -r -d '' file; do
   if [ "$(tr -cd '\r' < "$file" | wc -c)" -ne 0 ]; then echo "Windows line endings in $file" >&2; exit 1; fi
 done < <(find . -type f -print0)
 cp example.env .env
+# Docker makes the data root on the first start; outside the folder it is not taken for a file the archive lacks.
+export LIBRARY_DATA_ROOT=/data/library
 
 failed=0
 check() {
