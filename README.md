@@ -92,7 +92,7 @@ Now ask it something your books know. Any other client that speaks MCP over Stre
 - **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
 - **Status** shows a live chart of CPU and GPU load, says which part is down, and how to connect an agent.
 
-The half-filled circle at the top chooses the theme: Dark, Light or Silicon. Silicon draws every book as a chip, with a block for each chapter as large as its text, and the whole shelf as one processor with a core for each book. It also works from the keyboard: `/` searches, `j` and `k` move, and the line at the bottom names the other keys.
+The half-filled circle at the top chooses the theme: Dark, Light or Silicon. Silicon draws every book as a chip, with a block for each chapter as large as its text, and the whole shelf as one processor with a core for each book, on a faint circuit board. It also works from the keyboard: `/` searches, `j` and `k` move, and the line at the bottom names the other keys.
 
 It speaks plain HTTP, like the rest of the stack, so keep it on a network you trust.
 

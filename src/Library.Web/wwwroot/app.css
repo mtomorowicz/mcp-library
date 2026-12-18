@@ -83,7 +83,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; fon
 .round:hover { color: var(--ink); background: var(--high); }
 
 /* Only in the Silicon theme. */
-.keys, chip-die, chip-package { display: none; }
+.keys, chip-die, chip-package, chip-board { display: none; }
 .themes { position: fixed; inset: 4.4rem 1rem auto auto; margin: 0; padding: .4rem; width: 11rem; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: 1.2rem; box-shadow: 0 24px 60px -20px rgb(0 0 0 / .7); }
 .themes button.plain { width: 100%; justify-content: flex-start; background: none; border: 0; border-radius: .9rem; padding-inline: .8rem; gap: .75rem; }
 .themes button.plain:hover, .themes button[aria-pressed=true] { background: var(--high); }

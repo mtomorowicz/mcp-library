@@ -328,7 +328,9 @@ function redraw() {
         for (const chip of visible) {
             chip.paint();
         }
-        if (speed < 1 && visible.size > 0) {
+        // For the board behind the page.
+        document.dispatchEvent(new CustomEvent("light", { detail: light }));
+        if (speed < 1 && document.documentElement.dataset.theme === "silicon") {
             redraw();
         }
     });
