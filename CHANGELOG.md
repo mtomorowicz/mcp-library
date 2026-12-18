@@ -4,6 +4,10 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ## Unreleased
 
+The library gets a web UI: add books, search, read, and see what is running, without the command line.
+
+**Upgrading from v0.1.1 or earlier:** add `WEB_PASSWORD=` with at least 10 characters to `.env` before `docker compose up -d`. Without it only the web UI stays down; your agents notice nothing.
+
 ### Added
 
 - A web UI, `library-web`, on port 8322: add books by dropping files on the page, follow their progress, browse the shelf, remove a book, search and read, and see what is running and how busy the GPUs are. Set `WEB_PASSWORD` in `.env` to sign in; `WEB_PORT` changes the port.
@@ -14,8 +18,13 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 ### Changed
 
 - Only one thing at a time writes to the shelf. `add`, `index`, `reindex`, `generate-index` and `remove` stop with a message while another of them, or the worker, is busy.
+- `example.env` has working defaults for the data root and the GPU, so a new installation only needs its secrets. Your own `.env` is not affected.
 - `remove` also takes the book out of `library://index`, where agents still saw it.
 - `usage` names the searches and reads of the web UI on a line of their own and leaves them out of the agents' figures; `--include-ui` counts them in.
+
+### Fixed
+
+- The documented restore left out the vector index, which made search slower. The commands are corrected. If you ever restored a backup, run [the one that builds the index](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#backups) once; it does nothing when the index is there.
 
 ## v0.1.1 (2026-12-17)
 

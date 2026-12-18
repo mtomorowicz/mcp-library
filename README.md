@@ -23,7 +23,7 @@ mcp-library puts the shelf within its reach. Drop in your EPUBs and PDFs, connec
 - **Reads like a person.** The agent starts from a hit and opens the whole section, the chapter or the table of contents, instead of living off snippets.
 - **Takes real books.** EPUB and PDF become clean chapter Markdown with code blocks and tables kept whole. Duplicates are spotted, and an EPUB replaces its PDF twin.
 - **Private by design.** Embedding, reranking and PDF conversion run locally. There is no account and no cloud service. Summaries are optional and use whichever chat model you point them at.
-- **Easy to run.** One small archive and `docker compose up -d`. One command adds books.
+- **Easy to run.** One small archive and `docker compose up -d`. Add books, search and read in the browser, or do it all from the terminal.
 
 ## Install
 
@@ -41,26 +41,39 @@ You need:
    mkdir mcp-library
    tar -xzf mcp-library-deploy-<version>.tar.gz -C mcp-library
    cd mcp-library
-   cp example.env .env
    ```
 
-2. Edit `.env`. Set `PG_PASSWORD`, `LIBRARY_TOKEN` (16 characters or more) and `LIBRARY_DATA_ROOT`, the folder for your books and everything made from them. Then, depending on the machine:
-   - **Linux server:** set `TEI_GPU` to the GPU's UUID from `nvidia-smi -L`, and `TEI_MODELS` to a folder for the models.
-   - **Windows or Linux workstation with Docker Desktop:** set `TEI_GPU_UUID` to that UUID and `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml`.
+2. Let `init` write the settings file, `.env`, with generated passwords. `--data-root` is the folder for your books and everything made from them.
 
-3. Start it. The first start downloads the images and a few gigabytes of models:
+   On a Linux server:
+
+   ```
+   docker run --rm -v "${PWD}:/setup" ghcr.io/mtomorowicz/library-ingest:<version> init --out /setup --data-root /data/library
+   ```
+
+   With Docker Desktop, here in PowerShell on Windows:
+
+   ```
+   docker run --rm -v "${PWD}:/setup" ghcr.io/mtomorowicz/library-ingest:<version> init --out /setup --docker-desktop --data-root C:/data/library
+   ```
+
+   It prints the password of the web UI and the token for your agent. Both are in `.env` too.
+
+3. Only if the machine has more than one GPU: list them, and put the UUID of the one to use into `.env`, as `TEI_GPU` on a server or `TEI_GPU_UUID` with Docker Desktop.
+
+   ```
+   docker run --rm --gpus all ghcr.io/mtomorowicz/library-ingest:<version> gpus
+   ```
+
+4. Start it. The first start downloads the images and a few gigabytes of models:
 
    ```
    docker compose up -d
    ```
 
-4. Add books, from any folder. Put yours in place of `/path/to/books`:
+5. Open `http://<server>:8322`, sign in with the password, and drop your books on the **Add books** page.
 
-   ```
-   docker compose run --rm -v "/path/to/books:/books:ro" library-ingest add /books
-   ```
-
-5. Connect your agent. For Claude Code:
+6. Connect your agent. The **Status** page shows the command for Claude Code with your server's name in it:
 
    ```
    claude mcp add --transport http library http://<server>:8321/mcp --header "Authorization: Bearer <LIBRARY_TOKEN>"
@@ -70,9 +83,24 @@ You need:
 
 Now ask it something your books know. Any other client that speaks MCP over Streamable HTTP and can send a header connects the same way.
 
+## Web UI
+
+`http://<server>:8322`, behind the one password in `.env`:
+
+- **Search** shows the passages your agent would get, and opens the chapter at the hit.
+- **Shelf** lists the books with their subjects and summaries. A book's page has its chapters to read, and removes the book.
+- **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
+- **Status** says which part is down, what the GPUs are doing, and how to connect an agent.
+
+It speaks plain HTTP, like the rest of the stack, so keep it on a network you trust.
+
+### One address without a port
+
+Add `docker-compose.proxy.yml` to the end of `COMPOSE_FILE` in `.env` and run `docker compose up -d`. The web UI is then at `http://<server>/` and the MCP server at `http://<server>/mcp`. Port 80 has to be free; the other ports keep working. [More about it](docs/operations.md#one-address-without-a-port).
+
 ## Commands
 
-Run them in the folder with the compose files. They are the same on Windows and Linux.
+Everything works from the terminal too. Run the commands in the folder with the compose files. They are the same on Windows and Linux.
 
 | To do this | Run |
 |---|---|
@@ -81,6 +109,7 @@ Run them in the folder with the compose files. They are the same on Windows and 
 | See what is running | `docker compose ps` |
 | Follow a service's log | `docker compose logs -f library-mcp` |
 | Check the server's health | `curl -sS http://<server>:8321/healthz` |
+| Add books from any folder | `docker compose run --rm -v "/path/to/books:/books:ro" library-ingest add /books` |
 | Add everything in `<data root>/raw` | `docker compose run --rm library-ingest add` |
 | See first what `add` would do | `docker compose run --rm library-ingest add --dry-run` |
 | List the shelf | `docker compose run --rm library-ingest status` |
@@ -90,7 +119,7 @@ Run them in the folder with the compose files. They are the same on Windows and 
 | Measure search quality | `docker compose run --rm library-ingest eval` |
 | See every ingest command | `docker compose run --rm library-ingest --help` |
 
-- **Books for a remote server:** copy them over first with `scp -r books <server>:/tmp/books`, then run the `add` command from step 4 there with `/tmp/books`.
+- **Books for a remote server:** copy them over first with `scp -r books <server>:/tmp/books`, then run the first `add` command there with `/tmp/books`.
 - **From cron or a script,** where there is no terminal, add `-T` after `run`.
 - **Never use `docker compose down -v`** unless you want to start over: on a workstation it deletes the database, and it can delete the downloaded models.
 - **Your own settings,** such as another port or GPU image, go in a compose file of your own, added to the end of `COMPOSE_FILE`. An upgrade never touches that file or `.env`.
@@ -148,11 +177,11 @@ pandoc converts EPUBs and marker converts PDFs, on the CPU. The services are wri
 - [Evaluation](docs/evaluation.md): the query set, the gate, the report, drafting queries from usage.
 - [Summaries and tags](docs/summaries-and-tags.md): the two-level index, the summary cache, the tag vocabulary.
 - [MCP server](docs/mcp-server.md): tools, server instructions, registering a client, the usage log.
-- [Operations](docs/operations.md): settings, backups and restore, switching models, metrics, the data root, publishing a release.
+- [Operations](docs/operations.md): settings, the proxy, backups and restore, switching models, metrics, the data root, publishing a release.
 
 ## Development
 
-You need the .NET 10 SDK and Docker. To run the stack from a checkout, work in `deploy/`: copy `example.env` to `.env`, set it up as in [Install](#install), and also set `LIBRARY_VERSION=dev` and add `docker-compose.dev.yml` to the end of `COMPOSE_FILE`. Then `docker compose up -d` builds the images from your source.
+You need the .NET 10 SDK and Docker. To run the stack from a checkout, work in `deploy/`: make `.env` there with `init` of the latest release as in [Install](#install), then set `LIBRARY_VERSION=dev` and add `docker-compose.dev.yml` to the end of `COMPOSE_FILE`. Then `docker compose up -d` builds the images from your source.
 
 ```
 dotnet test --filter "Category!=Eval&Category!=Converter"
@@ -163,10 +192,11 @@ runs what CI runs. The `Converter` tests also need `pandoc` and `pdftotext` on t
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
 src/Library.Infrastructure  Postgres store and migrations, TEI clients, converters, Markdown parsing
-src/Library.Ingest          the ingest commands
+src/Library.Ingest          the ingest commands and the worker behind the web UI
 src/Library.Mcp             the MCP server (ASP.NET Core, Streamable HTTP)
+src/Library.Web             the web UI (Blazor)
 tests/                      unit, integration (Testcontainers) and MCP contract tests
-deploy/                     compose files, backup script, metrics configuration and dashboard
+deploy/                     compose files, proxy routes, backup script, metrics configuration and dashboard
 tools/                      the conversion base image (pandoc, marker, pdftotext)
 docs/                       the documentation above
 ```

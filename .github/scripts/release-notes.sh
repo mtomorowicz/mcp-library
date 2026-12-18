@@ -2,11 +2,11 @@
 # Prints the release notes: the version's section of CHANGELOG.md, how to install, image digests, and the deploy files
 # that disappeared since the previous release.
 # Needs the full history and tags.
-#   release-notes.sh <tag> <library-mcp digest> <library-ingest digest>
+#   release-notes.sh <tag> <library-mcp digest> <library-ingest digest> <library-web digest>
 set -euo pipefail
 
-tag="$1" mcp="$2" ingest="$3"
-[[ "$mcp" == sha256:* && "$ingest" == sha256:* ]] || { echo "an image digest is missing" >&2; exit 1; }
+tag="$1" mcp="$2" ingest="$3" web="$4"
+[[ "$mcp" == sha256:* && "$ingest" == sha256:* && "$web" == sha256:* ]] || { echo "an image digest is missing" >&2; exit 1; }
 
 # A final release is compared with the last final release, a candidate with whatever came before it.
 exclude=()
@@ -38,6 +38,7 @@ docker compose up -d
 |---|---|
 | \`ghcr.io/mtomorowicz/library-mcp:$tag\` | \`$mcp\` |
 | \`ghcr.io/mtomorowicz/library-ingest:$tag\` | \`$ingest\` |
+| \`ghcr.io/mtomorowicz/library-web:$tag\` | \`$web\` |
 NOTES
 
 [ -n "$previous" ] || exit 0

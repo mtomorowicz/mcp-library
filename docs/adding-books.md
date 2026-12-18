@@ -2,7 +2,17 @@
 
 When you need this: new EPUB or PDF files should go on the shelf, or a file was skipped and you want to know why.
 
-## The short way
+## In the browser
+
+Drop the files on the **Add books** page of the web UI. The report below the drop zone says what became of each one:
+
+- **Needs details:** the file carries neither a title nor an ISBN. Fill in the form, at least the title, and it is queued again.
+- **Already on the shelf:** the report links the book. If it is a different one after all, the same form adds it anyway.
+- **Failed:** the reason is in the report. **Try again** queues the file once more.
+
+A file is recognised by its content, not its name, and may have up to 500 MB (`Web__MaxUploadMb` in `.env`). A name that `raw/` already holds is refused, and nothing is overwritten. An upload that breaks off leaves nothing behind.
+
+## From the terminal
 
 `add` converts, indexes and summarises new books and ends with the state of the shelf. Run it in the folder with the compose files:
 
@@ -72,7 +82,9 @@ The overrides are refused for a directory.
 
 ## Removing a book
 
-`docker compose run --rm library-ingest remove <slug>` drops a book from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back. A PDF that an EPUB replaced keeps its slug, so nothing needs removing.
+**In the browser,** "Remove this book…" on the book's page takes it off the shelf and moves its source file to `raw/.removed/`. Nothing deletes it there, so you can still bring the book back.
+
+**From the terminal,** `docker compose run --rm library-ingest remove <slug>` drops a book from the index; `--files` also deletes its Markdown folder. Delete or replace the source file in `raw/` as well, or the next `convert` brings it back. A PDF that an EPUB replaced keeps its slug, so nothing needs removing.
 
 ## Notes
 

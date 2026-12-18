@@ -41,7 +41,7 @@ check() {
 
   wrong="$(jq -r --arg v "$version" '
     .services | to_entries[]
-    | select((.value.image | test("/library-(mcp|ingest):")) and (.value.image | endswith(":" + $v) | not)
+    | select((.value.image | test("/library-(mcp|ingest|web):")) and (.value.image | endswith(":" + $v) | not)
         or (.value.labels["mcp-library.release"] // $v) != $v
         or .value.build != null)
     | .key' <<< "$config" | tr -d '\r')"
