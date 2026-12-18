@@ -130,31 +130,24 @@ public sealed partial class SignInTests(WebFixture web)
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex Parameter();
 
-    /// <summary>The sign-in page comes in the visitor's theme already.</summary>
-    [Theory]
-    [InlineData(null, "dark", "figtree")]
-    [InlineData("library-theme=light", "light", "figtree")]
-    [InlineData("library-theme=silicon", "silicon", "mona-sans")]
-    [InlineData("library-theme=gone", "dark", "figtree")]
-    [InlineData("library-theme=\"><script>", "dark", "figtree")]
-    public async Task The_theme_comes_from_a_cookie(string? cookie, string theme, string letters)
+    [Fact]
+    public async Task The_sign_in_page_brings_its_font()
     {
         using var browser = web.Factory.CreateBrowser();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/login");
-        if (cookie is not null)
-        {
-            request.Headers.TryAddWithoutValidation("Cookie", cookie);
-        }
+        var html = await browser.GetStringAsync("/login");
+        var font = Preload().Match(html).Groups[1].Value;
 
-        using var page = await browser.SendAsync(request);
-        var html = await page.Content.ReadAsStringAsync();
-        html.ShouldContain($"<html lang=\"en\" data-theme=\"{theme}\">");
-        html.ShouldContain($"<link rel=\"preload\" href=\"/fonts/{letters}-latin.woff2\"");
-
-        using var font = await browser.GetAsync($"/fonts/{letters}-latin.woff2");
-        font.StatusCode.ShouldBe(HttpStatusCode.OK);
-        font.Content.Headers.ContentType!.MediaType.ShouldBe("font/woff2");
+        using var response = await browser.GetAsync(font);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("font/woff2");
+        (await browser.GetStringAsync(Stylesheet().Match(html).Groups[1].Value)).ShouldContain(Path.GetFileName(font));
     }
+
+    [GeneratedRegex("<link rel=\"preload\" href=\"([^\"]+)\" as=\"font\"")]
+    private static partial Regex Preload();
+
+    [GeneratedRegex("<link rel=\"stylesheet\" href=\"([^\"]+)\"")]
+    private static partial Regex Stylesheet();
 
     private static bool IsStaticFile(string path) => Path.HasExtension(path) && !path.StartsWith("/_blazor", StringComparison.Ordinal);
 }

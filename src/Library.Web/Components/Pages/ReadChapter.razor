@@ -15,7 +15,7 @@
 <div class="read-progress" aria-hidden="true"></div>
 <div class="reader">
 <aside>
-    <a class="back" href="/books/@book.Slug"><BookCover Slug="@book.Slug" Chapter="@Ordinal" /><span>@book.Title</span></a>
+    <a class="back" href="/books/@book.Slug"><chip-die data-book="@book.Slug" data-chapter="@Ordinal" aria-hidden="true"></chip-die><span>@book.Title</span></a>
     <ol>
         @foreach (var entry in chapters)
         {

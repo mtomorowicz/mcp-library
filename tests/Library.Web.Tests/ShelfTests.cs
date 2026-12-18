@@ -19,8 +19,7 @@ public sealed class ShelfTests(WebFixture web)
         html.ShouldContain("<a href=\"/books/flatland\">");
         html.ShouldContain("<a href=\"/books/alice-s-adventures-in-wonderland\">");
         html.ShouldContain("Lewis Carroll");
-        html.ShouldContain("A girl follows a rabbit.");
-        html.ShouldContain("13 chapters");
+        html.ShouldContain("data-size=\"13 chapters · ");
         html.ShouldContain("<optgroup label=");
     }
 
@@ -50,6 +49,7 @@ public sealed class ShelfTests(WebFixture web)
         var html = await PageAsync("/books/" + slug);
 
         html.ShouldContain("CHAPTER I. Down the Rabbit-Hole");
+        html.ShouldContain("A girl follows a rabbit.");
         html.ShouldContain("<p>She falls — slowly.</p>");
         html.ShouldContain("CHAPTER XII.");
     }
@@ -84,18 +84,14 @@ public sealed class ShelfTests(WebFixture web)
         html.ShouldNotContain(" onclick=");
     }
 
+    /// <summary>Single letters do something, and speech input can type them by accident, so there must be a way to turn them off.</summary>
     [Fact]
-    public async Task Every_page_offers_the_themes_and_marks_the_chosen_one()
+    public async Task Every_page_names_its_keys_and_can_turn_them_off()
     {
-        var html = await PageAsync("/status");
-
-        foreach (var theme in Theme.All)
-        {
-            html.ShouldContain($"data-theme-set=\"{theme.Key}\" aria-pressed=\"{(theme.Key == "dark" ? "true" : "false")}\"");
-        }
+        (await PageAsync("/status")).ShouldContain("<button type=\"button\" class=\"quiet\" data-keys>turn off</button>");
     }
 
-    /// <summary>The Silicon theme draws the books from this, each in its place on the shelf.</summary>
+    /// <summary>chips.js draws the books from this, each in its place on the shelf.</summary>
     [Fact]
     public async Task The_chapters_of_every_book_are_there_to_be_drawn()
     {

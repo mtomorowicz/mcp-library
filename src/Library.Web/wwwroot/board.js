@@ -1,4 +1,4 @@
-// The circuit board behind the pages of the Silicon theme. Parts are placed where there is no text, and the traces are
+// The circuit board behind the pages. Parts are placed where there is no text, and the traces are
 // routed as on a real board: from the legs of the chip on the page to the parts, on a grid, without crossings, around the text.
 
 /** The eight directions in which a trace can run; odd ones are diagonal. */
@@ -310,7 +310,7 @@ function findChip() {
     }
     const box = chip.getBoundingClientRect();
     const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-    // The measures of the pictures in silicon.js: 24 legs on 1.5 of 2.04, or 22 pads, each a 22.5th of the side.
+    // The measures of the pictures in chips.js: 24 legs on 1.5 of 2.04, or 22 pads, each a 22.5th of the side.
     if (chip.localName === "chip-package") {
         const pitch = box.width / 2.04 * 1.5 / 24;
         return { chip, box, x, y, pitch, shift: .5, offsets: range(24, i => i - 12), reach: 16, edge: box.width / 2.04 };
@@ -323,29 +323,59 @@ function findChip() {
 
 // Nothing runs behind what people read.
 const CONTENT = "main :is(h1, h2, h3, p, form, nav, li, th, td, dl, details, pre, .button, .banner, .facts, .drop, .card, .turn, .back, article.text, load-chart), .glass";
+/** Between scrolling text and the edge of the board beside it, in pixels. */
+const MARGIN = 14;
 const later = () => new Promise(done => setTimeout(done));
 
-/** Plans the board of the page as it stands now; null when it was overtaken by another. */
-async function plan(width, height, overtaken) {
+/** Where the board of the page lies as the page stands now, and what it has to leave free. */
+function survey(width, height) {
     const found = findChip();
     const bar = document.querySelector(".bar")?.offsetHeight ?? 0;
     const holder = found?.chip.parentElement.closest("section.title") ?? found?.chip;
     // With a chip that scrolls away the board ends below it and goes with it.
-    const moves = found && !found.chip.closest(".reader aside") && found.chip.parentElement !== document.body && getComputedStyle(found.chip).position !== "sticky";
+    const moves = Boolean(found) && !found.chip.closest(".reader aside") && found.chip.parentElement !== document.body && getComputedStyle(found.chip).position !== "sticky";
     const inset = width > 700 ? 14 : 6;
     const area = { left: inset, right: width - inset, top: bar + inset - (moves ? scrollY : 0), bottom: moves ? holder.getBoundingClientRect().bottom + 28 : height - inset };
     const pitch = found?.pitch ?? PITCH;
-    const board = new Board(area, pitch, found ? { x: found.x + found.shift * pitch, y: found.y + found.shift * pitch } : { x: area.left + pitch, y: area.top + pitch });
-    const { columns, rows, random } = board;
-    if (columns < 12 || rows < 12) {
-        return board;
-    }
+
+    // Text that scrolls over a board that stays passes every height, so all of its column is left free. What remains are the pieces.
+    const scrolls = !moves && document.documentElement.scrollHeight > innerHeight + 1;
+    const boxes = [];
+    const columns = [];
     for (const element of document.querySelectorAll(CONTENT)) {
-        const box = element.getBoundingClientRect();
-        if (box.bottom > area.top && box.top < area.bottom) {
-            board.block(box, .35);
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        if (right > left && scrolls && !element.closest("aside")) {
+            columns.push({ left: left - MARGIN, right: right + MARGIN });
+        } else if (right > left && bottom > area.top && top < area.bottom) {
+            boxes.push({ left, right, top, bottom });
         }
     }
+    const pieces = [];
+    let from = area.left;
+    for (const { left, right } of [...columns.sort((a, b) => a.left - b.left), { left: area.right, right: area.right }]) {
+        if (left - from >= pitch * 3) {
+            pieces.push({ left: from, right: left });
+        } else if (left > from) {
+            columns.push({ left: from, right: left });
+        }
+        from = Math.max(from, right);
+    }
+
+    const down = moves ? scrollY : 0;
+    const rounded = [area, found?.box ?? area, ...boxes].map(b => [b.left, b.right, b.top + down, b.bottom + down].map(Math.round));
+    return { found, area, pitch, boxes, columns, pieces, key: JSON.stringify([width, height, rounded, pieces]) };
+}
+
+/** Plans the board; null when it was overtaken by another. */
+async function plan({ found, area, pitch, boxes, columns: strips, pieces, key }, overtaken) {
+    const board = new Board(area, pitch, found ? { x: found.x + found.shift * pitch, y: found.y + found.shift * pitch } : { x: area.left + pitch, y: area.top + pitch });
+    Object.assign(board, { key, chip: found?.chip, top: found?.box.top });
+    const { columns, rows, random } = board;
+    if (columns < 12 || rows < 12 || pieces.length === 0) {
+        return board;
+    }
+    boxes.forEach(box => board.block(box, .35));
+    strips.forEach(({ left, right }) => board.block({ left, right, top: -Infinity, bottom: Infinity }, .35));
 
     const legs = [];
     if (found) {
@@ -367,12 +397,15 @@ async function plan(width, height, overtaken) {
         legs.push(...board.pins.slice(before));
     }
 
-    for (const [column, row] of [[1, 1], [columns - 2, 1], [1, rows - 2], [columns - 2, rows - 2]]) {
-        board.place(PARTS.hole(), column, row, 0, true);
+    for (const piece of pieces) {
+        const [left, right] = [Math.ceil((piece.left - board.x0) / pitch + 1.6), Math.floor((piece.right - board.x0) / pitch - 1.6)];
+        const [top, bottom] = [Math.ceil((area.top - board.y0) / pitch + 1.6), Math.floor((area.bottom - board.y0) / pitch - 1.6)];
+        [left, right].forEach(column => [top, bottom].forEach(row => board.place(PARTS.hole(), column, row, 0, true)));
     }
     // Along the edges first: turned so that the pins look inwards.
     const fingers = Math.min(Math.max(Math.round(columns * .26), 8), 34);
-    [fingers, Math.round(fingers * .6)].some(n => range(Math.floor(columns / 4), i => i * 4 + 4).some(column => board.place(PARTS.fingers(n), column, rows - 1, 3, true)));
+    const fits = (column, n) => pieces.some(({ left, right }) => board.x(column - 1) >= left && board.x(column + n) <= right);
+    [fingers, Math.round(fingers * .6)].some(n => range(Math.floor(columns / 4), i => i * 4 + 4).some(column => fits(column, n) && board.place(PARTS.fingers(n), column, rows - 1, 3, true)));
     const side = Math.min(Math.round(rows * .22), 12);
     for (const [at, n] of [[.3, side], [.62, Math.round(side * .7)]]) {
         board.place(PARTS.header(Math.max(n, 4)), 0, Math.round(rows * at), 0, true);
@@ -398,11 +431,13 @@ async function plan(width, height, overtaken) {
     const angle = pin => Math.atan2(pin.y - middle.y, pin.x - middle.x);
     const apart = (a, b) => Math.abs((a - b + Math.PI * 3) % (Math.PI * 2) - Math.PI);
     const byAngle = (a, b) => angle(a) - angle(b);
+    const pieceOf = ({ x }) => pieces.findIndex(piece => x >= piece.left && x <= piece.right);
+    const home = found ? pieceOf(found) : -1;
     const others = board.pins.filter(pin => !legs.includes(pin));
     const nets = [];
     if (found) {
         // Each pin takes the leg that looks its way; in the order of their angles the traces need not cross.
-        const sinks = others.filter(pin => (pin.x - middle.x) * pin.dx + (pin.y - middle.y) * pin.dy < 0);
+        const sinks = others.filter(pin => pieceOf(pin) === home && (pin.x - middle.x) * pin.dx + (pin.y - middle.y) * pin.dy < 0);
         const left = new Set(legs);
         for (const pin of sinks) {
             const leg = [...left].reduce((best, l) => best === null || apart(angle(l), angle(pin)) < apart(angle(best), angle(pin)) ? l : best, null);
@@ -413,15 +448,16 @@ async function plan(width, height, overtaken) {
         const score = shift => ends.reduce((sum, end, i) => sum + apart(angle(end), angle(taken[(i + shift) % taken.length])), 0);
         const shift = range(taken.length, i => i).reduce((best, i) => score(i) < score(best) ? i : best, 0);
         nets.push(...ends.map((end, i) => [taken[(i + shift) % taken.length], end]));
-    } else {
-        const open = new Set(others);
-        for (const pin of others) {
-            const near = [...open].filter(o => o.part !== pin.part).sort((a, b) => Math.hypot(a.x - pin.x, a.y - pin.y) - Math.hypot(b.x - pin.x, b.y - pin.y))[0];
-            if (open.has(pin) && near) {
-                nets.push([pin, near]);
-                open.delete(pin);
-                open.delete(near);
-            }
+    }
+    // The rest takes its nearest neighbour.
+    const alone = others.filter(pin => !found || pieceOf(pin) !== home);
+    const lonely = new Set(alone);
+    for (const pin of alone) {
+        const near = [...lonely].filter(o => o.part !== pin.part && pieceOf(o) === pieceOf(pin)).sort((a, b) => Math.hypot(a.x - pin.x, a.y - pin.y) - Math.hypot(b.x - pin.x, b.y - pin.y))[0];
+        if (lonely.has(pin) && near) {
+            nets.push([pin, near]);
+            lonely.delete(pin);
+            lonely.delete(near);
         }
     }
     nets.sort(([a, b], [c, d]) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - d.x, c.y - d.y));
@@ -451,8 +487,8 @@ async function plan(width, height, overtaken) {
             board.connect(pin, null);
         }
     }
-    board.outlines.roundRect(area.left, area.top, area.right - area.left, area.bottom - area.top, 10);
-    return Object.assign(board, { chip: found?.chip, top: found?.box.top });
+    pieces.forEach(({ left, right }) => board.outlines.roundRect(left, area.top, right - left, area.bottom - area.top, 10));
+    return board;
 }
 
 let light = { x: -1000, y: 0 };
@@ -490,7 +526,18 @@ customElements.define("chip-board", class extends HTMLElement {
         if (overtaken() || this.clientWidth === 0) {
             return;
         }
-        const board = await plan(this.clientWidth, this.clientHeight, overtaken);
+        // Text that grows, as a description that is opened, can end up on a trace.
+        const main = document.querySelector("main");
+        if (main !== this.main) {
+            this.main && this.resized.unobserve(this.main);
+            this.main = main;
+            main && this.resized.observe(main);
+        }
+        const ground = survey(this.clientWidth, this.clientHeight);
+        if (this.board?.key === ground.key && this.board.chip === ground.found?.chip) {
+            return;
+        }
+        const board = await plan(ground, overtaken);
         if (board && !overtaken()) {
             if (!this.board && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], 900);

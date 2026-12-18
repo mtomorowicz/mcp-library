@@ -71,8 +71,8 @@
 <ol class="hits">
     @foreach (var hit in outcome.Hits)
     {
-        <li class="card">
-            <BookCover Slug="@hit.Book" Chapter="@hit.Chapter" />
+        <li>
+            <chip-die data-book="@hit.Book" data-chapter="@hit.Chapter" aria-hidden="true"></chip-die>
             <div>
             <h2><a href="/books/@hit.Book/@hit.Chapter?chunk=@hit.ChunkOrdinal#@BookMarkdown.HitId">@hit.HeadingPath</a></h2>
             <div class="excerpt text">@((MarkupString)BookMarkdown.ToHtml(hit.Book, hit.Excerpt, _ => true))</div>

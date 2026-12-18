@@ -2,29 +2,29 @@
 
 <a class="skip" href="#content">Skip to the content</a>
 <header class="bar">
-    <a class="brand" href="/"><BrandMark />Library</a>
+    <a class="brand" href="/">Library</a>
     <nav aria-label="Main">
-        <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="shelf" />Shelf</NavLink>
-        <NavLink href="/search"><Icon Name="search" />Search</NavLink>
-        <NavLink href="/add"><Icon Name="add" />Add books</NavLink>
-        <NavLink href="/status"><Icon Name="status" />Status</NavLink>
+        <NavLink href="/" Match="NavLinkMatch.All">Shelf</NavLink>
+        <NavLink href="/search">Search</NavLink>
+        <NavLink href="/add">Add books</NavLink>
+        <NavLink href="/status">Status</NavLink>
     </nav>
-    <ThemeMenu />
     <form method="post" action="/logout" data-enhance="false">
         <AntiforgeryToken />
         <button class="round" title="Sign out" aria-label="Sign out"><Icon Name="leave" /></button>
     </form>
 </header>
-@* The circuit board behind the page, in the Silicon theme only. *@
+@* The circuit board behind the page. *@
 <chip-board aria-hidden="true"></chip-board>
 <main id="content">
     @Body
 </main>
-@* Shown in the Silicon theme only, where keys.js listens to them. *@
+@* keys.js listens to them; whoever does not want single letters to do something can turn them off. *@
 <footer class="keys">
     <span><kbd>/</kbd> search</span>
     <span><kbd>j</kbd><kbd>k</kbd> move</span>
     <span><kbd>enter</kbd> open</span>
     <span><kbd>1</kbd>–<kbd>4</kbd> go to</span>
     <span><kbd>[</kbd><kbd>]</kbd> chapter</span>
+    <button type="button" class="quiet" data-keys>turn off</button>
 </footer>

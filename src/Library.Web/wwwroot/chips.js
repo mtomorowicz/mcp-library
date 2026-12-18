@@ -1,4 +1,4 @@
-// The pictures of the Silicon theme. A book is a chip: its chapters are the blocks, sized by their tokens. <chip-die> draws
+// The books as pictures. A book is a chip: its chapters are the blocks, sized by their tokens. <chip-die> draws
 // one book, <chip-package> the whole shelf as one processor with a core for each book. The colours are those of a diffraction grating and move with the light, which follows the pointer.
 // Half the side of the processor's body, of the die in it and of a row of legs, and the legs in a row. The legs end at 1.
 const [BODY, DIE, ROW, LEGS] = [.88, .7, .75, 24];
@@ -330,7 +330,7 @@ function redraw() {
         }
         // For the board behind the page.
         document.dispatchEvent(new CustomEvent("light", { detail: light }));
-        if (speed < 1 && document.documentElement.dataset.theme === "silicon") {
+        if (speed < 1) {
             redraw();
         }
     });
@@ -392,7 +392,6 @@ class Chip extends HTMLElement {
         }
     }
 
-    /** Nothing is asked for while the theme does not show this element. */
     async load() {
         if (this.isConnected && this.clientWidth > 0) {
             await this.read();
@@ -558,10 +557,10 @@ customElements.define("chip-package", class extends Chip {
         if (spot && row) {
             const box = this.getBoundingClientRect();
             const [left, top, side, tall] = [(spot.x / this.reach + .5) * box.width, (spot.y / this.reach + .5) * box.height, this.side / this.reach * box.width, this.tall / this.reach * box.height];
-            this.label.replaceChildren(...[["title", "strong"], ["by", ".by"], ["count", ".peek small"]].map(([part, source]) => {
+            this.label.replaceChildren(...[["title", row.querySelector("strong").textContent], ["by", row.querySelector(".by").textContent], ["count", row.dataset.size ?? ""]].map(([part, text]) => {
                 const line = document.createElement("div");
                 line.part = part;
-                line.textContent = row.querySelector(source)?.textContent ?? "";
+                line.textContent = text;
                 return line;
             }));
             Object.assign(this.frame.style, { left: `${left}px`, top: `${top}px`, width: `${side}px`, height: `${tall}px` });

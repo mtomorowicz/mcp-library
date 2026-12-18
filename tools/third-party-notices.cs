@@ -81,8 +81,6 @@ text.Append("""
 
     | Font | Licence | Copyright |
     |---|---|---|
-    | [Bodoni Moda](https://github.com/indestructible-type/Bodoni) | OFL-1.1 | 2020 The Bodoni Moda Project Authors |
-    | [Figtree](https://github.com/erikdkennedy/figtree) | OFL-1.1 | 2022 The Figtree Project Authors |
     | [Mona Sans](https://github.com/github/mona-sans) | OFL-1.1 | 2022 The Mona Sans Project Authors |
 
     The licence texts are next to the fonts, in `src/Library.Web/wwwroot/fonts` and in the image in `/app/wwwroot/fonts`.

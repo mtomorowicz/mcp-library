@@ -9,7 +9,7 @@ internal static class DieEndpoint
 {
     public const string Path = "/api/dies";
 
-    /// <summary>What silicon.js draws the books from. An array, because the order of the books is their place on the wafer.</summary>
+    /// <summary>What chips.js draws the books from. An array, because the order of the books is their place on the chip.</summary>
     public static void MapDies(this IEndpointRouteBuilder endpoints) => endpoints.MapGet(Path, async (HttpContext context, ILibraryStore store) =>
     {
         context.Response.Headers.CacheControl = "no-store";

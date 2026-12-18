@@ -1,6 +1,6 @@
-// What the Silicon theme does beside its pictures: keys, and the link between a list and the chip drawn from it.
+// Keys, and the link between a list and the chip drawn from it.
 const ROWS = "main :is(.books a, .hits h2 a, .chapters a.title, .chips.wide a)";
-const active = () => document.documentElement.dataset.theme === "silicon";
+const active = () => localStorage.getItem("keys") !== "off";
 
 document.addEventListener("keydown", event => {
     if (!active() || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
@@ -24,6 +24,24 @@ document.addEventListener("keydown", event => {
         action();
     }
 });
+
+/** The line at the foot names the keys, or only offers them again. */
+function legend() {
+    const line = document.querySelector(".keys");
+    if (line) {
+        line.classList.toggle("off", !active());
+        line.querySelector("[data-keys]").textContent = active() ? "turn off" : "turn the keys on";
+    }
+}
+
+document.addEventListener("click", event => {
+    if (event.target.closest?.("[data-keys]")) {
+        localStorage.setItem("keys", active() ? "off" : "on");
+        legend();
+    }
+});
+Blazor.addEventListener("enhancedload", legend);
+legend();
 
 function ask() {
     const input = document.querySelector("main .ask input:not([type=hidden])");
@@ -51,7 +69,7 @@ function move(step) {
 function choose(row, lead) {
     const processor = document.querySelector("main > chip-package");
     const before = document.querySelector(".books li.current");
-    if (processor && active() && row !== before) {
+    if (processor && row !== before) {
         before?.classList.remove("current");
         row?.classList.add("current");
         processor.show(row ? new URL(row.querySelector("a").href).pathname.split("/")[2] : null, lead);

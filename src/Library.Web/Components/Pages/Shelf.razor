@@ -1,7 +1,6 @@
 @page "/"
 @inject ILibraryStore Store
 @inject TagVocabulary Vocabulary
-@inject Library.Web.Reading.Covers Covers
 
 <PageTitle>Shelf · Library</PageTitle>
 
@@ -18,21 +17,13 @@
 @if (!Filtered)
 {
     <section class="hero">
-        <div>
-            <h1>What are you looking&nbsp;for?</h1>
-            <form action="/search" method="get" class="ask">
-                <Icon Name="search" />
-                <input type="search" name="q" placeholder="Ask a question or name a topic" aria-label="Question or topic" required />
-                <button>Search</button>
-            </form>
-            <p class="hint">The same passages your agent gets, out of @Show.Count(all.Count, "book") and @Show.Count(counts.Values.Sum(c => c.Chapters), "chapter").</p>
-        </div>
-        <div class="fan" aria-hidden="true">
-            @foreach (var book in fan)
-            {
-                <BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
-            }
-        </div>
+        <h1>What are you looking&nbsp;for?</h1>
+        <form action="/search" method="get" class="ask">
+            <Icon Name="search" />
+            <input type="search" name="q" placeholder="Ask a question or name a topic" aria-label="Question or topic" required />
+            <button>Search</button>
+        </form>
+        <p class="hint">The same passages your agent gets, out of @Show.Count(all.Count, "book") and @Show.Count(counts.Values.Sum(c => c.Chapters), "chapter").</p>
     </section>
 }
 
@@ -77,38 +68,23 @@ else
 <ul class="books">
     @foreach (var book in shown)
     {
-        <li>
-            <a href="/books/@book.Slug">
-                <span class="stand">
-                    <BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
-                    <span class="peek">
-                        @if (!string.IsNullOrWhiteSpace(book.Summary))
-                        {
-                            <span>@book.Summary</span>
-                        }
-                        @if (counts.GetValueOrDefault(book.Slug) is { IndexedAt: not null } index)
-                        {
-                            <small>@Show.Count(index.Chapters, "chapter") · @Show.Count(index.Chunks, "chunk") · @book.Language</small>
-                        }
-                    </span>
-                </span>
-                <strong>@book.Title</strong>
-            </a>
+        var index = counts.GetValueOrDefault(book.Slug) is { IndexedAt: not null } status ? status : null;
+        <li data-size="@(index is null ? null : $"{Show.Count(index.Chapters, "chapter")} · {Show.Count(index.Chunks, "chunk")} · {book.Language}")">
+            <a href="/books/@book.Slug"><strong>@book.Title</strong></a>
             <p class="by">@string.Join(", ", book.Authors)@(book.Year is null ? "" : $" · {book.Year}")</p>
-            @if (counts.GetValueOrDefault(book.Slug) is not { IndexedAt: not null })
+            @if (index is null)
             {
                 <span class="badge warn">not indexed yet</span>
             }
         </li>
     }
 </ul>
-@* The same books once more as a picture, in the Silicon theme only. *@
+@* The same books once more as a picture: the cores of one chip. *@
 <chip-package aria-hidden="true"></chip-package>
 
 @code {
     private IReadOnlyList<Book> all = [];
     private IReadOnlyList<Book> shown = [];
-    private IReadOnlyList<Book> fan = [];
     private Dictionary<string, BookIndexStatus> counts = [];
     private List<IGrouping<string, (string Tag, int Count)>> tags = [];
 
@@ -124,8 +100,6 @@ else
     {
         all = await Store.ListBooksAsync(null, null, default);
         shown = Filtered ? await Store.ListBooksAsync(Q, Tag, default) : all;
-        // Photographed covers first: they make the better picture.
-        fan = Filtered ? [] : all.OrderByDescending(b => Covers.UrlOf(b.Slug) is not null).ThenBy(b => b.Id).Take(5).ToList();
         counts = (await Store.GetIndexStatusAsync(default)).ToDictionary(s => s.Slug, StringComparer.Ordinal);
         tags = all.SelectMany(b => b.Tags)
             .GroupBy(t => t, StringComparer.Ordinal)

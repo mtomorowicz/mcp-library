@@ -39,7 +39,6 @@ builder.Services.AddSingleton<StatusReader>();
 builder.Services.AddSingleton<UploadStore>();
 builder.Services.AddSingleton<UiUsageRecorder>();
 builder.Services.AddSingleton<BookFiles>();
-builder.Services.AddSingleton<Covers>();
 builder.Services.AddSingleton<LoadHistory>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LoadHistory>());
 
@@ -78,7 +77,6 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapSignIn();
 app.MapUpload();
 app.MapAssets();
-app.MapCovers();
 app.MapLoad();
 app.MapDies();
 app.MapRazorComponents<App>()

@@ -7,12 +7,6 @@
 <h1>Add books</h1>
 <form class="drop" data-upload="@UploadEndpoint.Path">
     <AntiforgeryToken />
-    <svg class="pages" viewBox="0 0 160 110" aria-hidden="true" focusable="false">
-        <rect x="22" y="26" width="52" height="70" rx="6" transform="rotate(-14 48 61)" />
-        <rect x="86" y="26" width="52" height="70" rx="6" transform="rotate(14 112 61)" />
-        <rect x="52" y="14" width="56" height="76" rx="6" />
-        <path d="M64 34h32M64 46h32M64 58h20" />
-    </svg>
     <p class="call">Drop EPUB or PDF files here</p>
     <input id="files" type="file" name="files" multiple accept=".epub,.pdf,application/epub+zip,application/pdf" />
     <label class="button" for="files">Choose files</label>

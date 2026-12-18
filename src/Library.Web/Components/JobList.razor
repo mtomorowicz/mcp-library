@@ -18,7 +18,7 @@ else if (!workerUp)
 
 @foreach (var job in jobs)
 {
-    <section class="card job" @key="job.Id" data-job="@job.Id" data-status="@job.Status.ToString().ToLowerInvariant()">
+    <section class="job" @key="job.Id" data-job="@job.Id" data-status="@job.Status.ToString().ToLowerInvariant()">
         <h3>
             <span>@(job.Kind == IngestJobKind.Remove ? $"Remove {job.Payload.Slug}" : $"Add {Show.Count(job.Payload.Files?.Count ?? 0, "file")}")</span>
             <span class="badge @Tone(job.Status)">@Word(job.Status)</span>
@@ -36,7 +36,7 @@ else if (!workerUp)
                     <li data-outcome="@book.Outcome.ToString().ToLowerInvariant()">
                         @if (book.Outcome is IngestOutcome.Added or IngestOutcome.Unchanged && book.Slug is not null)
                         {
-                            <BookCover Slug="@book.Slug" @key="book.Slug" />
+                            <chip-die @key="book.Slug" data-book="@book.Slug" aria-hidden="true"></chip-die>
                         }
                         <span class="file">@(book.File ?? book.Slug)</span>
                         @switch (book.Outcome)

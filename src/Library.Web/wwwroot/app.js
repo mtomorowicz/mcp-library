@@ -5,21 +5,6 @@ document.getElementById("components-reconnect-modal")?.addEventListener("compone
     }
 });
 
-// The server reads the cookie (Hosting/Theme.cs), so the next page comes in the right theme from the start.
-document.addEventListener("click", event => {
-    const choice = event.target instanceof Element ? event.target.closest("[data-theme-set]") : null;
-    if (choice) {
-        const theme = choice.dataset.themeSet;
-        document.documentElement.dataset.theme = theme;
-        document.cookie = `library-theme=${theme}; path=/; max-age=31536000; samesite=lax`;
-        for (const button of document.querySelectorAll("[data-theme-set]")) {
-            button.setAttribute("aria-pressed", button === choice);
-        }
-        choice.closest("[popover]").hidePopover();
-        document.dispatchEvent(new Event("themechange"));
-    }
-});
-
 // Uploads. The listeners sit on the document because Blazor replaces the page content without loading this file again.
 const dropZone = event => event.target instanceof Element ? event.target.closest("form[data-upload]") : null;
 let uploading = false;

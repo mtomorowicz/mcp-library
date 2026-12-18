@@ -88,11 +88,11 @@ Now ask it something your books know. Any other client that speaks MCP over Stre
 `http://<server>:8322`, behind the one password in `.env`:
 
 - **Search** shows the passages your agent would get, and opens the chapter at the hit.
-- **Shelf** shows the books by cover, with their subjects and summaries. A PDF, or an EPUB without a cover, gets a drawn one. A book's page has its chapters to read, and removes the book.
+- **Shelf** lists the books, filters them by subject, title or author, and shows them all as one processor with a core for each book. A book's page has its summary and its chapters to read, and removes the book.
 - **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
 - **Status** shows a live chart of CPU and GPU load, says which part is down, and how to connect an agent.
 
-The half-filled circle at the top chooses the theme: Dark, Light or Silicon. Silicon draws every book as a chip, with a block for each chapter as large as its text, and the whole shelf as one processor with a core for each book, on a faint circuit board. It also works from the keyboard: `/` searches, `j` and `k` move, and the line at the bottom names the other keys.
+Every book is drawn as a chip, with a block for each chapter as large as its text; a search hit lights up the chapter it is in. The pages also work from the keyboard: `/` searches, `j` and `k` move, and the line at the bottom names the other keys and turns them off.
 
 It speaks plain HTTP, like the rest of the stack, so keep it on a network you trust.
 
@@ -259,8 +259,7 @@ These run from their publishers' own images.
 
 | Component | Used for | Licence |
 |---|---|---|
-| [Bodoni Moda](https://github.com/indestructible-type/Bodoni) and [Figtree](https://github.com/erikdkennedy/figtree) | the themes Dark and Light; the text of a book uses a font of your device | OFL-1.1 |
-| [Mona Sans](https://github.com/github/mona-sans) | the theme Silicon | OFL-1.1 |
+| [Mona Sans](https://github.com/github/mona-sans) | all text of the web UI except code | OFL-1.1 |
 
 ### Libraries
 

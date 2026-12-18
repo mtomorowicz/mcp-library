@@ -10,9 +10,9 @@
 
 <PageTitle>@book.Title · Library</PageTitle>
 
-<div class="backdrop" aria-hidden="true"><BookCover Slug="@book.Slug" /></div>
 <section class="title">
-<BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" Named />
+@* The book as a chip with its chapters, which are links in the list below. *@
+<chip-die data-book="@book.Slug" data-named aria-hidden="true"></chip-die>
 <div>
 <h1 class="@(book.Title.Length > 48 ? "long" : null)">@book.Title</h1>
 <p class="by">@string.Join(", ", book.Authors)</p>

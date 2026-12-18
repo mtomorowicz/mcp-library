@@ -13,7 +13,7 @@
 <h1>Remove @book.Title?</h1>
 <form method="post" @formname="remove" @onsubmit="QueueAsync" class="card goodbye">
     <AntiforgeryToken />
-    <BookCover Slug="@book.Slug" Title="@book.Title" Authors="@book.Authors" />
+    <chip-die data-book="@book.Slug" aria-hidden="true"></chip-die>
     <div>
     <p>The book leaves the shelf, and neither you nor an agent can search it any more.</p>
     <p>Its file is kept in <code>raw/.removed/</code> on the server. To bring the book back, upload it again.</p>
