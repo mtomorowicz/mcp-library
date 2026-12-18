@@ -40,11 +40,12 @@ public sealed partial class MarkerConverterTests : IDisposable
 
         var markdown = string.Join('\n', result.Manifest.Chapters.Select(c => File.ReadAllText(Path.Combine(result.Directory, c.RelativePath))));
         var images = ImageLink().Matches(markdown).Select(m => m.Groups["file"].Value).ToList();
-        images.Count.ShouldBe(4);
+        images.Count.ShouldBe(8);
         images.ShouldAllBe(file => File.Exists(Path.Combine(result.Directory, file)));
 
         // Each figure stands between the text above it and its caption.
-        string[] inOrder = ["nothing in it to read", images[0], "Figure 1.1", "The text goes on", "not between the paragraphs", images[1], "Figure 2.1", "A table is drawn", "3 Edges", images[3], "Figure 3.2"];
+        string[] inOrder = ["nothing in it to read", images[0], "Figure 1.1", "The text goes on", "not between the paragraphs", images[1], "Figure 2.1", "A table is drawn", "3 Edges", images[3], "Figure 3.2",
+            "4 Captions beside", images[4], "A row of labels", images[5], "Figure 4.2", images[6], images[7], "Figure 5.1", "Figure 5.2", "closes the book"];
         var positions = inOrder.Select(text => markdown.IndexOf(text, StringComparison.Ordinal)).ToList();
         positions.ShouldAllBe(position => position >= 0);
         positions.ShouldBeInOrder();
@@ -54,6 +55,20 @@ public sealed partial class MarkerConverterTests : IDisposable
         markdown.ShouldContain("Figure 3.1");
         markdown.ShouldContain("Riesling");
         markdown.ShouldContain("def ripeness");
+
+        // A picture that is cut off leaves the labels behind the cut as scraps of text.
+        ImageLink().Replace(Between("to the last of them.", "A row of labels"), "").Trim()
+            .ShouldBe("Figure 4.1: The soils of an estate. The caption has several lines, and beside each of them stands a part of the drawing that belongs to the picture and not to the caption.");
+        Between($"({images[5]})", "Figure 4.2").Trim().ShouldBeEmpty();
+        Between($"({images[7]})", "Figure 5.1: From the grape to the must").Trim().ShouldBeEmpty();
+
+        string Between(string from, string to)
+        {
+            var start = markdown.IndexOf(from, StringComparison.Ordinal) + from.Length;
+            var end = markdown.IndexOf(to, start, StringComparison.Ordinal);
+            end.ShouldBeGreaterThan(0, $"\"{to}\" does not follow \"{from}\"");
+            return markdown[start..end];
+        }
     }
 
     [ConverterFact("pdftotext")]

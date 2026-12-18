@@ -21,6 +21,8 @@ PART_GAP, LABEL_GAP = 14, 10
 # A straight line thinner than this is a rule: under a heading, above a footnote, in a fraction or a table.
 RULE = 2.5
 WORD = re.compile(r"[^\W\d_]{2,}")
+# The widest a letter of running text is on average, as a share of the height of its line.
+SPREAD = .7
 # Running headers and page numbers.
 MARGIN = .065
 
@@ -212,6 +214,8 @@ def find(page, lines, scale=2):
 
     result = []
     for box, captioned in _merged(found):
+        # A label can reach a part of the drawing that stands apart from the rest.
+        box = _union([box, *(b for b, _ in groups if _shared(b, box) > _area(b) * .5)])
         box = _shrink(_without(box, [*body, *captions], size), ink_all, scale)
         if box and min(box[2] - box[0], box[3] - box[1]) > 12:
             result.append(((max(box[0] - 2, 0), max(box[1] - 2, 0), min(box[2] + 2, width), min(box[3] + 2, height)), captioned))
@@ -222,22 +226,22 @@ def read_text(words, size):
     """The captions, each with all of its lines, and the lines of running text."""
     long = sorted(b[2] - b[0] for b, t in words if len(WORD.findall(t)) >= 5)
     usual = long[int(len(long) * .8)] if long else size[0]
-    captions, body, last = [], [], None
+    captions, body = [], []
     for box, text in words:
         high = box[3] - box[1]
         above = [b for b in body[-4:] if -high * .4 <= box[1] - b[3] < high * .7 and abs(box[0] - b[0]) < 24]
         if CAPTION.match(text) and not above:
             captions.append([box])
-            last = "caption"
             continue
-        if last == "caption":
-            before = captions[-1][-1]
-            if before[1] + 2 < box[1] < before[3] + high * .6 and abs(box[0] - captions[-1][0][0]) < size[0] * .25:
-                captions[-1].append(box)
-                continue
-        if len(text.split()) >= 7 and len(WORD.findall(text)) >= 5 and box[2] - box[0] > max(usual * .8, size[0] * .25) or above:
+        # Under a caption, not only at its height: beside it stand the labels of its drawing, or another caption.
+        caption = next((k for k in reversed(captions) if k[-1][1] + 2 < box[1] < k[-1][3] + high * .6
+                        and abs(box[0] - k[0][0]) < size[0] * .25 and box[0] < k[0][2] and box[2] > k[0][0]), None)
+        if caption:
+            caption.append(box)
+            continue
+        # A row of labels has as many words as a line of text, but far apart.
+        if len(text.split()) >= 7 and len(WORD.findall(text)) >= 5 and len(text) * high * SPREAD > box[2] - box[0] > max(usual * .8, size[0] * .25) or above:
             body.append(box)
-            last = "body"
     # A paragraph beside a figure is narrower than the others.
     taken = {b for block in captions for b in block} | set(body)
     block = []
@@ -342,6 +346,13 @@ def _band(caption, up, body, captions, size):
         right = half + 12
     elif caption[0] > half - 12 and any(b[2] < half + 12 for b in body):
         left = half - 12
+    # Captions side by side share the space above them.
+    for k in captions:
+        if k[1] < caption[3] and k[3] > caption[1]:
+            if k[0] >= caption[2]:
+                right = min(right, (caption[2] + k[0]) / 2)
+            elif k[2] <= caption[0]:
+                left = max(left, (k[2] + caption[0]) / 2)
     return left, top, right, bottom
 
 
