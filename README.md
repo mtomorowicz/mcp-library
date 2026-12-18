@@ -96,9 +96,7 @@ At `http://<server>:8322`, behind the one password in `.env`:
 - **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
 - **Status** has a live chart of CPU and GPU load, says which part is down and what is wrong with it, and has the command that connects an agent.
 
-![Search results, each with its place in the book and a chip with the chapter lit up](docs/images/web-ui-search.webp)
-
-The pages work from the keyboard, on a phone and without internet access. They speak plain HTTP, like the rest of the stack, so keep them on a network you trust. [The web UI](docs/web-ui.md) describes every page, the keys and the sign-in.
+The pages work from the keyboard, on a phone and without internet access. They speak plain HTTP, like the rest of the stack, so keep them on a network you trust. [The web UI](docs/web-ui.md) shows every page, with the keys and the sign-in.
 
 ### One address without a port
 
