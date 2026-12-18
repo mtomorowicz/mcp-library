@@ -9,7 +9,7 @@ When you need this: the shelf file or a book page looks wrong, a book has no tag
 - `index/INDEX.md`: one line per book with title, authors, year, slug, subject tags and a short summary. Served as `library://index`.
 - `index/books/<slug>.md`: the book's summary, the publisher's description when the EPUB has one, and every chapter with a one-line summary. Served as `library://index/{slug}`.
 
-The book summary and tags are also stored in the database with an embedding, so `list_books` can filter by tag.
+The book summary and tags are also stored in the database with an embedding, so `list_books` can filter by tag. The web UI shows the summaries on a book's page and offers the tags as subjects to filter the shelf and a search by.
 
 ```bash
 # in .env

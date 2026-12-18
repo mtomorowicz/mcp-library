@@ -27,7 +27,7 @@ Every long-running service has the `unless-stopped` restart policy, so with Dock
 
 ### The web UI and the worker
 
-`library-web` is the web UI. It queues jobs in the database, and `library-worker` works them off one at a time with the same code as `library-ingest add`. `docker compose logs -f library-worker` shows what it is doing.
+`library-web` is [the web UI](web-ui.md). It queues jobs in the database, and `library-worker` works them off one at a time with the same code as `library-ingest add`. `docker compose logs -f library-worker` shows what it is doing.
 
 - Only one thing at a time writes to the shelf. While the worker is busy, `add`, `index`, `reindex`, `generate-index` and `remove` stop with a message that names the job, and the other way round a job waits until the command is done.
 - A worker that is stopped puts its job back in the queue. One that was killed leaves its job to be marked as failed two minutes later; queue it again with **Try again**, since finished books are not converted twice.
@@ -100,7 +100,7 @@ docker compose up -d
 | Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort |
 | Summaries and tags | any chat model behind an OpenAI-compatible endpoint | `generate-index` only, never at query time | `LITELLM_URL`, `LITELLM_MODEL`, `LITELLM_API_KEY` |
 
-Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker for PDF, poppler's `pdftotext` for the identity probe; the Python packages around marker are locked with hashes in `tools/convert.requirements.txt`. The ingest image calls marker through `tools/marker_single_threads`, which adds the figures of a PDF (`tools/pdf_figures.py`): marker's own model for them is not published, so they are found from what each page is drawn with. marker 2.x runs its layout and OCR models through onnxruntime on the CPU and never loads torch, so the image carries no CUDA libraries; the GPU is for the two TEI servers only. Nothing in the service calls a hosted model API; the only outbound traffic is to the containers on the same host.
+Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker for PDF, poppler's `pdftotext` for the identity probe; the Python packages around marker are locked with hashes in `tools/convert.requirements.txt`. The ingest image calls marker through `tools/marker_single_threads`, which adds the figures of a PDF (`tools/pdf_figures.py`): marker's own model for them is not published, so they are found from what each page is drawn with. marker 2.x runs its layout and OCR models through onnxruntime on the CPU and never loads torch, so the image carries no CUDA libraries; the GPU is for the two TEI servers only. Nothing in the service calls a hosted model API. It talks to the containers on the same host, downloads its models at first use, and sends text for summaries to `LITELLM_URL` when that is set.
 
 Development and the Testcontainers suites run on a Windows workstation with a consumer GPU; production runs on a Linux server with two 24 GB GPUs, TEI on one. bge-m3 and the reranker together take a few gigabytes of GPU memory; marker uses CPU cores and a few gigabytes of RAM while a PDF converts.
 
@@ -109,7 +109,7 @@ Development and the Testcontainers suites run on a Windows workstation with a co
 `EMBED_MODEL` in `.env` drives both the TEI container and the model name recorded on every book:
 
 ```bash
-docker compose up -d                                            # recreates tei-embed and library-mcp with the new model
+docker compose up -d                                            # recreates the services with the new model
 docker compose run --rm library-ingest reindex --reason model   # rebuilds every vector, including the book summaries
 ```
 
@@ -156,7 +156,7 @@ A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; 
 
 ## Metrics and dashboards
 
-Add `docker-compose.observability.yml` to `COMPOSE_FILE` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then run `docker compose up -d`. The `mcp-library` dashboard is provisioned from `grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing.
+Add `docker-compose.observability.yml` to `COMPOSE_FILE` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then run `docker compose up -d`. The `mcp-library` dashboard is provisioned from `grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing. `library-web` and `library-worker` have no metrics here; their state is on the Status page.
 
 On a host that already has Prometheus and Grafana, use `docker-compose.metrics-export.yml` instead: it adds only the collector and publishes the scrape endpoint on `METRICS_BIND_ADDRESS:8889`. Add a scrape job for it and copy `grafana/dashboards/library.json` into that Grafana's provisioned dashboard folder; the dashboard chooses its Prometheus datasource through a template variable, so the datasource uid does not matter.
 
@@ -168,7 +168,7 @@ On a host that already has Prometheus and Grafana, use `docker-compose.metrics-e
 docker compose run --rm --no-deps -e PG_CONNECTION="Host=<server>;Port=5433;Database=library;Username=library;Password=<PG_PASSWORD>" -e Models__EmbedUrl=http://<server>:8081 -e Models__RerankUrl=http://<server>:8082 library-ingest eval
 ```
 
-`eval`, `search`, `status` and `usage` never change a schema. Against a database older than the CLI they stop and name both versions; against a newer one they warn and run. Only `add`, `index`, `reindex`, `generate-index`, `remove` and the MCP server apply migrations.
+`eval`, `search`, `status` and `usage` never change a schema. Against a database older than the CLI they stop and name both versions; against a newer one they warn and run. Only the MCP server, `library-worker`, and `add`, `index`, `reindex`, `generate-index` and `remove` apply migrations. The web UI does not either: until one of them has, it shows only its Status page.
 
 The test host takes the same settings:
 

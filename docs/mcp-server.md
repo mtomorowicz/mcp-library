@@ -114,7 +114,7 @@ Every tool call and every initialize handshake is recorded in the `tool_call` ta
 docker compose run --rm library-ingest usage --since 2026-12-01
 ```
 
-The report prints calls per tool per day, calls per protocol version, the top queries, the share of searches followed by a `read_section` within ten minutes in the same session, and the share of sessions that never called a tool. Searches and chapters opened in the web UI are logged as well, under the client name `library-web`; the report names them on a line of their own, and `--include-ui` counts them with the agents' calls. `usage --candidates` drafts evaluation queries from the log; see [evaluation.md](evaluation.md).
+The report prints calls per tool per day, calls per protocol version, the top queries, the share of searches followed by a `read_section` within ten minutes in the same session, and the share of sessions that never called a tool. Searches and chapters opened in [the web UI](web-ui.md) are logged as well, under the client name `library-web`; the report names them on a line of their own, and `--include-ui` counts them with the agents' calls. `usage --candidates` drafts evaluation queries from the log; see [evaluation.md](evaluation.md).
 
 ## Telemetry
 

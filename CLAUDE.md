@@ -25,7 +25,7 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 - Every MCP tool and CLI command has an integration test before it is considered done.
 - `Library.Core.Tests`: pure, no I/O. `Library.Infrastructure.Tests`: real Postgres via Testcontainers (`pgvector/pgvector:0.8.7-pg17-bookworm`, the image of the compose file). `Library.Mcp.Tests`: in-process MCP client over `WebApplicationFactory`. `Library.Web.Tests`: the real host over `WebApplicationFactory`, on a Kestrel socket for uploads.
 - Test categories: `Converter` (needs `pandoc`, `pdftotext` or `marker_single` on PATH; each test names the tool it needs and skips without it), `Eval` (retrieval quality, needs the running stack and indexed books). CI runs everything except these two.
-- Fixtures under `tests/fixtures/` are public-domain only. Commercial book content never enters the repository.
+- Fixtures under `tests/fixtures/` and the books in the screenshots under `docs/images/` are public-domain only. Commercial book content never enters the repository.
 
 ## Running locally (node A, Windows)
 

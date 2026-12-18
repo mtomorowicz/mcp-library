@@ -21,9 +21,10 @@ mcp-library puts the shelf within its reach. Drop in your EPUBs and PDFs, connec
 
 - **Finds meaning and exact words.** Vector and full-text search run side by side, and a reranker picks the best of both. On a shelf of about 55 books, the right chapter is in the top three for 99 % of the test questions, in under 300 ms at p95.
 - **Reads like a person.** The agent starts from a hit and opens the whole section, the chapter or the table of contents, instead of living off snippets.
-- **Takes real books.** EPUB and PDF become clean chapter Markdown with code blocks and tables kept whole. Duplicates are spotted, and an EPUB replaces its PDF twin.
+- **Takes real books.** EPUB and PDF become clean chapter Markdown, with code blocks and tables kept whole and the figures in their place. Duplicates are spotted, and an EPUB replaces its PDF twin.
+- **Yours to read, too.** The web UI searches the shelf just as the agent does, opens the chapter at the passage, adds books by drag and drop, and shows how busy the machine is.
 - **Private by design.** Embedding, reranking and PDF conversion run locally. There is no account and no cloud service. Summaries are optional and use whichever chat model you point them at.
-- **Easy to run.** One small archive and `docker compose up -d`. Add books, search and read in the browser, or do it all from the terminal.
+- **Easy to run.** One small archive and `docker compose up -d`. Add, search and remove books from the terminal if you prefer.
 
 ## Install
 
@@ -85,16 +86,19 @@ Now ask it something your books know. Any other client that speaks MCP over Stre
 
 ## Web UI
 
-`http://<server>:8322`, behind the one password in `.env`:
+At `http://<server>:8322`, behind the one password in `.env`:
 
-- **Search** shows the passages your agent would get, and opens the chapter at the hit.
-- **Shelf** lists the books, filters them by subject, title or author, and shows them all as one processor with a core for each book. A book's page has its summary and its chapters to read, and removes the book.
+![The start page: a search box, the books as the cores of one processor, and the list of titles](docs/images/web-ui-shelf.webp)
+
+- **Shelf** is the start page: a search box, and every book, to filter by title, author or subject. The whole shelf is drawn as one processor with a core for each book.
+- **Search** shows the passages your agent would get and opens the chapter at the passage. Each book is drawn as a chip with a block for every chapter, and the one with the passage lights up.
+- **A book's page** has its summary and its chapters, to read with their tables, code and pictures. It also removes the book.
 - **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
-- **Status** shows a live chart of CPU and GPU load, says which part is down, and how to connect an agent.
+- **Status** has a live chart of CPU and GPU load, says which part is down and what is wrong with it, and has the command that connects an agent.
 
-Every book is drawn as a chip, with a block for each chapter as large as its text; a search hit lights up the chapter it is in. The pages also work from the keyboard: `/` searches, `j` and `k` move, and the line at the bottom names the other keys and turns them off.
+![Search results, each with its place in the book and a chip with the chapter lit up](docs/images/web-ui-search.webp)
 
-It speaks plain HTTP, like the rest of the stack, so keep it on a network you trust.
+The pages work from the keyboard, on a phone and without internet access. They speak plain HTTP, like the rest of the stack, so keep them on a network you trust. [The web UI](docs/web-ui.md) describes every page, the keys and the sign-in.
 
 ### One address without a port
 
@@ -102,7 +106,7 @@ Add `docker-compose.proxy.yml` to the end of `COMPOSE_FILE` in `.env` and run `d
 
 ## Commands
 
-Everything works from the terminal too. Run the commands in the folder with the compose files. They are the same on Windows and Linux.
+You can run the library from the terminal too. Run the commands in the folder with the compose files. They are the same on Windows and Linux.
 
 | To do this | Run |
 |---|---|
@@ -181,7 +185,8 @@ pandoc converts EPUBs and marker converts PDFs, on the CPU. The services are wri
 
 ## Documentation
 
-- [Adding books](docs/adding-books.md): conversion, duplicates, files that need metadata, removing a book.
+- [The web UI](docs/web-ui.md): every page, what the Status page reports, signing in, the keys.
+- [Adding books](docs/adding-books.md): conversion, duplicates, figures, files that need metadata, converting again, removing a book.
 - [Indexing and search](docs/indexing-and-search.md): chunking, embedding, the search pipeline, the status report.
 - [Evaluation](docs/evaluation.md): the query set, the gate, the report, drafting queries from usage.
 - [Summaries and tags](docs/summaries-and-tags.md): the two-level index, the summary cache, the tag vocabulary.
@@ -196,7 +201,7 @@ You need the .NET 10 SDK and Docker. To run the stack from a checkout, work in `
 dotnet test --filter "Category!=Eval&Category!=Converter"
 ```
 
-runs what CI runs. The `Converter` tests also need `pandoc` and `pdftotext` on the `PATH`, and the `Eval` tests need a running stack with books; without them they skip.
+runs what CI runs. The `Converter` tests also need `pandoc`, `pdftotext` or marker on the `PATH`, and the `Eval` tests need a running stack with books; without them they skip.
 
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)
@@ -204,7 +209,7 @@ src/Library.Infrastructure  Postgres store and migrations, TEI clients, converte
 src/Library.Ingest          the ingest commands and the worker behind the web UI
 src/Library.Mcp             the MCP server (ASP.NET Core, Streamable HTTP)
 src/Library.Web             the web UI (Blazor)
-tests/                      unit, integration (Testcontainers) and MCP contract tests
+tests/                      unit, integration (Testcontainers), MCP contract and web UI tests
 deploy/                     compose files, proxy routes, backup script, metrics configuration and dashboard
 tools/                      the conversion base image (pandoc, marker, pdftotext) and the finder of figures in PDFs
 docs/                       the documentation above
@@ -225,7 +230,7 @@ This project stands on other people's work. Thank you to everyone who writes and
 | [marker](https://github.com/datalab-to/marker), [Surya](https://github.com/datalab-to/surya) and [Indra OCR](https://github.com/datalab-to/indra) by Datalab | PDF to Markdown | Apache-2.0 (code only, see the models below) |
 | [ONNX Runtime](https://onnxruntime.ai) | running the OCR and layout models | MIT |
 | [OpenCV](https://github.com/opencv/opencv), with [FFmpeg](https://ffmpeg.org) inside its Python package | image processing for marker | Apache-2.0; FFmpeg is LGPL-2.1 |
-| [PDFium](https://pdfium.googlesource.com/pdfium/) through [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | reading PDF pages | BSD-3-Clause and Apache-2.0 |
+| [PDFium](https://pdfium.googlesource.com/pdfium/) through [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | reading PDF pages and finding the figures on them | BSD-3-Clause and Apache-2.0 |
 | [Python](https://www.python.org) | running marker | PSF-2.0 |
 
 pandoc and Poppler are separate programs that the ingest CLI starts as child processes. Their source, in exactly these versions, is attached to the release [`convert-base-v1`](https://github.com/mtomorowicz/mcp-library/releases/tag/convert-base-v1); their licence texts are in the image under `/licenses`.
@@ -251,6 +256,7 @@ These run from their publishers' own images.
 | [PostgreSQL](https://www.postgresql.org) | storage and full-text search | PostgreSQL License |
 | [pgvector](https://github.com/pgvector/pgvector) | vector search | PostgreSQL License |
 | [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) by Hugging Face | serving both bge models | Apache-2.0 |
+| [Traefik](https://traefik.io/traefik/) | one address without a port, optional | MIT |
 | [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-contrib) | metrics, optional | Apache-2.0 |
 | [Prometheus](https://prometheus.io) | metrics, optional | Apache-2.0 |
 | [Grafana](https://grafana.com/oss/grafana/) | dashboard, optional | AGPL-3.0 |
@@ -265,7 +271,7 @@ These run from their publishers' own images.
 
 The three images are built with [.NET](https://github.com/dotnet/runtime) and open-source libraries, and marker brings its own Python packages. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists every one with its licence; it is also in each image, under `/licenses`.
 
-The EPUB test fixtures are public-domain books from [Project Gutenberg](https://www.gutenberg.org).
+The EPUB test fixtures and the books in the screenshots are public-domain books from [Project Gutenberg](https://www.gutenberg.org).
 
 The ingest image is built on Debian 12 (`python:3.11-slim-bookworm`) and the images of the MCP server and the web UI on Ubuntu 24.04 (Microsoft's `aspnet:10.0`). Their system packages come under many licences, the GPL and LGPL among them. Inside an image, `dpkg-query -W` lists the packages and `/usr/share/doc/<package>/copyright` holds each licence.
 

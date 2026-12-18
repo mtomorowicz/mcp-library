@@ -18,7 +18,7 @@ docker compose run --rm library-ingest reindex --reason chunker
 
 ## Search
 
-`search` and the web UI's Search page run the same retrieval `search_library` uses:
+`search` and [the web UI's Search page](web-ui.md#search) run the same retrieval `search_library` uses:
 
 1. The query is embedded.
 2. One SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery` with the English configuration, so quotes, `-term` and `OR` work; chunks matching every term come first, then partial matches).
