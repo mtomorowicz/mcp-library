@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# marker_single with indra's onnxruntime thread count taken from INDRA_THREADS (default 16).
+# marker_single with the figures of a PDF (pdf_figures.py) and indra's onnxruntime thread count from INDRA_THREADS (default 16).
 # marker constructs its OCR predictor with no arguments, so the hard-coded 4 threads can only be changed by
 # patching the constructor's default before marker's own CLI runs. Measured on a 64-core server with a
 # 7.4 MB book: 4 threads 128 s, 16 threads 102 s, 64 threads 185 s (the pool oversubscribes past the cores
@@ -9,7 +9,12 @@ import runpy
 import shutil
 import sys
 
+import indra_ocr
+import marker.builders.ocr as ocr
 import marker.ocr.indra as indra
+import marker.processors.marginalia as marginalia
+
+import pdf_figures
 
 threads = int(os.environ.get("INDRA_THREADS", "16"))
 if threads < 1:
@@ -24,6 +29,7 @@ def init_with_threads(self, *args, **kwargs):
 
 
 indra.IndraRecognitionPredictor.__init__ = init_with_threads
+pdf_figures.supply_to(ocr.OcrBuilder, indra_ocr.Converter, marginalia.MarginaliaProcessor)
 
 sys.argv[0] = "marker_single"
 runpy.run_path(shutil.which("marker_single"), run_name="__main__")

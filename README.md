@@ -206,7 +206,7 @@ src/Library.Mcp             the MCP server (ASP.NET Core, Streamable HTTP)
 src/Library.Web             the web UI (Blazor)
 tests/                      unit, integration (Testcontainers) and MCP contract tests
 deploy/                     compose files, proxy routes, backup script, metrics configuration and dashboard
-tools/                      the conversion base image (pandoc, marker, pdftotext)
+tools/                      the conversion base image (pandoc, marker, pdftotext) and the finder of figures in PDFs
 docs/                       the documentation above
 ```
 

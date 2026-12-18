@@ -31,6 +31,8 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_gcServer=0 \
     Conversion__PandocPath=/usr/bin/pandoc \
     Conversion__MarkerPath=/usr/local/bin/marker_single_threads
+# marker_single as the ingest CLI calls it: with the figures of a PDF, and the OCR thread count from INDRA_THREADS.
+COPY --chmod=755 tools/marker_single_threads tools/pdf_figures.py /usr/local/bin/
 COPY --from=build /app /app
 COPY --from=build /licenses /licenses
 WORKDIR /data/library

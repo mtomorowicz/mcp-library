@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Core.Tokenization;
@@ -10,7 +11,7 @@ namespace Library.Infrastructure.Tests.Conversion;
 
 /// <summary>Runs only where marker is installed, in practice inside the ingest container.</summary>
 [Trait("Category", "Converter")]
-public sealed class MarkerConverterTests : IDisposable
+public sealed partial class MarkerConverterTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("pdf-convert-").FullName;
 
@@ -28,6 +29,31 @@ public sealed class MarkerConverterTests : IDisposable
         result.Manifest.Chapters.Select(c => (c.Ordinal, c.SkipIndex)).ShouldBe([(1, false), (2, false), (3, true)]);
         result.Manifest.Chapters[0].SourcePages.ShouldBe("1-2");
         File.Exists(Path.Combine(result.Directory, "book.json")).ShouldBeTrue();
+    }
+
+    [ConverterFact("marker_single_threads")]
+    public async Task Keeps_pictures_and_drawings_as_images_and_tables_and_listings_as_text()
+    {
+        var converter = Converter(new ConversionOptions { MarkerPath = "marker_single_threads" });
+
+        var result = await converter.ConvertAsync(Path.Combine(Fixtures.Root, "pdf", "figures.pdf"), root, manual: null, CancellationToken.None);
+
+        var markdown = string.Join('\n', result.Manifest.Chapters.Select(c => File.ReadAllText(Path.Combine(result.Directory, c.RelativePath))));
+        var images = ImageLink().Matches(markdown).Select(m => m.Groups["file"].Value).ToList();
+        images.Count.ShouldBe(4);
+        images.ShouldAllBe(file => File.Exists(Path.Combine(result.Directory, file)));
+
+        // Each figure stands between the text above it and its caption.
+        string[] inOrder = ["nothing in it to read", images[0], "Figure 1.1", "The text goes on", "not between the paragraphs", images[1], "Figure 2.1", "A table is drawn", "3 Edges", images[3], "Figure 3.2"];
+        var positions = inOrder.Select(text => markdown.IndexOf(text, StringComparison.Ordinal)).ToList();
+        positions.ShouldAllBe(position => position >= 0);
+        positions.ShouldBeInOrder();
+
+        markdown.ShouldNotContain("Fermentation");
+        markdown.ShouldContain("expects to find it");
+        markdown.ShouldContain("Figure 3.1");
+        markdown.ShouldContain("Riesling");
+        markdown.ShouldContain("def ripeness");
     }
 
     [ConverterFact("pdftotext")]
@@ -52,10 +78,13 @@ public sealed class MarkerConverterTests : IDisposable
         probe.Year.ShouldBeNull();
     }
 
-    private static MarkerConverter Converter()
+    [GeneratedRegex(@"!\[[^\]]*\]\((?<file>assets/[^)]+)\)")]
+    private static partial Regex ImageLink();
+
+    private static MarkerConverter Converter(ConversionOptions? options = null)
     {
         var runner = new ProcessRunner(NullLogger<ProcessRunner>.Instance);
-        return new MarkerConverter(runner, new PdfText(runner, NullLogger<PdfText>.Instance), new BgeM3TokenCounter(), Options.Create(new ConversionOptions()), NullLogger<MarkerConverter>.Instance);
+        return new MarkerConverter(runner, new PdfText(runner, NullLogger<PdfText>.Instance), new BgeM3TokenCounter(), Options.Create(options ?? new ConversionOptions()), NullLogger<MarkerConverter>.Instance);
     }
 
     public void Dispose()

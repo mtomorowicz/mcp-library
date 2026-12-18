@@ -24,6 +24,7 @@ The library gets a web UI: add books, search, read, and see what is running, wit
 
 ### Fixed
 
+- PDFs keep their figures: pictures, screenshots and drawings are now in the chapters, with their captions. Text that was read inside a screenshot no longer stands between the paragraphs. Books that are on the shelf already need [one more conversion](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again).
 - The documented restore left out the vector index, which made search slower. The commands are corrected. If you ever restored a backup, run [the one that builds the index](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#backups) once; it does nothing when the index is there.
 
 ## v0.1.1 (2026-12-17)

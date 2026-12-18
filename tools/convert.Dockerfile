@@ -41,10 +41,6 @@ RUN mkdir -p /licenses/pandoc /licenses/poppler \
       "pandoc ${PANDOC_VERSION} (GPL-2.0-or-later) and Poppler ${POPPLER_VERSION} (GPL-2.0 or GPL-3.0)" \
       "Source: https://github.com/mtomorowicz/mcp-library/releases/tag/${CONVERT_BASE_TAG}" > /licenses/SOURCE
 
-# marker_single with the OCR thread count from INDRA_THREADS; the ingest CLI calls this one.
-COPY marker_single_threads /usr/local/bin/marker_single_threads
-RUN chmod 755 /usr/local/bin/marker_single_threads
-
 # marker downloads its layout and OCR models on first use; mount a volume here to keep them.
 # Conversion__MarkerVersion is recorded in every PDF book manifest.
 ENV TORCH_DEVICE=cpu \

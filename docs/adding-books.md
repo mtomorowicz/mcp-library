@@ -66,6 +66,21 @@ Then EPUBs convert `Conversion:Parallelism` (8) at a time, and PDFs one by one t
 | `--force` | convert even when the hash is known, and convert a duplicate under a `-2` slug |
 | `--title`, `--author` (repeatable), `--slug` | use these instead of the file's own metadata; a single file only |
 
+## Figures
+
+Pictures of an EPUB are copied as they are. In a PDF the converter looks for pictures and for drawings made of lines and areas, and saves each as an image above or below its caption, as in the book. Text inside a figure is part of the image and cannot be searched; the caption can. Tables and listings stay text. A page that was scanned has no separate figures: it becomes text.
+
+## Converting a book again
+
+A file that is on the shelf is skipped. `--force` converts it once more, for instance to get the figures of a PDF that was added with v0.1.1 or earlier:
+
+```bash
+docker compose run --rm library-ingest convert /data/library/raw/book.pdf --force
+docker compose run --rm library-ingest index
+```
+
+`index` embeds only the passages that changed. If you typed in the title or the authors when you added the book, give them again with `--title`, `--author` and `--slug`, as below; the slug is the last part of the book's address in the web UI.
+
 ## Files that need metadata
 
 A PDF with no Info title and no ISBN is reported as `NeedsMetadata`, because a title guessed from the first page makes a stray slug. Push such a file through by hand:
