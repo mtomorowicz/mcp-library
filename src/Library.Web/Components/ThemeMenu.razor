@@ -1,0 +1,12 @@
+<button type="button" class="round" popovertarget="themes" title="Theme" aria-label="Choose a theme"><Icon Name="theme" /></button>
+<div id="themes" class="themes" popover role="group" aria-label="Theme">
+    @foreach (var theme in Theme.All)
+    {
+        <button type="button" class="plain" data-theme-set="@theme.Key" aria-pressed="@(theme == Theme.Of(Http) ? "true" : "false")"><i class="swatch @theme.Key"></i>@theme.Name</button>
+    }
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext Http { get; set; } = null!;
+}

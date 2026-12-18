@@ -5,12 +5,18 @@ document.getElementById("components-reconnect-modal")?.addEventListener("compone
     }
 });
 
-// The server reads the cookie, so the next page comes in the right colours from the start.
+// The server reads the cookie (Hosting/Theme.cs), so the next page comes in the right theme from the start.
 document.addEventListener("click", event => {
-    if (event.target instanceof Element && event.target.closest("[data-theme-switch]")) {
-        const root = document.documentElement;
-        root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
-        document.cookie = `library-theme=${root.dataset.theme}; path=/; max-age=31536000; samesite=lax`;
+    const choice = event.target instanceof Element ? event.target.closest("[data-theme-set]") : null;
+    if (choice) {
+        const theme = choice.dataset.themeSet;
+        document.documentElement.dataset.theme = theme;
+        document.cookie = `library-theme=${theme}; path=/; max-age=31536000; samesite=lax`;
+        for (const button of document.querySelectorAll("[data-theme-set]")) {
+            button.setAttribute("aria-pressed", button === choice);
+        }
+        choice.closest("[popover]").hidePopover();
+        document.dispatchEvent(new Event("themechange"));
     }
 });
 

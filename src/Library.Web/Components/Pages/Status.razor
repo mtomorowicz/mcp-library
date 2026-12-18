@@ -6,6 +6,15 @@
 <PageTitle>Status · Library</PageTitle>
 
 <h1>Status</h1>
+<section class="load" aria-labelledby="load-title">
+    <header>
+        <h2 id="load-title">Under the hood</h2>
+        <p class="hint">The whole machine, with everything that runs on it, not only this library.</p>
+    </header>
+    @* load-chart.js draws in here; Blazor must leave that alone when it updates the page. *@
+    <load-chart data-source="@LoadEndpoint.Path" data-permanent><p class="hint">Waiting for a reading…</p></load-chart>
+</section>
+
 <StatusPanel @rendermode="InteractiveServer" />
 
 <h2>Connect an agent</h2>

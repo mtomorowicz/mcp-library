@@ -82,5 +82,16 @@ public sealed class ShelfTests(WebFixture web)
         html.ShouldNotContain(" onclick=");
     }
 
+    [Fact]
+    public async Task Every_page_offers_the_themes_and_marks_the_chosen_one()
+    {
+        var html = await PageAsync("/status");
+
+        foreach (var theme in Theme.All)
+        {
+            html.ShouldContain($"data-theme-set=\"{theme.Key}\" aria-pressed=\"{(theme.Key == "dark" ? "true" : "false")}\"");
+        }
+    }
+
     private async Task<string> PageAsync(string path) => WebUtility.HtmlDecode(await web.Browser.GetStringAsync(path));
 }

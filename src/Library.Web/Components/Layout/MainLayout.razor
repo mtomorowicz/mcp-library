@@ -9,7 +9,7 @@
         <NavLink href="/add"><Icon Name="add" />Add books</NavLink>
         <NavLink href="/status"><Icon Name="status" />Status</NavLink>
     </nav>
-    <button type="button" class="round" data-theme-switch title="Dark or light" aria-label="Switch between dark and light"><Icon Name="theme" /></button>
+    <ThemeMenu />
     <form method="post" action="/logout" data-enhance="false">
         <AntiforgeryToken />
         <button class="round" title="Sign out" aria-label="Sign out"><Icon Name="leave" /></button>
@@ -18,3 +18,12 @@
 <main id="content">
     @Body
 </main>
+@* Shown in the Terminal theme only, where terminal.js listens to these keys. *@
+<footer class="keys">
+    <span><kbd>/</kbd> search</span>
+    <span><kbd>j</kbd><kbd>k</kbd> move</span>
+    <span><kbd>enter</kbd> open</span>
+    <span><kbd>1</kbd>–<kbd>4</kbd> go to</span>
+    <span><kbd>[</kbd><kbd>]</kbd> chapter</span>
+    <span data-position></span>
+</footer>

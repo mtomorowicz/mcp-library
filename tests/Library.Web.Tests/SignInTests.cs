@@ -130,12 +130,13 @@ public sealed partial class SignInTests(WebFixture web)
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex Parameter();
 
-    /// <summary>The sign-in page comes in the visitor's colours and letters already.</summary>
+    /// <summary>The sign-in page comes in the visitor's theme already.</summary>
     [Theory]
-    [InlineData(null, "dark")]
-    [InlineData("library-theme=light", "light")]
-    [InlineData("library-theme=\"><script>", "dark")]
-    public async Task The_colours_come_from_a_cookie(string? cookie, string theme)
+    [InlineData(null, "dark", "figtree")]
+    [InlineData("library-theme=light", "light", "figtree")]
+    [InlineData("library-theme=terminal", "terminal", "jetbrains-mono")]
+    [InlineData("library-theme=\"><script>", "dark", "figtree")]
+    public async Task The_theme_comes_from_a_cookie(string? cookie, string theme, string letters)
     {
         using var browser = web.Factory.CreateBrowser();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/login");
@@ -145,9 +146,11 @@ public sealed partial class SignInTests(WebFixture web)
         }
 
         using var page = await browser.SendAsync(request);
-        (await page.Content.ReadAsStringAsync()).ShouldContain($"<html lang=\"en\" data-theme=\"{theme}\">");
+        var html = await page.Content.ReadAsStringAsync();
+        html.ShouldContain($"<html lang=\"en\" data-theme=\"{theme}\">");
+        html.ShouldContain($"<link rel=\"preload\" href=\"/fonts/{letters}-latin.woff2\"");
 
-        using var font = await browser.GetAsync("/fonts/figtree-latin.woff2");
+        using var font = await browser.GetAsync($"/fonts/{letters}-latin.woff2");
         font.StatusCode.ShouldBe(HttpStatusCode.OK);
         font.Content.Headers.ContentType!.MediaType.ShouldBe("font/woff2");
     }

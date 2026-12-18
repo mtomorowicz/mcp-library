@@ -10,7 +10,7 @@ Drop the files on the **Add books** page of the web UI. The report below the dro
 - **Already on the shelf:** the report links the book. If it is a different one after all, the same form adds it anyway.
 - **Failed:** the reason is in the report. **Try again** queues the file once more.
 
-While a job runs, the chart above the list shows the load of the CPU and of each GPU over the last three minutes, with the step the job is at. The figures are for the whole machine, with everything that runs on it. With Docker Desktop, CPU and memory are those of its Linux virtual machine.
+How busy the machine is while a job runs is on the **Status** page: a live chart of the load of the CPU and of each GPU over the last three minutes, with the step the job is at. The figures are for the whole machine, with everything that runs on it. With Docker Desktop, CPU and memory are those of its Linux virtual machine.
 
 A file is recognised by its content, not its name, and may have up to 500 MB (`Web__MaxUploadMb` in `.env`). A name that `raw/` already holds is refused, and nothing is overwritten. An upload that breaks off leaves nothing behind.
 

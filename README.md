@@ -89,10 +89,10 @@ Now ask it something your books know. Any other client that speaks MCP over Stre
 
 - **Search** shows the passages your agent would get, and opens the chapter at the hit.
 - **Shelf** shows the books by cover, with their subjects and summaries. A PDF, or an EPUB without a cover, gets a drawn one. A book's page has its chapters to read, and removes the book.
-- **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is next to a live chart of CPU and GPU load, and asks for the title when a PDF does not carry one.
-- **Status** says which part is down, what the GPUs are doing, and how to connect an agent.
+- **Add books** takes EPUBs and PDFs by drag and drop, shows how far each one is, and asks for the title when a PDF does not carry one.
+- **Status** shows a live chart of CPU and GPU load, says which part is down, and how to connect an agent.
 
-The half-filled circle at the top switches between the dark and the light theme.
+The half-filled circle at the top chooses the theme: Dark, Light or Terminal. Terminal also works from the keyboard: `/` searches, `j` and `k` move, and the line at the bottom names the other keys.
 
 It speaks plain HTTP, like the rest of the stack, so keep it on a network you trust.
 
@@ -259,8 +259,8 @@ These run from their publishers' own images.
 
 | Component | Used for | Licence |
 |---|---|---|
-| [Bodoni Moda](https://github.com/indestructible-type/Bodoni) | titles | OFL-1.1 |
-| [Figtree](https://github.com/erikdkennedy/figtree) | the rest of the interface; the text of a book uses a font of your device | OFL-1.1 |
+| [Bodoni Moda](https://github.com/indestructible-type/Bodoni) and [Figtree](https://github.com/erikdkennedy/figtree) | the themes Dark and Light; the text of a book uses a font of your device | OFL-1.1 |
+| [Departure Mono](https://departuremono.com) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | the theme Terminal | OFL-1.1 |
 
 ### Libraries
 

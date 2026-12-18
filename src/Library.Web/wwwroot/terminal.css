@@ -1,0 +1,264 @@
+/* The Terminal theme: all of it, so that the other themes cannot change by accident. Its keys and the preview pane are in terminal.js. */
+@font-face { font-family: Departure; src: url("fonts/departure-mono-latin.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: JetBrains; src: url("fonts/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: JetBrains; src: url("fonts/jetbrains-mono-latin-ext.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+2C60-2C7F, U+A720-A7FF; }
+
+:root[data-theme=terminal] {
+    --ground: #041213;
+    --raised: #081d1e;
+    --high: #0f2e2f;
+    --line: #1f5150;
+    --chosen: var(--accent);
+    --ink: #d2f3e8;
+    --soft: #86b5ab;
+    --accent: #5dffc0;
+    --glow: #5dffc0;
+    --on-glow: #03201a;
+    --spark: #5dffc0;
+    --edge: #5dffc0;
+    --haze: rgb(93 255 192 / .12);
+    --lamp: transparent;
+    --number: #ffd75e;
+    --good: #5dffc0;
+    --good-ground: transparent;
+    --bad: #ff7a8c;
+    --bad-ground: transparent;
+    --warn: #ffd75e;
+    --warn-ground: transparent;
+    --mark: #14403c;
+    --shadow: none;
+    --mono: JetBrains, ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --serif: Departure, JetBrains, ui-monospace, monospace;
+    --text: var(--mono);
+    --series-1: #00a888;
+    --series-2: #d28e05;
+    --series-3: #e24d8b;
+    --series-4: #338ced;
+    --series-5: #e76624;
+    scroll-padding-block: 5rem 4rem;
+
+    /* Nothing here is round, whatever the base styles say. */
+    *, ::before, ::after { border-radius: 0 !important; }
+
+    body { font: .94rem/1.6 var(--mono); font-synthesis: none; padding-bottom: 2.5rem; }
+    /* Scan lines over everything, too faint to cost contrast. */
+    body::after {
+        content: ""; position: fixed; inset: 0; z-index: 99; pointer-events: none;
+        background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .13) 2px 3px), radial-gradient(120% 100%, transparent 62%, rgb(0 0 0 / .35));
+    }
+    main { max-width: 100rem; }
+    code, pre { font-family: var(--mono); font-size: .95em; }
+
+    /* Departure Mono is drawn on 11 pixels, so it keeps to multiples of that. */
+    h1 { font-size: 2.0625rem; line-height: 1.2; letter-spacing: 0; text-shadow: 0 0 1.4rem rgb(93 255 192 / .35); color: var(--accent); }
+    h2, .shelf-head h2 { display: flex; align-items: center; gap: .9rem; font: 1.375rem/1.2 var(--serif); letter-spacing: 0; }
+    h2::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+    main > h1::before { content: "❯ " / ""; font-family: var(--mono); color: var(--number); }
+    .lead { font-size: 1rem; line-height: 1.65; }
+    .hint { font-size: .88rem; }
+
+    /* Header: numbered windows, like in tmux. */
+    .bar { padding-block: .4rem; background: var(--raised); backdrop-filter: none; border-color: var(--line); }
+    .brand { font-size: 1.375rem; letter-spacing: 0; text-transform: lowercase; color: var(--accent); }
+    .brand .mark { display: none; }
+    .brand::after { content: ""; width: .6em; height: .95em; margin-left: -.3rem; background: var(--accent); }
+    .bar nav { counter-reset: tab; gap: 0; padding: 0; background: none; }
+    .bar nav a { counter-increment: tab; gap: 0; text-transform: lowercase; font-weight: 500; }
+    .bar nav a::before { content: counter(tab) ":" / ""; color: var(--number); }
+    .bar nav a.active { color: var(--on-glow); box-shadow: none; font-weight: 700; }
+    .bar nav a.active::before { color: inherit; }
+    .bar nav .icon { display: none; }
+
+    .keys {
+        display: flex; gap: 1.5rem; align-items: center; position: fixed; z-index: 5; inset: auto 0 0; height: 2rem; padding: 0 clamp(1rem, 3vw, 2rem);
+        background: var(--raised); border-top: 1px solid var(--line); color: var(--soft); font-size: .84rem; white-space: nowrap; overflow: hidden;
+    }
+    .keys [data-position] { margin-left: auto; color: var(--number); }
+    kbd { font: inherit; font-weight: 700; padding: 0 .4rem; margin-right: .15rem; background: var(--high); color: var(--accent); }
+    #components-reconnect-modal { bottom: 3rem; background: var(--raised); }
+
+    /* Controls */
+    button:not(.round), .button { text-transform: lowercase; letter-spacing: 0; box-shadow: none !important; }
+    button:not(.round, .plain, .danger):hover, .button:hover { filter: none; background: var(--ink); }
+    button.plain, .ask.small button { background: none; border: 1px solid var(--line); color: var(--accent); }
+    button.plain:hover, .ask.small button:hover { background: var(--high); }
+    input::placeholder { color: var(--soft); }
+    input { caret-color: var(--accent); caret-shape: block; }
+    ::selection { background: var(--accent); color: var(--ground); }
+    .ask { padding: 0 0 0 1rem; border-color: var(--line); background: var(--raised); }
+    .ask:focus-within { box-shadow: 0 0 0 1px var(--accent), 0 0 2rem var(--haze); }
+    .ask .icon { display: none; }
+    .ask::before { content: "❯" / ""; color: var(--accent); font-weight: 700; }
+    .ask input:not([type=hidden]) { font-size: 1.05rem; }
+    .ask.small { padding: 0 0 0 1rem; }
+    meter { height: .65rem; background: var(--high); mask: repeating-linear-gradient(90deg, #000 0 .3rem, transparent .3rem .45rem); }
+    meter::-webkit-meter-bar { height: .65rem; border-radius: 0; background: var(--high); }
+    meter::-webkit-meter-optimum-value { border-radius: 0; }
+
+    .tag { padding: .15rem .6rem; background: none; border: 1px solid var(--line); color: var(--soft); font-weight: 400; }
+    .tag::before { content: "#" / ""; color: var(--accent); }
+    .tag span { color: var(--number); }
+    /* These name books, not subjects. */
+    .facts .tag[href*="book="] { flex: initial; white-space: normal; }
+    .facts .tag[href*="book="]::before { content: none; }
+    .tag:hover { background: var(--high); color: var(--ink); }
+    .tag.active { background: var(--accent); color: var(--on-glow); border-color: var(--accent); }
+    .tag.active :is(span, &::before) { color: inherit; }
+    .badge { gap: 0; padding: 0; background: none; font-weight: 700; }
+    .badge::before, td .badge::before { content: "[ " / ""; width: auto; height: auto; background: none; animation: none; white-space: pre; }
+    .badge::after { content: " ]" / ""; white-space: pre; }
+    .banner { padding: .6rem 1rem; border: 1px solid currentColor; }
+    .banner::before { content: "● " / ""; }
+    .facts code, .figures dd, .score { color: var(--number); }
+
+    /* Covers as phosphor halftone: grey dots under the picture, and the filter in App.razor turns light and dark into two colours. */
+    .cover { background: radial-gradient(circle, #fff, #000 72%) 0 0 / 4px 4px; filter: url("#phosphor"); box-shadow: none !important; }
+    .cover > :is(img, svg) { mix-blend-mode: hard-light; filter: grayscale(1) contrast(.62); }
+    .cover::after { display: none; }
+    .print { font-weight: 400; line-height: 1.12; color: #fff; }
+    /* A label under the letters, which would drown in the dots. */
+    .print > :is(span, small) { width: fit-content; background: #000; box-shadow: 0 0 0 .3em #000; opacity: 1; }
+    .print small { font-family: var(--mono); }
+    :is(.title > .cover, .preview .cover, .goodbye > .cover):hover, .hits > li:hover .cover {
+        filter: none; background: none;
+        & > :is(img, svg) { mix-blend-mode: normal; filter: none; }
+    }
+
+    /* Shelf: a list with a preview, like a file manager. */
+    .hero { display: block; padding: 1rem 0 .5rem; }
+    .hero .fan { display: none; }
+    .hero h1 { font-size: 2.75rem; margin-bottom: 1.25rem; }
+    .hero h1::after { content: "▮" / ""; }
+    .hero .hint { margin-left: 0; }
+    .shelf { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 2rem; align-items: start; }
+    .shelf-head { margin-top: 1.5rem; }
+    .shelf-head h2 { flex: 1; }
+    .chips { flex-wrap: wrap; }
+    .books { counter-reset: book; display: block; margin: 0; border: 1px solid var(--line); background: var(--raised); }
+    .books li { counter-increment: book; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) 15.5rem; gap: 0 1.25rem; align-items: center; padding: 0 1rem; font-size: .9rem; }
+    .books a { grid-area: 1 / 1 / 2 / 4; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 2.15rem; outline: none; }
+    .books a::after { content: ""; position: absolute; inset: 0; }
+    .books strong { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; order: -1; }
+    .books strong::before { content: counter(book, decimal-leading-zero) "  " / ""; white-space: pre; color: var(--soft); font-weight: 400; }
+    .books .by { grid-area: 1 / 2; margin: 0; font-size: inherit; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+    .books .badge { grid-area: 1 / 3; margin: 0; }
+    .books :is(.stand, .peek) { display: contents; }
+    .books :is(.cover, .peek > span) { display: none; }
+    .books .peek small { grid-column: 3; font-size: inherit; color: var(--number); white-space: nowrap; text-align: right; }
+    .books li.current { background: var(--accent); }
+    .books li.current :is(strong, strong::before, .by, small, .badge) { color: var(--on-glow); }
+    .books li.current strong::before { color: inherit; }
+    .preview { position: sticky; top: 4.5rem; display: grid; gap: .6rem; max-height: calc(100vh - 8rem); overflow: hidden; padding: 1.1rem; border: 1px solid var(--line); background: var(--raised); font-size: .88rem; line-height: 1.5; }
+    .preview:empty { display: none; }
+    .preview .cover { width: min(100%, calc((100vh - 24rem) * .75)); min-width: 9rem; }
+    .preview > strong { font: 1.05rem/1.35 var(--mono); font-weight: 700; color: var(--accent); }
+    .preview > :is(p, small) { margin: 0; font-size: inherit; }
+    .preview > small { color: var(--number); }
+
+    /* A book */
+    .backdrop { display: none; }
+    .title h1.long { font-size: 2.0625rem; }
+    .title > div > .by { font-size: 1rem; color: var(--number); }
+    .chapters li:hover, .chapters li:has(:focus-visible) { background: var(--raised); }
+    .chapters .title { font-weight: 500; }
+    .chapters li:hover .title::before, .chapters .title:focus-visible::before { content: "❯ " / ""; color: var(--number); }
+    .chapters .title:focus-visible { outline: none; color: var(--accent); }
+
+    /* Search */
+    .question select { border-radius: 0; }
+    .hits > li { background: var(--raised); }
+    .hits h2 { display: block; font: 700 1rem/1.45 var(--mono); }
+    .hits h2::after { display: none; }
+    .hits h2 a { color: var(--accent); }
+    .hits > li:has(h2 a:focus-visible) { border-color: var(--accent); box-shadow: 0 0 2rem var(--haze); }
+    .hits h2 a:focus-visible { outline: none; }
+    .score { font-weight: 700; }
+
+    /* Reader: the chapters as a tree, and headings as they are in the Markdown file. */
+    .reader { grid-template-columns: 21rem minmax(0, 48rem); gap: 3.5rem; }
+    aside li a { position: relative; border: 0; padding: .2rem 0 .2rem 2.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    aside li a::before { content: "├─" / ""; position: absolute; left: 0; color: var(--line); }
+    aside li:last-child a::before { content: "└─" / ""; }
+    aside li a[aria-current] { background: var(--accent); color: var(--on-glow); }
+    aside li a[aria-current]::before { color: inherit; }
+    article.text { font-size: 1rem; line-height: 1.75; }
+    article.text :is(h1, h2, h3, h4, h5, h6) { display: block; font-family: var(--mono); font-weight: 700; color: var(--accent); text-shadow: none; }
+    article.text :is(h1, h2, h3, h4, h5, h6)::after { display: none; }
+    article.text :is(h1, h2, h3, h4, h5, h6)::before { color: var(--soft); font-weight: 400; }
+    article.text h1 { font-size: 1.4rem; }
+    article.text h2 { font-size: 1.25rem; }
+    article.text h3 { font-size: 1.1rem; }
+    article.text h1::before { content: "# " / ""; }
+    article.text h2::before { content: "## " / ""; }
+    article.text h3::before { content: "### " / ""; }
+    article.text h4::before { content: "#### " / ""; }
+    .text :not(pre) > code { color: var(--number); background: none; padding: 0; }
+    .text pre { background: var(--raised); border: 1px solid var(--line); }
+    .excerpt :is(h1, h2, h3, h4, h5, h6) { display: block; font-family: var(--mono); color: var(--ink); text-shadow: none; }
+    .excerpt :is(h1, h2, h3, h4, h5, h6)::after { display: none; }
+
+    /* Tables and figures */
+    th, td { padding-block: .6rem; }
+    .figures { gap: 0; border: 1px solid var(--line); }
+    .figures div { border-width: 0 1px 0 0; }
+    .figures dd { font: 2.0625rem/1.2 var(--serif); letter-spacing: 0; }
+
+    /* Adding books */
+    .drop { border-width: 1px; }
+    .drop .call { font-size: 1.375rem; }
+    .pages { stroke-linecap: butt; }
+    .pages rect { rx: 0; }
+
+    /* The live chart: a panel with its name in the border, and areas made of dots. */
+    .load { position: relative; margin-top: 2.2rem; padding-top: 1.7rem; }
+    .load h2 { position: absolute; top: -.7em; left: 1.2rem; padding: 0 .6rem; background: linear-gradient(var(--ground) 55%, var(--raised) 55%); color: var(--accent); }
+    .load h2::after { display: none; }
+    load-chart { grid-template-columns: minmax(0, 1fr) 21rem; }
+    load-chart .wash { opacity: .8; mask: url("#load-mask"); }
+    load-chart .line { stroke-linejoin: miter; }
+    load-chart .grid { stroke-dasharray: 2 4; }
+    load-chart .key { height: .7rem; width: .7rem; }
+    .devices .now { font: 2.0625rem/1 var(--serif); letter-spacing: 0; }
+    .job { background: var(--raised); }
+    .job h3 { font-size: 1rem; }
+    .job[data-status=running] { box-shadow: 0 0 2rem var(--haze); }
+    .steps i { height: .65rem; width: 2.4rem; }
+    .steps .now { background: var(--number); }
+
+    /* Sign-in, problem pages and the menu */
+    .collage { opacity: .55; }
+    .collage::after { background: radial-gradient(44rem 34rem, var(--ground) 45%, rgb(4 18 19 / .55)); }
+    .glass { background: var(--raised); backdrop-filter: none; border-color: var(--accent); box-shadow: 0 0 4rem var(--haze); }
+    .glass .mark { display: none; }
+    .glass h1 { font-size: 2.75rem; text-transform: lowercase; }
+    .glass h1::after { content: "▮" / ""; }
+    .themes { border-color: var(--accent); }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .hero h1::after, .glass h1::after, .brand::after { animation: blink 1.1s steps(1) infinite; }
+        .steps .now { animation: blink .8s steps(1) infinite; }
+    }
+    @media (hover: none) { .keys { display: none; } body { padding-bottom: 0; } }
+    @media (max-width: 75rem) {
+        .shelf { grid-template-columns: minmax(0, 1fr); }
+        .preview { display: none; }
+        .keys span:nth-of-type(n + 5):not([data-position]) { display: none; }
+    }
+    @media (max-width: 62rem) {
+        .reader { grid-template-columns: minmax(0, 48rem); }
+        load-chart { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 48rem) {
+        .bar nav a { flex: auto; padding-inline: .35rem; font-size: .82rem; }
+        .hero h1 { font-size: 2.0625rem; }
+        .books li { grid-template-columns: minmax(0, 1fr) auto; padding: .55rem .8rem; }
+        .books a { grid-area: 1 / 1 / 2 / 3; min-height: 0; }
+        .books strong { grid-column: 1 / -1; white-space: normal; }
+        .books .by { grid-area: 2 / 1; }
+        .books .badge { grid-area: 2 / 2; }
+        .books .peek { display: none; }
+        .figures div { border-width: 0 0 1px; }
+        .keys { display: none; }
+    }
+}
+@keyframes blink { 50% { opacity: 0; } }

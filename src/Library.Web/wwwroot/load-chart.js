@@ -176,13 +176,19 @@ class LoadChart extends HTMLElement {
             frame.append(svg("line", { class: "grid", x1: LEFT, x2: this.width - RIGHT, y1: y(value), y2: y(value) }));
             frame.append(svg("text", { x: LEFT - 10, y: y(value) + 4, "text-anchor": "end" }, `${value} %`));
         }
-        for (const [minutes, label] of [[3, "3 min ago"], [2, "2 min"], [1, "1 min"], [0, "now"]]) {
+        for (const [minutes, label] of [[3, this.width < 450 ? "3 min" : "3 min ago"], [2, "2 min"], [1, "1 min"], [0, "now"]]) {
             const at = this.width - RIGHT - minutes * 60_000 * this.scale;
             frame.append(svg("text", { x: at, y: HEIGHT - 6, "text-anchor": minutes === 3 ? "start" : minutes === 0 ? "end" : "middle" }, label));
         }
 
         const clip = svg("clipPath", { id: "load-clip" });
         clip.append(svg("rect", { x: LEFT, y: 0, width: Math.max(this.width - LEFT - RIGHT, 0), height: HEIGHT }));
+        // For terminal.css, which fills the areas with dots. They are fixed to the readings, so they move with the line.
+        const dots = svg("pattern", { id: "load-dots", width: 4, height: 4, patternUnits: "userSpaceOnUse" });
+        dots.append(svg("rect", { width: 2.4, height: 2.4, fill: "#fff" }));
+        const area = { x: 0, y: 0, width: x(this.samples.at(-1).at) + 1, height: HEIGHT };
+        const mask = svg("mask", { id: "load-mask", maskUnits: "userSpaceOnUse", ...area });
+        mask.append(svg("rect", { ...area, fill: "url(#load-dots)" }));
         const view = svg("g", { "clip-path": "url(#load-clip)" });
         this.moving = svg("g");
         view.append(this.moving);
@@ -203,7 +209,7 @@ class LoadChart extends HTMLElement {
 
         this.cross = svg("line", { class: "cross", y1: TOP, y2: y(0), visibility: "hidden" });
         this.chart.setAttribute("viewBox", `0 0 ${this.width} ${HEIGHT}`);
-        this.chart.replaceChildren(clip, frame, view, this.cross, ...this.tips.map(([, tip]) => tip));
+        this.chart.replaceChildren(clip, dots, mask, frame, view, this.cross, ...this.tips.map(([, tip]) => tip));
         this.move();
         this.fillDevices();
         this.fillTable();
@@ -342,7 +348,7 @@ class LoadChart extends HTMLElement {
             if (entity.total) {
                 const meter = html("meter");
                 [meter.max, meter.value] = [entity.total, entity.used ?? 0];
-                memory.append(meter, `${gigabytes(entity.used ?? 0)} of ${gigabytes(entity.total)} ${entity.kind}${entity.celsius ? `, ${entity.celsius} °C` : ""}`);
+                memory.append(meter, `${gigabytes(entity.used ?? 0)} of ${gigabytes(entity.total)} ${entity.kind}${entity.celsius ? `, ${entity.celsius}\u00a0°C` : ""}`);
             }
             device.append(html("span", "key"), html("dt", "", entity.name), html("dd", "now", percent(entity.value(latest))), memory);
             return device;

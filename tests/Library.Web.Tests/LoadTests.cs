@@ -35,7 +35,7 @@ public sealed class LoadTests(WebFixture web)
         (sample.At, sample.CpuPercent, sample.MemoryTotalMb, sample.MemoryUsedMb, sample.Stage).ShouldBe((Start.ToUnixTimeMilliseconds(), 42, 64_000, 9_000, "Indexing"));
         sample.Gpus.ShouldBe([Card]);
         (await shelf.Browser.GetFromJsonAsync<LoadView>($"{LoadEndpoint.Path}?after={sample.At}"))!.Samples.ShouldBeEmpty();
-        (await shelf.Browser.GetStringAsync("/add")).ShouldContain($"<load-chart data-source=\"{LoadEndpoint.Path}\" data-permanent");
+        (await shelf.Browser.GetStringAsync("/status")).ShouldContain($"<load-chart data-source=\"{LoadEndpoint.Path}\" data-permanent");
     }
 
     /// <summary>The script of an open page must learn that the session is over, not get the sign-in page as data.</summary>
