@@ -1,0 +1,19 @@
+# The stack's name on the local network, mcp-library.local or LIBRARY_HOSTNAME, answered over mDNS from the stack itself,
+# so http://mcp-library.local:8322 works from every computer there with nothing set up on them or on the router.
+#   Add docker-compose.mdns.yml to COMPOSE_FILE in .env, then `docker compose up -d`; `init` writes it for a server.
+# Linux hosts only: Docker Desktop gives a container no multicast on the LAN. It lives beside avahi-daemon or systemd-resolved.
+services:
+  library-mdns:
+    image: ghcr.io/mtomorowicz/library-ingest:${LIBRARY_VERSION:?set LIBRARY_VERSION}
+    command: ["mdns"]
+    environment:
+      LIBRARY_HOSTNAME: ${LIBRARY_HOSTNAME:-mcp-library.local}
+      # The address in the answers; 0.0.0.0 means the host's own address on the asking computer's network.
+      BIND_ADDRESS: ${BIND_ADDRESS:-0.0.0.0}
+    # Multicast reaches the LAN from the host's own network only. UDP 5353 needs no capability.
+    network_mode: host
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped

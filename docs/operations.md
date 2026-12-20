@@ -15,9 +15,10 @@ Everything specific to a machine is in `.env`, next to the compose files:
 | `TEI_GPU` | the GPU of the model servers, as a UUID from `gpus`; the default is GPU 0. With `docker-compose.local.yml` it is `TEI_GPU_UUID` |
 | `BIND_ADDRESS` | the interface the web UI, the MCP server and TEI listen on |
 | `WEB_PORT`, `Web__MaxUploadMb` | port of the web UI (8322) and the largest file it accepts (500 MB) |
-| `LIBRARY_HOSTNAME`, `PROXY_NET` | only for [the proxy](#one-address-without-a-port) |
+| `LIBRARY_HOSTNAME` | [the name on the network](#the-name-on-the-network), and the one name [the proxy](#one-address-without-a-port) answers to |
+| `PROXY_NET` | only for [the proxy](#one-address-without-a-port) |
 | `PG_BIND_ADDRESS` | loopback unless a workstation runs the evaluation against the server |
-| `COMPOSE_FILE` | the compose files of this stack, comma separated: `docker-compose.yml`, then `docker-compose.local.yml` on a workstation, `docker-compose.proxy.yml` for one address without a port, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics, `docker-compose.dev.yml` in a checkout to build the images from source, and last any file of your own |
+| `COMPOSE_FILE` | the compose files of this stack, comma separated: `docker-compose.yml`, then `docker-compose.mdns.yml` on a Linux server or `docker-compose.local.yml` on a workstation, `docker-compose.proxy.yml` for one address without a port, `docker-compose.metrics-export.yml` or `docker-compose.observability.yml` for metrics, `docker-compose.dev.yml` in a checkout to build the images from source, and last any file of your own |
 | `LIBRARY_VERSION` | only in a checkout: the tag of the application images, `dev`. A release names its version in the compose files |
 | `EMBED_MODEL`, `Conversion__Parallelism`, `INDRA_THREADS`, `LITELLM_*` | model and ingest settings, see below; `INDRA_THREADS` is the onnxruntime thread count for marker's OCR models (16 measured best on 64 cores, 4 is marker's own default, 64 is slower) |
 
@@ -34,11 +35,23 @@ Every long-running service has the `unless-stopped` restart policy, so with Dock
 - Every restart of `library-web` signs everybody out.
 - The worker can see every GPU, through `nvidia-smi`, for the chart and the table on the Status page. It does not compute on them.
 
+### The name on the network
+
+`docker-compose.mdns.yml` runs `library-mdns`, the ingest image with the `mdns` command, on the host's own network. It answers to `LIBRARY_HOSTNAME` over mDNS (RFC 6762, UDP port 5353), the protocol with which Windows 10 and later, macOS, iOS and Linux desktops resolve names ending in `.local`. So `http://mcp-library.local:8322` works on the network with nothing set up on the other computers or on the router. `init` puts the file into `COMPOSE_FILE` for a server; without `LIBRARY_HOSTNAME` the name is `mcp-library.local`.
+
+- **The name** is one label and `.local`, such as `mcp-library.local`; mDNS is for no other domain. Another name goes into `LIBRARY_HOSTNAME`, or `init --hostname`. With a name of another shape, such as one from your own DNS, the service announces nothing, says so in `docker compose logs library-mdns`, and waits; take the file out of `COMPOSE_FILE` then.
+- **The address in the answer** is the host's own address on the asking computer's network, so a server with several interfaces gives each computer the one that reaches it. An IPv4 `BIND_ADDRESS` other than `0.0.0.0` is answered instead, on every interface; an IPv6 one is ignored here, with a line in the log. IPv4 only: the answer says that there is no IPv6 address, so nobody waits for one.
+- **Beside the host's own responder.** `avahi-daemon` or systemd-resolved can keep running: both share the port, and the host keeps its own `<hostname>.local`.
+- **Two machines with the same name** both answer, and `library-mdns` logs a warning that names the other one. Give one of them another name.
+- **Linux hosts only.** Docker Desktop gives a container no multicast on the network, so there the computer's own name is the address; Windows and macOS announce it by themselves. Most Android browsers do not resolve `.local` names at all; the address or the port works there as before.
+- **Check it** from another computer with `ping mcp-library.local`. The service's log says which interfaces it answers on.
+- With [the proxy](#one-address-without-a-port), `LIBRARY_HOSTNAME` also makes Traefik answer to that one name only, so `http://mcp-library.local/` works and `http://<address>/` does not; the ports answer to any address as before.
+
 ### One address without a port
 
 `docker-compose.proxy.yml` adds Traefik on port 80 of `BIND_ADDRESS`, with `/mcp` going to the MCP server and everything else to the web UI. Its routes are in `traefik/routes.yml`, and it has no access to Docker.
 
-- **Any name that leads to the machine works,** such as its own name on your network or one from your router's DNS. Set `LIBRARY_HOSTNAME` to answer to that one name only.
+- **Any name that leads to the machine works,** such as [the name the stack announces](#the-name-on-the-network), its own name on your network or one from your router's DNS. With `LIBRARY_HOSTNAME` set it answers to that one name only.
 - **With Docker Desktop** the setting is `COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml,docker-compose.proxy.yml`, and the computer's own name is the address.
 - **If Docker says that the address pool overlaps,** set `PROXY_NET` to the first three numbers of a network that is free, for example `10.99.5`.
 - It is HTTP only.

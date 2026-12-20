@@ -12,8 +12,11 @@ builder.Configuration.AddEnvironmentAliases(
     ("PG_CONNECTION", "Library:ConnectionString"),
     ("LITELLM_URL", "Summaries:BaseUrl"),
     ("LITELLM_MODEL", "Summaries:Model"),
-    ("LITELLM_API_KEY", "Summaries:ApiKey"));
+    ("LITELLM_API_KEY", "Summaries:ApiKey"),
+    ("LIBRARY_HOSTNAME", "Mdns:Hostname"),
+    ("BIND_ADDRESS", "Mdns:Address"));
 builder.Services.AddLibraryInfrastructure(builder.Configuration);
+builder.Services.AddLibraryMdns(builder.Configuration);
 builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 // Standard output carries only the command's result, so a report or the candidates JSON can be redirected into a file.
 builder.Services.Configure<ConsoleLoggerOptions>(options => options.LogToStandardErrorThreshold = LogLevel.Trace);

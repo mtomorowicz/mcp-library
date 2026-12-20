@@ -45,10 +45,10 @@ public sealed class IngestCliFixture : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(postgres.GetConnectionString()) { Database = name }.ConnectionString;
     }
 
-    /// <summary>The CLI's services with every model faked; <paramref name="configure"/> replaces more of them.</summary>
-    public static ServiceProvider BuildServices(string connectionString, string dataRoot, Action<IServiceCollection>? configure = null)
+    /// <summary>The CLI's services with every model faked; <paramref name="configure"/> replaces more of them, <paramref name="settings"/> adds configuration.</summary>
+    public static ServiceProvider BuildServices(string connectionString, string dataRoot, Action<IServiceCollection>? configure = null, Dictionary<string, string?>? settings = null)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>
         {
             ["Library:ConnectionString"] = connectionString,
             ["Library:DataRoot"] = dataRoot,
@@ -56,11 +56,18 @@ public sealed class IngestCliFixture : IAsyncLifetime
             ["Models:RerankUrl"] = "http://localhost:2",
             ["Summaries:BaseUrl"] = "http://localhost:3/v1/",
             ["Summaries:Model"] = "fake",
-        }).Build();
+        };
+        foreach (var (key, value) in settings ?? [])
+        {
+            values[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
         services.AddLibraryInfrastructure(configuration);
+        services.AddLibraryMdns(configuration);
         services.RemoveAll<IEmbeddingClient>();
         services.AddSingleton<IEmbeddingClient, SeededEmbeddingClient>();
         services.RemoveAll<IRerankClient>();
@@ -83,7 +90,10 @@ public sealed class IngestCliFixture : IAsyncLifetime
     /// <summary>Runs one CLI invocation and captures what it printed.</summary>
     public Task<(int ExitCode, string Output)> RunAsync(params string[] args) => RunAsync(Services, args);
 
-    public static async Task<(int ExitCode, string Output)> RunAsync(IServiceProvider services, params string[] args)
+    public static Task<(int ExitCode, string Output)> RunAsync(IServiceProvider services, params string[] args) => RunAsync(services, args, CancellationToken.None);
+
+    /// <summary>For a command that stays running: the token stops it.</summary>
+    public static async Task<(int ExitCode, string Output)> RunAsync(IServiceProvider services, string[] args, CancellationToken cancellationToken)
     {
         var originalOut = Console.Out;
         var originalError = Console.Error;
@@ -92,7 +102,7 @@ public sealed class IngestCliFixture : IAsyncLifetime
         Console.SetError(writer);
         try
         {
-            var exit = await IngestCli.Build(services).Parse(args).InvokeAsync();
+            var exit = await IngestCli.Build(services).Parse(args).InvokeAsync(cancellationToken: cancellationToken);
             return (exit, writer.ToString());
         }
         finally

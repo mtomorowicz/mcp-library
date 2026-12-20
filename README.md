@@ -74,7 +74,7 @@ The steps are the same on a Linux server and on a Windows workstation with Docke
    docker compose up -d
    ```
 
-5. Open `http://<server>:8322`, sign in with the password, and drop your books on the **Add books** page.
+5. Open `http://mcp-library.local:8322`, or `http://<server>:8322` with Docker Desktop, sign in with the password, and drop your books on the **Add books** page. A server announces the name itself, see [the name on the network](#the-name-on-the-network).
 
 6. Connect your agent. The **Status** page shows the command for Claude Code with your server's name in it:
 
@@ -100,9 +100,13 @@ At `http://<server>:8322`, behind the one password in `.env`:
 
 The pages work from the keyboard, on a phone and without internet access. They speak plain HTTP, like the rest of the stack, so keep them on a network you trust. [The web UI](docs/web-ui.md) shows every page, with the keys and the sign-in.
 
+### The name on the network
+
+On a Linux server the stack announces `mcp-library.local` itself, over mDNS, so `http://mcp-library.local:8322` works from every computer, phone and agent on the network without a DNS server, a router setting or a hosts file. Windows 10 and later, macOS, iOS and Linux desktops resolve such names by themselves; most Android browsers do not. `init` sets it up: `LIBRARY_HOSTNAME` in `.env` is the name, `--hostname` chooses another one, and `docker-compose.mdns.yml` in `COMPOSE_FILE` announces it. With Docker Desktop the stack cannot announce a name, and the computer's own name is the address instead. [How it works](docs/operations.md#the-name-on-the-network).
+
 ### One address without a port
 
-Add `docker-compose.proxy.yml` to the end of `COMPOSE_FILE` in `.env` and run `docker compose up -d`. The web UI is then at `http://<server>/` and the MCP server at `http://<server>/mcp`. Port 80 has to be free; the other ports keep working. [More about it](docs/operations.md#one-address-without-a-port).
+Add `docker-compose.proxy.yml` to the end of `COMPOSE_FILE` in `.env` and run `docker compose up -d`. The web UI is then at `http://<server>/` and the MCP server at `http://<server>/mcp`, with the name above for `<server>` where it is set. Port 80 has to be free; the other ports keep working. [More about it](docs/operations.md#one-address-without-a-port).
 
 ## Commands
 
@@ -153,7 +157,7 @@ docker compose --profile ingest pull
 docker compose up -d --remove-orphans
 ```
 
-`--remove-orphans` stops the services that the older version does not have. Before you go back to v0.1.1 or earlier, take `docker-compose.proxy.yml` out of `COMPOSE_FILE`. The database stays as it is, since each release can work with the schema of the next one.
+`--remove-orphans` stops the services that the older version does not have. Before you go back to v0.2.0 or earlier, take `docker-compose.mdns.yml` out of `COMPOSE_FILE`, and before v0.1.1 or earlier `docker-compose.proxy.yml` too. The database stays as it is, since each release can work with the schema of the next one.
 
 ## What the agent gets
 

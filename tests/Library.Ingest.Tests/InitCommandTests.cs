@@ -33,8 +33,10 @@ public sealed class InitCommandTests(IngestCliFixture cli) : IDisposable
         env["PG_PASSWORD"].Length.ShouldBe(32);
         env["LIBRARY_TOKEN"].Length.ShouldBeGreaterThanOrEqualTo(16);
         env["WEB_PASSWORD"].Length.ShouldBeGreaterThanOrEqualTo(10);
-        env["COMPOSE_FILE"].ShouldBe("docker-compose.yml");
+        env["COMPOSE_FILE"].ShouldBe("docker-compose.yml,docker-compose.mdns.yml");
         env["COMPOSE_PATH_SEPARATOR"].ShouldBe(",");
+        env["LIBRARY_HOSTNAME"].ShouldBe("mcp-library.local");
+        output.ShouldContain("http://mcp-library.local:8322");
         env.Values.ShouldAllBe(v => !v.StartsWith("change-me"));
         output.ShouldContain(env["WEB_PASSWORD"]);
         output.ShouldContain(env["LIBRARY_TOKEN"]);
@@ -48,7 +50,7 @@ public sealed class InitCommandTests(IngestCliFixture cli) : IDisposable
         var example = await File.ReadAllLinesAsync(ExamplePath);
         var written = await File.ReadAllLinesAsync(EnvPath);
         written.Length.ShouldBe(example.Length);
-        written.Where((line, i) => line != example[i]).Count().ShouldBe(4, "three secrets and the Grafana password");
+        written.Where((line, i) => line != example[i]).Count().ShouldBe(6, "three secrets, the Grafana password, the compose files and the name");
         (await File.ReadAllTextAsync(EnvPath)).ShouldNotContain("\r");
     }
 
@@ -93,6 +95,49 @@ public sealed class InitCommandTests(IngestCliFixture cli) : IDisposable
         env["COMPOSE_FILE"].ShouldBe("docker-compose.yml,docker-compose.local.yml");
         env["LIBRARY_DATA_ROOT"].ShouldBe("C:/My Books/library");
         output.ShouldContain("TEI_GPU_UUID");
+        // Docker Desktop cannot announce a name, so none is written and the proxy keeps answering to every address.
+        env.Keys.ShouldNotContain("LIBRARY_HOSTNAME");
+        output.ShouldContain("this computer's name");
+    }
+
+    [Fact]
+    public async Task Another_name_on_the_network_can_be_chosen()
+    {
+        CopyExample();
+
+        var (exit, output) = await RunAsync("init", "--out", folder, "--hostname", "Shelf.local");
+
+        exit.ShouldBe(0, output);
+        ReadEnv()["LIBRARY_HOSTNAME"].ShouldBe("shelf.local");
+        output.ShouldContain("http://shelf.local:8322");
+    }
+
+    [Theory]
+    [InlineData("library.example.lan")]
+    [InlineData("my.shelf.local")]
+    [InlineData("-shelf.local")]
+    [InlineData("shelf")]
+    public async Task A_name_that_mdns_cannot_announce_is_refused(string name)
+    {
+        CopyExample();
+
+        var (exit, output) = await RunAsync("init", "--out", folder, "--hostname", name);
+
+        exit.ShouldBe(1, output);
+        output.ShouldContain("not usable as --hostname");
+        File.Exists(EnvPath).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_name_does_not_go_with_docker_desktop()
+    {
+        CopyExample();
+
+        var (exit, output) = await RunAsync("init", "--out", folder, "--docker-desktop", "--hostname", "shelf.local");
+
+        exit.ShouldBe(1, output);
+        output.ShouldContain("does not go with --docker-desktop");
+        File.Exists(EnvPath).ShouldBeFalse();
     }
 
     [Theory]

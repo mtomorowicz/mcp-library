@@ -7,6 +7,7 @@ using Library.Infrastructure.Conversion.Pdf;
 using Library.Infrastructure.Eval;
 using Library.Infrastructure.Hardware;
 using Library.Infrastructure.Indexing;
+using Library.Infrastructure.Mdns;
 using Library.Infrastructure.Models;
 using Library.Infrastructure.Pipeline;
 using Library.Infrastructure.Postgres;
@@ -37,6 +38,18 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Stops a host from starting when the served model does not fit the schema. It needs the embedding server, so a host that must start without one leaves it out.</summary>
     public static IServiceCollection AddEmbeddingModelCheck(this IServiceCollection services) => services.AddHostedService<EmbeddingDimensionCheck>();
+
+    /// <summary>Only the ingest host has the <c>mdns</c> command; the other hosts never need the name.</summary>
+    public static IServiceCollection AddLibraryMdns(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<MdnsOptions>()
+            .Bind(configuration.GetSection(MdnsOptions.Section))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<MdnsResponder>();
+        return services;
+    }
 
     /// <summary>The services both web hosts depend on, under the names of the compose file.</summary>
     public static IHealthChecksBuilder AddLibraryHealthChecks(this IServiceCollection services)

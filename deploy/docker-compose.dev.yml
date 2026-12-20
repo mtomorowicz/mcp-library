@@ -24,3 +24,5 @@ services:
         - CONVERT_IMAGE
 
   library-worker: *ingest
+
+  library-mdns: *ingest

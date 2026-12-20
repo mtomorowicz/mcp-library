@@ -2,10 +2,17 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
-## Unreleased
+## v0.3.0 (2026-12-20)
+
+**Upgrading on a Linux server:** to get the name, add `docker-compose.mdns.yml` to `COMPOSE_FILE` in `.env` and run `docker compose up -d`; `LIBRARY_HOSTNAME` chooses another name, one label and `.local`; with a name from your own DNS there the service announces nothing and says so. That is what `init` writes for a new installation. With the proxy, a `LIBRARY_HOSTNAME` that is set makes it answer to that one name only, as before.
+
+### Added
+
+- The stack has a name on the network: `http://mcp-library.local:8322` works from every computer on it, with nothing set up on them or on the router. A new service, `library-mdns`, answers to the name over mDNS from the host itself; `docker-compose.mdns.yml` runs it, and `init` writes it and the name into `.env` for a server (`--hostname` for another name). Linux hosts only; with Docker Desktop the computer's own name stays the address. [How it works](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#the-name-on-the-network).
 
 ### Changed
 
+- Converting a PDF on Docker Desktop is as fast as on a Linux server: marker now reads a copy of the file on the container's own disk. It opens the PDF once per page, and an open from a Windows folder costs fifty times what it costs from a Linux disk; a 528-page book went from 3 min 42 s to 2 min 1 s on the same machine. The output is identical.
 - The README's install steps say that they are the same on Linux and on Windows with Docker Desktop, and that `tar` is built into Windows. The `init` examples are told apart by server and workstation, not by operating system.
 
 ## v0.2.0 (2026-12-18)

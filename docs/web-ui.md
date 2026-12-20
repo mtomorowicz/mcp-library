@@ -2,7 +2,7 @@
 
 When you need this: you want to use the library from a browser, or wonder what something on a page means.
 
-It is at `http://<server>:8322`, or at `http://<server>/` with [the proxy](operations.md#one-address-without-a-port). Everything the pages load comes from your own server, so they work without internet access, on a phone too.
+It is at `http://mcp-library.local:8322` on a Linux server, which [announces the name itself](operations.md#the-name-on-the-network), at `http://<server>:8322` everywhere, or at `http://<server>/` with [the proxy](operations.md#one-address-without-a-port). Everything the pages load comes from your own server, so they work without internet access, on a phone too.
 
 ![The start page: a search box, the books as the cores of one processor, and the list of titles](images/web-ui-shelf.webp)
 

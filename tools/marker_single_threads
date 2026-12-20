@@ -8,6 +8,7 @@ import os
 import runpy
 import shutil
 import sys
+import tempfile
 
 import indra_ocr
 import marker.builders.ocr as ocr
@@ -31,5 +32,18 @@ def init_with_threads(self, *args, **kwargs):
 indra.IndraRecognitionPredictor.__init__ = init_with_threads
 pdf_figures.supply_to(ocr.OcrBuilder, indra_ocr.Converter, marginalia.MarginaliaProcessor)
 
-sys.argv[0] = "marker_single"
-runpy.run_path(shutil.which("marker_single"), run_name="__main__")
+# indra opens the PDF afresh for every page (for consistent glyph boxes), and an open costs 3 ms from a local
+# disk but 165 ms from a Docker Desktop bind mount: 528 pages took 222 s from the mount and 118 s from a copy
+# on the container's own disk. One copy under /tmp, then the same book at the same speed everywhere.
+source = next((a for a in sys.argv[1:] if not a.startswith("-") and os.path.isfile(a)), None)
+local = tempfile.mkdtemp(prefix="marker-") if source else None
+try:
+    if source:
+        copy = os.path.join(local, os.path.basename(source))
+        shutil.copyfile(source, copy)
+        sys.argv[sys.argv.index(source)] = copy
+    sys.argv[0] = "marker_single"
+    runpy.run_path(shutil.which("marker_single"), run_name="__main__")
+finally:
+    if local:
+        shutil.rmtree(local, ignore_errors=True)
