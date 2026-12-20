@@ -58,7 +58,7 @@ The GPU runs the two model servers, `tei-embed` and `tei-rerank`. Measured with 
 - **Without a GPU** the models do run, but a reranked search takes over half a minute, so it is not a supported setup.
 - **Driver:** the model server needs one that supports CUDA 12.2 or later; `nvidia-smi` shows the CUDA version.
 - **RAM:** each model server takes about 2.7 GB with the 8 tokenization workers the compose file sets. Left alone it starts one per CPU thread, at about 0.25 GB each, which was no faster: 16 GB per server on a 64-thread machine, and the same time to index eight books.
-- **PDFs** are converted on the CPU and need a few gigabytes of RAM more while that runs.
+- **PDFs** are converted on the CPU and need several gigabytes of RAM on top of that while the conversion lasts.
 
 ### Another GPU
 

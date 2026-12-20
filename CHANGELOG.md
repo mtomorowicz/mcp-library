@@ -2,6 +2,12 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
+## Unreleased
+
+### Changed
+
+- The README's install steps say that they are the same on Linux and on Windows with Docker Desktop, and that `tar` is built into Windows. The `init` examples are told apart by server and workstation, not by operating system.
+
 ## v0.2.0 (2026-12-18)
 
 The library gets a web UI: add books, search, read, and see what is running, without the command line.

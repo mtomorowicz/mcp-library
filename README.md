@@ -32,9 +32,11 @@ You need:
 
 - **Docker with Compose.**
 - **An NVIDIA GPU** that Docker can use (on Linux through the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)), with about 6 GB of free memory; 8 GB or more is comfortable. The RTX 30 series works as it is, and the RTX 20, 40 and 50 series need [one small change](docs/operations.md#another-gpu). The GTX 10 series and older do not work.
-- **RAM:** about 6 GB for the two model servers, and a few more while a PDF converts.
+- **RAM:** about 6 GB for the two model servers. Converting a PDF runs on the CPU and needs several gigabytes on top of that while it lasts.
 
 [Hardware](docs/operations.md#hardware) has the measurements.
+
+The steps are the same on a Linux server and on a Windows workstation with Docker Desktop, in PowerShell. `tar` is built into Windows 10 and later, so the archive needs no extra tool.
 
 1. Download `mcp-library-deploy-<version>.tar.gz` from the [releases](https://github.com/mtomorowicz/mcp-library/releases) and unpack it into a folder of its own:
 
@@ -46,13 +48,13 @@ You need:
 
 2. Let `init` write the settings file, `.env`, with generated passwords. `--data-root` is the folder for your books and everything made from them.
 
-   On a Linux server:
+   On a server:
 
    ```
    docker run --rm -v "${PWD}:/setup" ghcr.io/mtomorowicz/library-ingest:<version> init --out /setup --data-root /data/library
    ```
 
-   With Docker Desktop, here in PowerShell on Windows:
+   On a workstation with Docker Desktop, with a folder of the host as the data root, here on Windows:
 
    ```
    docker run --rm -v "${PWD}:/setup" ghcr.io/mtomorowicz/library-ingest:<version> init --out /setup --docker-desktop --data-root C:/data/library
@@ -125,6 +127,7 @@ You can run the library from the terminal too. Run the commands in the folder wi
 
 - **Books for a remote server:** copy them over first with `scp -r books <server>:/tmp/books`, then run the first `add` command there with `/tmp/books`.
 - **From cron or a script,** where there is no terminal, add `-T` after `run`.
+- **In Windows PowerShell 5,** `curl` is an alias of another command: write `curl.exe`. PowerShell 7 does not have the alias.
 - **Never use `docker compose down -v`** unless you want to start over: on a workstation it deletes the database, and it can delete the downloaded models.
 - **Your own settings,** such as another port or GPU image, go in a compose file of your own, added to the end of `COMPOSE_FILE`. An upgrade never touches that file or `.env`.
 
