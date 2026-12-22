@@ -68,7 +68,7 @@ Then EPUBs convert `Conversion:Parallelism` (8) at a time, and PDFs one by one t
 
 ## Figures
 
-Pictures of an EPUB are copied as they are. In a PDF the converter looks for pictures and for drawings made of lines and areas, and saves each as an image above or below its caption, as in the book. Text inside a figure is part of the image and cannot be searched; the caption can. Tables and listings stay text. A page that was scanned has no separate figures: it becomes text.
+Pictures of an EPUB are copied as they are. A picture or frame that an EPUB only links to, on the internet or anywhere outside the book, is not fetched; a picture's description stands in for it. In a PDF the converter looks for pictures and for drawings made of lines and areas, and saves each as an image above or below its caption, as in the book. Text inside a figure is part of the image and cannot be searched; the caption can. Tables and listings stay text. A page that was scanned has no separate figures: it becomes text.
 
 ## Converting a book again
 

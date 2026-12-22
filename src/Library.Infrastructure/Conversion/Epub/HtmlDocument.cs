@@ -54,6 +54,52 @@ public static partial class HtmlDocument
         return null;
     }
 
+    /// <summary>
+    /// Empties every <c>src</c> that is not a file of the book or an inline <c>data:</c> image. pandoc fetches what
+    /// an <c>img</c> or an <c>iframe</c> points at, so a book could make the converter call any address, and read
+    /// any file the converter can. With an empty source pandoc puts the image's description in its place.
+    /// </summary>
+    /// <param name="insideBook">Whether a path, relative to the document, is a file of the book.</param>
+    public static string LocalSourcesOnly(string html, Func<string, bool> insideBook) =>
+        Element().Replace(html, tag => Source().Replace(tag.Value, source =>
+        {
+            var value = source.Groups["value"];
+            return IsLocal(value.Value, insideBook) ? source.Value : string.Concat(source.Value.AsSpan(0, value.Index - source.Index), source.Value.AsSpan(value.Index - source.Index + value.Length));
+        }));
+
+    private static bool IsLocal(string value, Func<string, bool> insideBook)
+    {
+        var source = WebUtility.HtmlDecode(value).Trim();
+        if (source.Length == 0 || source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // A scheme, a host without one ("//host/x"), or a path from the root of the disk.
+        if (source[0] is '/' or '\\' || Scheme().IsMatch(source))
+        {
+            return false;
+        }
+
+        try
+        {
+            return insideBook(Uri.UnescapeDataString(source.Split('#', '?')[0]));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    [GeneratedRegex(@"<[A-Za-z][^\s<>]*(?:\s(?:""[^""]*""|'[^']*'|[^<>""'])*)?>")]
+    private static partial Regex Element();
+
+    [GeneratedRegex(@"(?<![\w:-])src\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s""'<>]+))", RegexOptions.IgnoreCase)]
+    private static partial Regex Source();
+
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:")]
+    private static partial Regex Scheme();
+
     [GeneratedRegex(@"(?:encoding\s*=\s*[""']|charset\s*=\s*[""']?)(?<name>[A-Za-z0-9._-]+)", RegexOptions.IgnoreCase)]
     private static partial Regex Declared();
 

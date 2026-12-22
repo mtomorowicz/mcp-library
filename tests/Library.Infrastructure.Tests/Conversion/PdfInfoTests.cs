@@ -31,6 +31,31 @@ public sealed class PdfInfoTests
         }
     }
 
+    [Theory]
+    // A bookmark comes first in the file and has a /Title of its own.
+    [InlineData("3 0 obj << /Title (Cover) /Parent 2 0 R /Dest [4 0 R /Fit] >> endobj\n5 0 obj << /Title (The Real Book) /Author (A. Writer) /Producer (x) >> endobj\ntrailer << /Root 1 0 R /Info 5 0 R >>", "The Real Book", "A. Writer")]
+    // The information dictionary has no title: a bookmark is not one.
+    [InlineData("3 0 obj << /Title (Chapter 1) /Parent 2 0 R >> endobj\n5 0 obj << /Producer (x) /Author (A. Writer) >> endobj\ntrailer << /Info 5 0 R >>", null, "A. Writer")]
+    // Saved twice: the later trailer and the later copy of the object count.
+    [InlineData("5 0 obj << /Title (Draft) >> endobj\ntrailer << /Info 5 0 R >>\n15 0 obj << /Title (Not this one) >> endobj\n7 0 obj << /Title (Final) >> endobj\ntrailer << /Info 7 0 R >>", "Final", null)]
+    [InlineData("5 0 obj << /Title (Old) >> endobj\ntrailer << /Info 5 0 R >>\n5 0 obj << /Title (New) >> endobj\ntrailer << /Info 5 0 R >>", "New", null)]
+    // The dictionary is packed away where a byte scan cannot see it: the first title in the file, as before.
+    [InlineData("3 0 obj << /Title (Only Visible Title) >> endobj\ntrailer << /Info 9 0 R >>", "Only Visible Title", null)]
+    public void The_title_comes_from_the_information_dictionary_not_from_a_bookmark(string body, string? title, string? author)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".pdf");
+        try
+        {
+            File.WriteAllText(path, "%PDF-1.4\n1 0 obj << /Type /Catalog /Outlines 2 0 R >> endobj\n" + body + "\n%%EOF\n", System.Text.Encoding.Latin1);
+
+            PdfInfo.Read(path).ShouldBe((title, author));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Humanises_file_names_when_there_is_no_title()
     {

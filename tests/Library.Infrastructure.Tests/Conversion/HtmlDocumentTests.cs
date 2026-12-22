@@ -29,6 +29,43 @@ public sealed class HtmlDocumentTests
     }
 
     [Theory]
+    [InlineData("<img src=\"http://tracker.example/p.png\" alt=\"x\"/>", "<img src=\"\" alt=\"x\"/>")]
+    [InlineData("<img alt='x' SRC = 'HTTPS://tracker.example/p.png'>", "<img alt='x' SRC = ''>")]
+    [InlineData("<img src=\"//tracker.example/p.png\"/>", "<img src=\"\"/>")]
+    [InlineData("<iframe src=\"http://10.0.0.1/admin\"></iframe>", "<iframe src=\"\"></iframe>")]
+    [InlineData("<img src=http://tracker.example/p.png>", "<img src=>")]
+    [InlineData("<img src=\"&#104;ttp://tracker.example/p.png\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\" ftp://files.example/p.png\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\"file:///proc/self/environ\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\"/proc/self/environ\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\"C:\\Windows\\win.ini\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\"\\\\server\\share\\p.png\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\"../../outside.png\"/>", "<img src=\"\"/>")]
+    [InlineData("<img src=\"%2e%2e/%2e%2e/outside.png\"/>", "<img src=\"\"/>")]
+    [InlineData("<img title=\"a > b\" src=\"http://tracker.example/p.png\"/>", "<img title=\"a > b\" src=\"\"/>")]
+    public void A_source_outside_the_book_is_emptied(string html, string expected)
+    {
+        HtmlDocument.LocalSourcesOnly(html, InsideBook).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("<img src=\"images/fig-1.png\" alt=\"x\"/>")]
+    [InlineData("<img src=\"../images/fig%201.png#top\"/>")]
+    [InlineData("<img src=\"data:image/png;base64,iVBORw0KGgo=\"/>")]
+    [InlineData("<img src=\"\"/>")]
+    [InlineData("<a href=\"http://example.org/\">a link stays a link</a>")]
+    [InlineData("<p>In prose: src=\"http://example.org/x.png\" is how an image is written.</p>")]
+    [InlineData("<img data-src=\"http://example.org/lazy.png\" src=\"images/fig-1.png\"/>")]
+    [InlineData("<pre>&lt;img src=\"http://example.org/x.png\"&gt;</pre>")]
+    public void What_is_in_the_book_or_is_no_source_stays_as_it_is(string html)
+    {
+        HtmlDocument.LocalSourcesOnly(html, InsideBook).ShouldBe(html);
+    }
+
+    // The document is text/ch1.xhtml of a book: one level up is still the book.
+    private static bool InsideBook(string source) => EpubConverter.PathInside(Path.Combine(Path.GetTempPath(), "book"), Path.Combine("text", source)) is not null;
+
+    [Theory]
     [InlineData("<body><p>x</p><h2 class=\"t\"><a id=\"a\"></a>Chapter&nbsp;One:\n  <em>Start</em></h2></body>", "Chapter One: Start")]
     [InlineData("<body><h1> </h1><h3>Third</h3></body>", "Third")]
     [InlineData("<body><p>No heading</p><h4>Too deep</h4></body>", null)]

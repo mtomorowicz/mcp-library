@@ -20,6 +20,10 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - A PDF author written surname first with an initial ("Martin, Robert C.") is one author, not two.
 - Two new books with the same title, converted in one run, can no longer take the folder of a third book that is on the shelf under the numbered name.
 - An EPUB document saved as windows-1252 or ISO-8859-1 keeps its accented letters and dashes.
+- An EPUB can no longer make the converter call addresses on the internet or on your network. Pictures and frames that a book linked to instead of carrying them were downloaded while it was converted, from wherever the book said, and each one that did not answer held the conversion up. Now only the book's own files are read, and a linked picture is replaced by its description.
+- The title of a PDF comes from its information dictionary and not from the first bookmark in the file, which could name a book "Cover" or "Chapter 1".
+- EPUBs converted side by side no longer fail now and then with "access denied" or a missing folder: one book's cleanup could delete the folder the next one had just started in.
+- A PDF conversion that is stopped for taking too long no longer leaves a copy of the PDF in the worker's `/tmp` for as long as the container lives.
 - Full-text search finds books that are not in English. The query was always read as English, so "procesy" was looked up as "procesi" and a Polish, German or French book matched by meaning only, never by its exact words. The query is now read in the language of each book.
 - A rerank or embedding server that accepts a request and never answers no longer fails the search. After the timeout a search returns its results unranked by the reranker, and `search_library` says the embedding server is unavailable and that `mode="lexical"` still works; both used to end in an error.
 - `library://index` lists every indexed book. It served the file from the last `generate-index` run as it was, so a book added without a summary model, or indexed with `index`, was missing from the shelf agents read, and a removed one could stay on it.

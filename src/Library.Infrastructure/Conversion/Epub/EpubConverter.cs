@@ -47,6 +47,8 @@ internal sealed partial class EpubConverter(
             {
                 var path = PathInside(scratch.FullName, document)!;
                 var html = HtmlDocument.Decode(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
+                var folder = Path.GetDirectoryName(document) ?? "";
+                html = HtmlDocument.LocalSourcesOnly(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is not null);
                 await File.WriteAllTextAsync(path, HtmlPrePass.Apply(html), cancellationToken).ConfigureAwait(false);
             }
 
