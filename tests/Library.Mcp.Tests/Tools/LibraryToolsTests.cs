@@ -148,7 +148,7 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         var toc = Structured(await server.Client.CallToolAsync("get_toc", new Dictionary<string, object?> { ["book"] = Alice }));
         toc.GetProperty("title").GetString().ShouldNotBeNull().ShouldContain("Alice");
         var chapters = toc.GetProperty("chapters").EnumerateArray().ToList();
-        chapters.Count.ShouldBe(13);
+        chapters.Count.ShouldBe(14);
         chapters.Single(c => c.GetProperty("ordinal").GetInt32() == 1).GetProperty("chunkCount").GetInt32().ShouldBeGreaterThan(0);
 
         var books = Structured(await server.Client.CallToolAsync("list_books", new Dictionary<string, object?>()));

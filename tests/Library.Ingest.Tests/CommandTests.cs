@@ -75,7 +75,7 @@ public sealed partial class CommandTests(IngestCliFixture cli)
         output.ShouldMatch(@"index/INDEX\.md: \d+ tokens, 4 lines");
         var line = output.Split('\n').Single(l => l.StartsWith("alice-s-adventures-in-wonderland", StringComparison.Ordinal));
         line.ShouldContain("epub");
-        line.ShouldContain("12/13");
+        line.ShouldContain("12/14");
         line.ShouldContain("bge-m3");
         line.ShouldNotContain("not indexed");
 

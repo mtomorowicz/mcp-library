@@ -5,7 +5,7 @@ namespace Library.Core.Text;
 
 /// <summary>What identifies a book across formats and editions: a shared ISBN, otherwise a fuzzy match on the normalised title and first author.</summary>
 /// <param name="Isbn13s">Every ISBN known for this copy, normalised to 13 digits; a PDF's copyright page lists the print, PDF and EPUB numbers together.</param>
-public sealed record BookIdentity(string Title, string? FirstAuthor, IReadOnlyList<string> Isbn13s)
+public sealed partial record BookIdentity(string Title, string? FirstAuthor, IReadOnlyList<string> Isbn13s)
 {
     public const double TitleThreshold = 0.92;
 
@@ -19,7 +19,8 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, IReadOnlyLi
     /// first authors must too (or both be missing): "Inside AI" the PDF and "Inside AI" the EPUB, not two unrelated
     /// "Introduction to..." books by different people. When only one side carries the subtitle, the main titles are compared
     /// instead, but then the author has to match. Different ISBNs do not rule a match out: a PDF often lists only its print
-    /// number while the EPUB carries the e-book one.
+    /// number while the EPUB carries the e-book one. Titles that differ in a number are different books however close
+    /// they are otherwise: "C# 10 in a Nutshell" and "C# 12 in a Nutshell", volume 1 and volume 2.
     /// </summary>
     public bool IsSameBookAs(BookIdentity other)
     {
@@ -37,13 +38,52 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, IReadOnlyLi
             return false;
         }
 
-        if (JaroWinkler.Similarity(Normalise(Title), Normalise(other.Title)) >= TitleThreshold)
+        if (SameTitle(Title, other.Title))
         {
             return authors == true;
         }
 
-        return authors == true && JaroWinkler.Similarity(Normalise(MainTitle(Title)), Normalise(MainTitle(other.Title))) >= TitleThreshold;
+        return authors == true && SameTitle(MainTitle(Title), MainTitle(other.Title));
     }
+
+    private static bool SameTitle(string a, string b)
+    {
+        var (first, second) = (Normalise(a), Normalise(b));
+
+        // Nothing left to compare (a title of punctuation only) is not a match: two empty strings are "identical".
+        return first.Length > 0
+            && second.Length > 0
+            && JaroWinkler.Similarity(first, second) >= TitleThreshold
+            && Numbers(first).SequenceEqual(Numbers(second), StringComparer.Ordinal);
+    }
+
+    /// <summary>The numbers a title carries, as digits: "12", "2nd", "second", "II" and "two" all count.</summary>
+    private static IEnumerable<string> Numbers(string normalised)
+    {
+        foreach (var word in normalised.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var digits = Digits().Match(word);
+            if (digits.Success)
+            {
+                yield return digits.Value.TrimStart('0');
+            }
+            else if (NumberWords.TryGetValue(word, out var value))
+            {
+                yield return value;
+            }
+        }
+    }
+
+    // "i", "v" and "x" are left out: they are words and letters far more often than numerals.
+    private static readonly Dictionary<string, string> NumberWords = new(StringComparer.Ordinal)
+    {
+        ["one"] = "1", ["two"] = "2", ["three"] = "3", ["four"] = "4", ["five"] = "5", ["six"] = "6", ["seven"] = "7", ["eight"] = "8", ["nine"] = "9", ["ten"] = "10",
+        ["first"] = "1", ["second"] = "2", ["third"] = "3", ["fourth"] = "4", ["fifth"] = "5", ["sixth"] = "6", ["seventh"] = "7", ["eighth"] = "8", ["ninth"] = "9", ["tenth"] = "10",
+        ["ii"] = "2", ["iii"] = "3", ["iv"] = "4", ["vi"] = "6", ["vii"] = "7", ["viii"] = "8", ["ix"] = "9", ["xi"] = "11", ["xii"] = "12",
+    };
+
+    [GeneratedRegex(@"^\d+")]
+    private static partial Regex Digits();
 
     private static string MainTitle(string title)
     {
@@ -55,7 +95,11 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, IReadOnlyLi
     private static string SortedWords(string name) =>
         string.Join(' ', Normalise(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 1 || !char.IsLetter(w[0])).Order(StringComparer.Ordinal));
 
-    /// <summary>Lower-case ASCII letters and digits with single spaces; subtitles after a colon and edition markers are kept, because they do differ between editions.</summary>
+    /// <summary>
+    /// Lower-case letters and digits with single spaces, accented Latin folded to ASCII; subtitles after a colon and
+    /// edition markers are kept, because they do differ between editions. Letters of other scripts stay as they are:
+    /// dropping them made every Cyrillic, Greek or CJK title the same empty string.
+    /// </summary>
     public static string Normalise(string text)
     {
         var folded = AsciiFold.Fold(text);
@@ -63,7 +107,7 @@ public sealed record BookIdentity(string Title, string? FirstAuthor, IReadOnlyLi
         var space = true;
         foreach (var c in folded)
         {
-            if (char.IsAsciiLetterOrDigit(c))
+            if (char.IsLetterOrDigit(c))
             {
                 sb.Append(char.ToLowerInvariant(c));
                 space = false;

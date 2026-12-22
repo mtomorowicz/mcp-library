@@ -81,4 +81,33 @@ public sealed class EpubPackageTests
         EpubPackage.Resolve("", "ch1.xhtml").ShouldBe("ch1.xhtml");
         NavEntry.From("T", "Text/ch1.xhtml#p10", "OEBPS/").ShouldBe(new NavEntry("T", "OEBPS/Text/ch1.xhtml", "p10"));
     }
+
+    [Fact]
+    public void Chapters_nested_under_a_contents_entry_are_chapters_and_its_own_lines_are_not()
+    {
+        static NavNode Node(string title, string href, params NavNode[] children) => new(NavEntry.From(title, href, ""), children);
+        NavNode[] nodes =
+        [
+            Node("Flatland", "a.html#t"),
+            Node("CONTENTS:", "a.html#toc",
+                Node("PART I: THIS WORLD", "a.html#toc1"),
+                Node("PART II: OTHER WORLDS", "a.html#toc2"),
+                Node("PART I: THIS WORLD", "a.html#p1"),
+                Node("Section 1. Of the Nature", "a.html#s1")),
+            Node("PART II: OTHER WORLDS", "b.html#p2", Node("Section 13. A Vision", "b.html#s13")),
+            Node("Notes", "n.html", Node("Chapter 1", "n.html#c1")),
+        ];
+
+        EpubPackage.Flatten(nodes).Select(e => (e.Title, e.Fragment)).ShouldBe(
+        [
+            ("Flatland", "t"), ("CONTENTS:", "toc"), ("PART I: THIS WORLD", "p1"), ("Section 1. Of the Nature", "s1"),
+            ("PART II: OTHER WORLDS", "p2"), ("Section 13. A Vision", "s13"), ("Notes", null),
+        ]);
+    }
+
+    [Fact]
+    public void A_title_broken_over_lines_is_one_line()
+    {
+        NavEntry.From("Chapter 1\n      The  beginning", "c1.html#x", "OEBPS/").ShouldBe(new NavEntry("Chapter 1 The beginning", "OEBPS/c1.html", "x"));
+    }
 }

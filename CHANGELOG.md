@@ -2,6 +2,25 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
+## Unreleased
+
+**Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds every book again, because the way chapters are cut into passages was corrected; until then the books keep their old passages and search works as before. The conversion fixes below reach a book that is on the shelf only when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again); books that convert well today need nothing.
+
+### Fixed
+
+- An EPUB that keeps several chapters in one file is cut where its table of contents says each chapter begins. Until now the whole file went under the title of its first entry: a Project Gutenberg book could file half its text under "The Full Project Gutenberg License", and the licence itself was indexed as part of the last chapter. The licence is now a chapter of its own that is not indexed.
+- An EPUB with no table of contents, or one that points nowhere, is no longer one unindexed "Front matter" chapter that search never sees. Its chapters come from the first heading of each document; with no headings either, the book is one chapter under its own title.
+- An EPUB whose table of contents lists a part and the part's first chapter in the same file keeps that chapter. A book made of parts only ("Part 1", "Part 2", "Part 3") gets one chapter per part instead of a single one, and a book that calls its chapters "Section 1", "Section 2" keeps them and their numbers.
+- A PDF without chapter numbers is cut at its top-level headings even when it has a "Contents" or "Copyright" heading. Such a book used to become one chapter named "Contents" that was not indexed.
+- In a PDF, a heading that ends in a colon no longer swallows the code block, list, table or picture under it. The code block lost its opening line, and every `#` comment in it became a heading.
+- A PDF with "References" at the end of every chapter keeps its chapter titles; chapters were named "2 References", "3 References".
+- Headings that end in `C#` or `F#` keep the `#`, in chapter titles and in search results. A code block that shows another code block (four backticks around three, or `~~~` around backticks) stays one block; lines starting with `#` inside it were read as headings.
+- Titles in Cyrillic, Greek, Chinese or any other non-Latin script are compared by their letters. Every such book counted as a duplicate of the first one on the shelf.
+- Two books whose titles differ only in a number are two books: "C# 10 in a Nutshell" and "C# 12 in a Nutshell", volume 1 and volume 2, second and third edition.
+- A PDF author written surname first with an initial ("Martin, Robert C.") is one author, not two.
+- Two new books with the same title, converted in one run, can no longer take the folder of a third book that is on the shelf under the numbered name.
+- An EPUB document saved as windows-1252 or ISO-8859-1 keeps its accented letters and dashes.
+
 ## v0.3.0 (2026-12-20)
 
 **Upgrading on a Linux server:** to get the name, add `docker-compose.mdns.yml` to `COMPOSE_FILE` in `.env` and run `docker compose up -d`; `LIBRARY_HOSTNAME` chooses another name, one label and `.local`; with a name from your own DNS there the service announces nothing and says so. That is what `init` writes for a new installation. With the proxy, a `LIBRARY_HOSTNAME` that is set makes it answer to that one name only, as before.

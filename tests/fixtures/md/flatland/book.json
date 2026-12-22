@@ -12,28 +12,175 @@
   },
   "format": "epub",
   "converter": "pandoc 3.14",
-  "converted_at": "2026-12-15T10:30:19.1491339+00:00",
+  "converted_at": "2026-12-22T13:26:30.9864135+00:00",
   "chapters": [
     {
-      "ordinal": 1,
+      "ordinal": 0,
       "title": "Front matter",
-      "relative_path": "01-front-matter.md",
-      "tokens": 26,
+      "relative_path": "00-front-matter.md",
+      "tokens": 3515,
       "skip_index": true
     },
     {
+      "ordinal": 1,
+      "title": "Section 1. Of the Nature of Flatland",
+      "relative_path": "01-section-1-of-the-nature-of-flatland.md",
+      "tokens": 1001,
+      "skip_index": false
+    },
+    {
       "ordinal": 2,
-      "title": "Flatland: A Romance of Many Dimensions",
-      "relative_path": "02-flatland.md",
-      "tokens": 16582,
+      "title": "Section 2. Of the Climate and Houses in Flatland",
+      "relative_path": "02-section-2-of-the-climate-and-houses-in-f.md",
+      "tokens": 1118,
       "skip_index": false
     },
     {
       "ordinal": 3,
-      "title": "THE FULL PROJECT GUTENBERG\u2122 LICENSE",
-      "relative_path": "03-the-full-project-gutenberg-license.md",
-      "tokens": 36831,
+      "title": "Section 3. Concerning the Inhabitants of Flatland",
+      "relative_path": "03-section-3-concerning-the-inhabitants-of.md",
+      "tokens": 1801,
       "skip_index": false
+    },
+    {
+      "ordinal": 4,
+      "title": "Section 4. Concerning the Women",
+      "relative_path": "04-section-4-concerning-the-women.md",
+      "tokens": 2652,
+      "skip_index": false
+    },
+    {
+      "ordinal": 5,
+      "title": "Section 5. Of our Methods of Recognizing one another",
+      "relative_path": "05-section-5-of-our-methods-of-recognizing.md",
+      "tokens": 2552,
+      "skip_index": false
+    },
+    {
+      "ordinal": 6,
+      "title": "Section 6. Of Recognition by Sight",
+      "relative_path": "06-section-6-of-recognition-by-sight.md",
+      "tokens": 2465,
+      "skip_index": false
+    },
+    {
+      "ordinal": 7,
+      "title": "Section 7. Concerning Irregular Figures",
+      "relative_path": "07-section-7-concerning-irregular-figures.md",
+      "tokens": 1516,
+      "skip_index": false
+    },
+    {
+      "ordinal": 8,
+      "title": "Section 8. Of the Ancient Practice of Painting",
+      "relative_path": "08-section-8-of-the-ancient-practice-of-pai.md",
+      "tokens": 1729,
+      "skip_index": false
+    },
+    {
+      "ordinal": 9,
+      "title": "Section 9. Of the Universal Colour Bill",
+      "relative_path": "09-section-9-of-the-universal-colour-bill.md",
+      "tokens": 1819,
+      "skip_index": false
+    },
+    {
+      "ordinal": 10,
+      "title": "Section 10. Of the Suppression of the Chromatic Sedition",
+      "relative_path": "10-section-10-of-the-suppression-of-the-chr.md",
+      "tokens": 2154,
+      "skip_index": false
+    },
+    {
+      "ordinal": 11,
+      "title": "Section 11. Concerning our Priests",
+      "relative_path": "11-section-11-concerning-our-priests.md",
+      "tokens": 1384,
+      "skip_index": false
+    },
+    {
+      "ordinal": 12,
+      "title": "Section 12. Of the Doctrine of our Priests",
+      "relative_path": "12-section-12-of-the-doctrine-of-our-priest.md",
+      "tokens": 2509,
+      "skip_index": false
+    },
+    {
+      "ordinal": 13,
+      "title": "Section 13. How I had a Vision of Lineland",
+      "relative_path": "13-section-13-how-i-had-a-vision-of-linelan.md",
+      "tokens": 2299,
+      "skip_index": false
+    },
+    {
+      "ordinal": 14,
+      "title": "Section 14. How I vainly tried to explain the nature of Flatland",
+      "relative_path": "14-section-14-how-i-vainly-tried-to-explain.md",
+      "tokens": 2677,
+      "skip_index": false
+    },
+    {
+      "ordinal": 15,
+      "title": "Section 15. Concerning a Stranger from Spaceland",
+      "relative_path": "15-section-15-concerning-a-stranger-from-sp.md",
+      "tokens": 1800,
+      "skip_index": false
+    },
+    {
+      "ordinal": 16,
+      "title": "Section 16. How the Stranger vainly endeavoured to reveal to me in words the mysteries of Spaceland",
+      "relative_path": "16-section-16-how-the-stranger-vainly-endea.md",
+      "tokens": 3917,
+      "skip_index": false
+    },
+    {
+      "ordinal": 17,
+      "title": "Section 17. How the Sphere, having in vain tried words, resorted to deeds",
+      "relative_path": "17-section-17-how-the-sphere-having-in-vain.md",
+      "tokens": 1280,
+      "skip_index": false
+    },
+    {
+      "ordinal": 18,
+      "title": "Section 18. How I came to Spaceland, and what I saw there",
+      "relative_path": "18-section-18-how-i-came-to-spaceland-and-w.md",
+      "tokens": 2485,
+      "skip_index": false
+    },
+    {
+      "ordinal": 19,
+      "title": "Section 19. How, though the Sphere shewed me other mysteries of Spaceland, I still desired more; and what came of it",
+      "relative_path": "19-section-19-how-though-the-sphere-shewed.md",
+      "tokens": 3538,
+      "skip_index": false
+    },
+    {
+      "ordinal": 20,
+      "title": "Section 20. How the Sphere encouraged me in a Vision",
+      "relative_path": "20-section-20-how-the-sphere-encouraged-me.md",
+      "tokens": 1643,
+      "skip_index": false
+    },
+    {
+      "ordinal": 21,
+      "title": "Section 21. How I tried to teach the Theory of Three Dimensions to my Grandson, and with what success",
+      "relative_path": "21-section-21-how-i-tried-to-teach-the-theo.md",
+      "tokens": 1387,
+      "skip_index": false
+    },
+    {
+      "ordinal": 22,
+      "title": "Section 22. How I then tried to diffuse the Theory of Three Dimensions by other means, and of the result",
+      "relative_path": "22-section-22-how-i-then-tried-to-diffuse-t.md",
+      "tokens": 2121,
+      "skip_index": false
+    },
+    {
+      "ordinal": 23,
+      "title": "THE FULL PROJECT GUTENBERG\u2122 LICENSE",
+      "relative_path": "23-the-full-project-gutenberg-license.md",
+      "tokens": 4129,
+      "skip_index": true
     }
   ]
 }

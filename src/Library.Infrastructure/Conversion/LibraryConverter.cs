@@ -156,13 +156,11 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
                 return (new ConversionReport(source, ConversionOutcome.Duplicate, same.Book.Slug, same.Chapters.Count, null, $"duplicate of {same.Book.Slug}"), null);
             }
 
-            // Slugs are fixed here, before the parallel phase, so two new books with one title cannot race for a directory.
-            var slug = overrides?.Slug ?? same?.Book.Slug ?? Slugger.Unique(markdownRoot, title, sha256);
+            // Slugs are fixed here, before the parallel phase, so two new books with one title cannot race for a
+            // directory. The next free one is looked for on the disk and among this run's books together: a number
+            // free in the run can belong to a third book on the shelf, whose folder the conversion would replace.
             var taken = planned.Select(p => p.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            for (var n = 2; taken.Contains(slug); n++)
-            {
-                slug = FormattableString.Invariant($"{Slugger.FromTitle(title)}-{n}");
-            }
+            var slug = overrides?.Slug ?? same?.Book.Slug ?? Slugger.Unique(markdownRoot, title, sha256, taken);
 
             return (null, new Plan(index, source, converter, sha256, identity, slug, same is null ? null : $"replaces the PDF {same.Book.Slug}", new BookOverrides(slug, overrides?.Title, overrides?.Authors)));
         }

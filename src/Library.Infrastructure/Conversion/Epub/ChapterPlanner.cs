@@ -12,23 +12,28 @@ public sealed record PlannedChapter(int Ordinal, string Title, IReadOnlyList<str
 /// </summary>
 public static partial class ChapterPlanner
 {
-    public static IReadOnlyList<PlannedChapter> Plan(IReadOnlyList<string> spine, IReadOnlyList<NavEntry> navigation)
+    /// <param name="bookTitle">Names the only chapter of a book whose table of contents names nothing.</param>
+    public static IReadOnlyList<PlannedChapter> Plan(IReadOnlyList<string> spine, IReadOnlyList<NavEntry> navigation, string? bookTitle = null)
     {
         // The first table-of-contents entry for a document names the chapter it starts; later entries into the same
         // document are sections. Some producers (Project Gutenberg) point even the first entry at an anchor, so the
-        // fragment is not what decides.
+        // fragment is not what decides. A part entry that shares its file with the part's first chapter gives way
+        // to the chapter: the part would otherwise swallow it.
         var starts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in navigation)
         {
-            starts.TryAdd(entry.Href, entry.Title);
+            if (!starts.TryGetValue(entry.Href, out var first) || (IsDivider(first) && !IsDivider(entry.Title)))
+            {
+                starts[entry.Href] = entry.Title;
+            }
         }
 
-        var groups = new List<(string Title, List<string> Documents)>();
+        var groups = new List<Group>();
         foreach (var document in spine)
         {
             if (starts.TryGetValue(document, out var title) || groups.Count == 0)
             {
-                groups.Add((title ?? "Front matter", [document]));
+                groups.Add(new Group(title, [document]));
             }
             else
             {
@@ -36,23 +41,42 @@ public static partial class ChapterPlanner
             }
         }
 
+        if (groups.Count < 2)
+        {
+            // The only chapter is the book: skipping it, or calling it front matter, would leave nothing to search.
+            return groups
+                .Select((g, i) => new PlannedChapter(i + 1, g.Title is null || IsSkippable(g.Title) ? bookTitle ?? "Text" : g.Title, g.Documents, SkipIndex: false))
+                .ToList();
+        }
+
+        // "Part 1", "Part 2", "Part 3" with nothing between them are the chapters of a book that has no others, and
+        // so are the numbered sections of one that calls its chapters sections. One such pair settles it for the
+        // whole book: a divider page is never followed by another of its kind.
+        var kinds = groups.Select(g => DividerKind(g.Name)).ToList();
+        var chapterKinds = kinds.Where((kind, i) => kind is not null && i + 1 < kinds.Count && kinds[i + 1] == kind).ToHashSet();
+        for (var i = 0; i < groups.Count; i++)
+        {
+            groups[i].IsChapter = chapterKinds.Contains(kinds[i]);
+        }
+
         // A part divider ("Part 2 Summarization", "Appendixes") is a page of introduction with no number of its own;
-        // it opens the chapter that follows so chapter numbers stay the book's.
+        // it opens the chapter that follows so chapter numbers stay the book's. So does the epigraph under it.
         for (var i = groups.Count - 2; i >= 0; i--)
         {
-            if (IsDivider(groups[i].Title))
+            if (!IsDivider(groups[i].Name) || groups[i].IsChapter)
+            {
+                continue;
+            }
+
+            var epigraph = i + 2 < groups.Count && Epigraph().IsMatch(groups[i + 1].Name) && groups[i + 1].Number is null;
+            for (var n = epigraph ? 2 : 1; n > 0; n--)
             {
                 groups[i + 1].Documents.InsertRange(0, groups[i].Documents);
                 groups.RemoveAt(i);
             }
         }
 
-        if (groups.Count < 2)
-        {
-            return groups.Select((g, i) => new PlannedChapter(i + 1, g.Title, g.Documents, IsSkippable(g.Title))).ToList();
-        }
-
-        var firstNumbered = groups.FindIndex(g => ChapterNumber(g.Title) is not null);
+        var firstNumbered = groups.FindIndex(g => g.Number is not null);
         var result = new List<PlannedChapter>();
         var next = 1;
         if (firstNumbered > 0)
@@ -62,15 +86,34 @@ public static partial class ChapterPlanner
             groups.RemoveRange(0, firstNumbered);
         }
 
-        foreach (var (title, documents) in groups)
+        foreach (var group in groups)
         {
-            var number = ChapterNumber(title);
-            var ordinal = number is not null && number >= next ? number.Value : next;
-            result.Add(new PlannedChapter(ordinal, title, documents, IsSkippable(title)));
+            var ordinal = group.Number is { } number && number >= next ? number : next;
+            result.Add(new PlannedChapter(ordinal, group.Name, group.Documents, IsSkippable(group.Name)));
             next = ordinal + 1;
         }
 
         return result;
+    }
+
+    private sealed class Group(string? title, List<string> documents)
+    {
+        public string? Title { get; } = title;
+
+        public string Name => Title ?? "Front matter";
+
+        public List<string> Documents { get; } = documents;
+
+        /// <summary>A "Part 2" or "Section 13" that is a chapter of the book, not a divider page before one.</summary>
+        public bool IsChapter { get; set; }
+
+        public int? Number => ChapterNumber(Name) ?? (IsChapter ? ChapterNumber(Divider().Match(Name.Trim()).Groups["rest"].Value) : null);
+    }
+
+    private static string? DividerKind(string title)
+    {
+        var kind = Divider().Match(title.Trim()).Groups["kind"];
+        return kind.Success ? kind.Value.ToLowerInvariant() : null;
     }
 
     /// <summary>Leading chapter number: "3 Title", "Chapter 3", "3. Title" or roman "Chapter IV".</summary>
@@ -104,8 +147,16 @@ public static partial class ChapterPlanner
 
     public static bool IsDivider(string title) => Divider().IsMatch(title.Trim());
 
-    [GeneratedRegex(@"^(?:(?:part|section|unit)\s+(?:\d{1,2}|[IVXLCivxlc]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten)\b.*|appendi(?:x|ces|xes))$", RegexOptions.IgnoreCase)]
+    public static bool IsContents(string title) => Contents().IsMatch(title.Trim());
+
+    [GeneratedRegex(@"^(?:(?:brief|detailed)\s+)?(?:table\s+of\s+)?contents\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Contents();
+
+    [GeneratedRegex(@"^(?:(?<kind>part|section|unit)\s+(?<rest>(?:\d{1,2}|[IVXLCivxlc]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten)\b.*)|appendi(?:x|ces|xes))$", RegexOptions.IgnoreCase)]
     private static partial Regex Divider();
+
+    [GeneratedRegex(@"^[""\u201C\u00AB\u2018]")]
+    private static partial Regex Epigraph();
 
     private static int? RomanToInt(string roman)
     {
@@ -128,6 +179,6 @@ public static partial class ChapterPlanner
     [GeneratedRegex(@"^\s*(?<chapter>chapter\s+)?(?<num>\d{1,3}|[IVXLCivxlc]{1,7})(?:(?<after>[.:\u2013\u2014-])|(?=\s|$))", RegexOptions.IgnoreCase)]
     private static partial Regex LeadingNumber();
 
-    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|(?:the\s+)?(?:full\s+)?project\s+gutenberg|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Skippable();
 }

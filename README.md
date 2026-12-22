@@ -13,7 +13,7 @@ mcp-library puts the shelf within its reach. Drop in your EPUBs and PDFs, connec
 ```text
 > a sphere visits a square
 
- 1  flatland  ch. 3 › PART II: OTHER WORLDS › Section 18. How I came to Spaceland, and what I saw there
+ 1  flatland  ch. 18 › Section 18. How I came to Spaceland, and what I saw there
     An unspeakable horror seized me. There was a darkness; then a dizzy, sickening sensation of…
 ```
 

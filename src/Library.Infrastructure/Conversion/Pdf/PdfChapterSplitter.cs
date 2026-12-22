@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Library.Core.Chunking;
 using Library.Infrastructure.Conversion.Epub;
 
 namespace Library.Infrastructure.Conversion.Pdf;
@@ -21,7 +22,8 @@ public static partial class PdfChapterSplitter
 {
     private sealed record HeadingInfo(string Title, int Level, int Line);
 
-    private sealed record Start(HeadingInfo Heading, int? Number, string? Appendix, bool Explicit);
+    /// <param name="Chapter">False for a part divider or a front- or back-matter heading, which say nothing about where chapters begin.</param>
+    private sealed record Start(HeadingInfo Heading, int? Number, string? Appendix, bool Explicit, bool Chapter = true);
 
     public static IReadOnlyList<PdfChapter> Split(IReadOnlyList<PagedLine> input)
     {
@@ -29,9 +31,13 @@ public static partial class PdfChapterSplitter
         var headings = WithoutContentsEntries(FindHeadings(lines), lines);
         var starts = FindStarts(lines, headings);
         AddStartsForUnnamedUnits(headings, starts);
-        if (starts.Count == 0)
+        if (!starts.Any(s => s.Chapter))
         {
-            starts = TopLevelHeadings(headings).Select(h => new Start(h, null, null, false)).ToList();
+            // No numbering and no chapter opening anywhere: the top-level headings are the chapters. "Contents" or
+            // "Copyright" being found must not stop that, or the whole book lands in that one unindexed chapter.
+            var found = starts.Select(s => s.Heading.Line).ToHashSet();
+            starts.AddRange(TopLevelHeadings(headings.Where(h => !found.Contains(h.Line)).ToList()).Select(h => new Start(h, null, null, false)));
+            starts.Sort((x, y) => x.Heading.Line.CompareTo(y.Heading.Line));
         }
 
         var blocks = new List<(string Title, int? Number, int From, int To, int? HeadingLine)>();
@@ -286,7 +292,14 @@ public static partial class PdfChapterSplitter
 
             if (ChapterPlanner.IsDivider(title) || ChapterPlanner.IsSkippable(title))
             {
-                starts.Add(new Start(heading, null, null, false));
+                // "References" closing every chapter is a section of that chapter; only the last one, with no
+                // chapter after it, is the book's back matter.
+                if (last > 0 && !inBackMatter && ClosesChapter(headings, heading, last))
+                {
+                    continue;
+                }
+
+                starts.Add(new Start(heading, null, null, false, Chapter: false));
                 inBackMatter = inBackMatter || (last > 0 && BackMatter().IsMatch(title));
                 continue;
             }
@@ -304,6 +317,17 @@ public static partial class PdfChapterSplitter
         }
 
         return starts;
+    }
+
+    private static bool ClosesChapter(List<HeadingInfo> headings, HeadingInfo heading, int lastChapter)
+    {
+        if (!BackMatter().IsMatch(heading.Title))
+        {
+            return false;
+        }
+
+        var repeated = headings.Count(h => string.Equals(h.Title, heading.Title, StringComparison.OrdinalIgnoreCase)) > 1;
+        return repeated && headings.Any(h => h.Line > heading.Line && ChapterNumber(h.Title) == lastChapter + 1);
     }
 
     /// <summary>A heading directly followed by chapter-opening boilerplate such as "This chapter covers".</summary>
@@ -324,7 +348,7 @@ public static partial class PdfChapterSplitter
             }
 
             // Another heading first: whatever follows belongs to it, not to the candidate.
-            if (Heading().IsMatch(text))
+            if (MarkdownSections.HeadingOf(text) is not null)
             {
                 return false;
             }
@@ -361,24 +385,17 @@ public static partial class PdfChapterSplitter
     private static List<PagedLine> StitchHeadings(IReadOnlyList<PagedLine> input)
     {
         var lines = input.ToList();
-        var inFence = false;
+        var fence = default(MarkdownFence);
         for (var i = 0; i < lines.Count; i++)
         {
             var text = lines[i].Text;
-            if (Fence().IsMatch(text))
-            {
-                inFence = !inFence;
-                continue;
-            }
-
-            var heading = inFence ? Match.Empty : Heading().Match(text);
-            if (!heading.Success)
+            if (fence.Read(text) || fence.IsOpen || MarkdownSections.HeadingOf(text) is not { } heading)
             {
                 continue;
             }
 
-            var title = heading.Groups["title"].Value.Trim();
-            var hashes = heading.Groups["hashes"].Value;
+            var title = heading.Title;
+            var hashes = new string('#', heading.Level);
             var merged = false;
             while (NumberOnly().IsMatch(title) || title.EndsWith(':') || title.EndsWith(','))
             {
@@ -389,12 +406,11 @@ public static partial class PdfChapterSplitter
                 }
 
                 var nextText = lines[nextIndex].Text.Trim();
-                var nextHeading = Heading().Match(nextText);
-                if (nextHeading.Success)
+                if (MarkdownSections.HeadingOf(nextText) is { } nextHeading)
                 {
-                    title = title + " " + nextHeading.Groups["title"].Value.Trim();
+                    title = title + " " + nextHeading.Title;
                 }
-                else if (!NumberOnly().IsMatch(title) && nextText.Length <= 40 && !nextText.Contains(". ", StringComparison.Ordinal) && !nextText.StartsWith('<'))
+                else if (!NumberOnly().IsMatch(title) && ContinuesTitle(nextText))
                 {
                     title = title + " " + nextText;
                 }
@@ -416,6 +432,16 @@ public static partial class PdfChapterSplitter
         return lines;
     }
 
+    /// <summary>
+    /// A wrapped title continues as a few plain words. A fence, list item, table row, image or quote after a heading
+    /// that ends in a colon is what the heading introduces, not the rest of its title.
+    /// </summary>
+    private static bool ContinuesTitle(string text) =>
+        text.Length <= 40
+        && !text.Contains(". ", StringComparison.Ordinal)
+        && !MarkdownFence.IsFenceLine(text)
+        && !BlockStart().IsMatch(text);
+
     private static int NextContentLine(List<PagedLine> lines, int after)
     {
         for (var i = after + 1; i < lines.Count && i <= after + 4; i++)
@@ -432,25 +458,13 @@ public static partial class PdfChapterSplitter
     private static List<HeadingInfo> FindHeadings(List<PagedLine> lines)
     {
         var headings = new List<HeadingInfo>();
-        var inFence = false;
+        var fence = default(MarkdownFence);
         for (var i = 0; i < lines.Count; i++)
         {
             var text = lines[i].Text;
-            if (Fence().IsMatch(text))
+            if (!fence.Read(text) && !fence.IsOpen && MarkdownSections.HeadingOf(text) is { } heading)
             {
-                inFence = !inFence;
-                continue;
-            }
-
-            if (inFence)
-            {
-                continue;
-            }
-
-            var match = Heading().Match(text);
-            if (match.Success)
-            {
-                headings.Add(new HeadingInfo(match.Groups["title"].Value.Trim(), match.Groups["hashes"].Length, i));
+                headings.Add(new HeadingInfo(heading.Title, heading.Level, i));
             }
         }
 
@@ -488,7 +502,7 @@ public static partial class PdfChapterSplitter
         var builder = new StringBuilder();
         var firstPage = 0;
         var lastPage = 0;
-        var inFence = false;
+        var fence = default(MarkdownFence);
         for (var i = from; i < to; i++)
         {
             var (text, page) = lines[i];
@@ -498,19 +512,11 @@ public static partial class PdfChapterSplitter
                 lastPage = page;
             }
 
-            if (Fence().IsMatch(text))
+            if (!fence.Read(text) && !fence.IsOpen && MarkdownSections.HeadingOf(text) is { } heading)
             {
-                inFence = !inFence;
-            }
-            else if (!inFence)
-            {
-                var heading = Heading().Match(text);
-                if (heading.Success)
-                {
-                    text = i == headingLine
-                        ? "# " + title
-                        : new string('#', Math.Clamp(heading.Groups["hashes"].Length, 2, 6)) + " " + heading.Groups["title"].Value.Trim();
-                }
+                text = i == headingLine
+                    ? "# " + title
+                    : new string('#', Math.Clamp(heading.Level, 2, 6)) + " " + heading.Title;
             }
 
             builder.Append(text).Append('\n');
@@ -522,11 +528,8 @@ public static partial class PdfChapterSplitter
         return new PdfChapter(ordinal, title, builder.ToString(), skipIndex, pages);
     }
 
-    [GeneratedRegex(@"^(?<hashes>#{1,6})\s+(?<title>.+?)\s*#*\s*$")]
-    private static partial Regex Heading();
-
-    [GeneratedRegex(@"^\s{0,3}(```|~~~)")]
-    private static partial Regex Fence();
+    [GeneratedRegex(@"^(?:[-*+>]\s|\d{1,3}[.)]\s|[|<]|!\[)")]
+    private static partial Regex BlockStart();
 
     [GeneratedRegex(@"^(?<chapter>\d{1,3}|[A-Z])\.\d")]
     private static partial Regex Subsection();

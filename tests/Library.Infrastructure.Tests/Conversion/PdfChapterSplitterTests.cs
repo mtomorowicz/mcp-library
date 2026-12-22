@@ -347,4 +347,81 @@ public sealed class PdfChapterSplitterTests
         toc.ShouldContain("1 Feature Stores");
         toc.ShouldContain("2.2 The two-tower model");
     }
+
+    private static IReadOnlyList<PdfChapter> Split(string markdown) => PdfChapterSplitter.Split(MarkerOutput.ReadLines(markdown));
+
+    [Fact]
+    public void A_book_without_chapter_numbers_is_cut_at_its_top_level_headings_even_with_a_contents_page()
+    {
+        const string markdown = "# Contents\n\nThe Fox 1\nThe Crow 9\n\n# The Fox\n\nA fox story.\n\n## A section\n\nMore.\n\n# The Crow\n\nA crow story.\n\n# Index\n\nfox, 1\n";
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+            [(1, "Contents", true), (2, "The Fox", false), (3, "The Crow", false), (4, "Index", true)]);
+        chapters[1].Markdown.ShouldContain("## A section");
+        chapters[1].Markdown.ShouldNotContain("crow story");
+    }
+
+    [Fact]
+    public void A_heading_ending_in_a_colon_does_not_take_the_fence_list_table_or_picture_below_it()
+    {
+        const string markdown = "# 1 First\n\nText.\n\n## Example:\n\n```python\n# load the data\nx = 1\n```\n\n## Steps:\n\n- one\n- two\n\n## Table:\n\n| a | b |\n|---|---|\n\n## Figure:\n\n![](x.png)\n\n# 2 Next\n\nMore.\n";
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => c.Title).ShouldBe(["1 First", "2 Next"]);
+        chapters[0].Markdown.ShouldContain("## Example:\n\n```python\n# load the data\nx = 1\n```\n");
+        chapters[0].Markdown.ShouldContain("## Steps:\n\n- one\n");
+        chapters[0].Markdown.ShouldContain("## Table:\n\n| a | b |\n");
+        chapters[0].Markdown.ShouldContain("## Figure:\n\n![](x.png)\n");
+    }
+
+    [Fact]
+    public void A_title_wrapped_over_two_lines_is_still_stitched()
+    {
+        var chapters = Split("## 1 AI mastery:\n\nEssential techniques\n\nText of the chapter.\n\n## 2 Next\n\nMore.\n");
+
+        chapters.Select(c => c.Title).ShouldBe(["1 AI mastery: Essential techniques", "2 Next"]);
+    }
+
+    [Fact]
+    public void References_closing_every_chapter_stay_inside_their_chapter()
+    {
+        const string markdown = "# 1 Introduction\n\nIntro.\n\n## 1.1 Scope\n\nScope.\n\n## References\n\n[1] A.\n\n# 2 Methods\n\nMethods.\n\n## 2.1 Data\n\nData.\n\n## References\n\n[2] B.\n\n# 3 Results\n\nResults.\n\n## 3.1 Numbers\n\nNumbers.\n\n## References\n\n[3] C.\n";
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+            [(1, "1 Introduction", false), (2, "2 Methods", false), (3, "3 Results", false), (4, "References", true)]);
+        chapters[0].Markdown.ShouldContain("## References\n\n[1] A.");
+        chapters[1].Markdown.ShouldContain("[2] B.");
+        chapters[3].Markdown.ShouldContain("[3] C.");
+    }
+
+    [Fact]
+    public void A_single_references_chapter_at_the_end_still_closes_the_book()
+    {
+        var chapters = Split("# 1 One\n\nText.\n\n# 2 Two\n\nText.\n\n# References\n\n# 3 A cited title\n\nCited.\n");
+
+        chapters.Select(c => (c.Title, c.SkipIndex)).ShouldBe([("1 One", false), ("2 Two", false), ("References", true)]);
+    }
+
+    [Fact]
+    public void A_chapter_title_keeps_the_hash_of_its_language_name()
+    {
+        var chapters = Split("# 1 Why C#\n\nText.\n\n# 2 Then F#\n\nMore.\n");
+
+        chapters.Select(c => c.Title).ShouldBe(["1 Why C#", "2 Then F#"]);
+        chapters[0].Markdown.ShouldStartWith("# 1 Why C#\n");
+    }
+
+    [Fact]
+    public void A_code_block_holding_a_shorter_fence_hides_its_headings_from_the_splitter()
+    {
+        var chapters = Split("# 1 One\n\n````markdown\n```\n# 2 Not a chapter\n```\n````\n\n# 2 Two\n\nText.\n");
+
+        chapters.Select(c => c.Title).ShouldBe(["1 One", "2 Two"]);
+        chapters[0].Markdown.ShouldContain("# 2 Not a chapter");
+    }
 }

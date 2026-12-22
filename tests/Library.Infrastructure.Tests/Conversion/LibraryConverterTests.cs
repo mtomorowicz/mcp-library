@@ -175,6 +175,30 @@ public sealed class LibraryConverterTests : IDisposable
         reports.Select(r => r.Slug).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
     }
 
+    [Fact]
+    public async Task Two_books_with_one_title_never_take_the_folder_of_a_third_on_the_shelf()
+    {
+        var md = Path.Combine(root, "md");
+        Directory.CreateDirectory(Path.Combine(md, "shared-title-2"));
+        BookManifestFile.Write(Path.Combine(md, "shared-title-2"), Manifest("shared-title-2", "sha-of-a-third-book", "Shared Title", ["Third Author"]));
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "a.epub"));
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "b.epub"));
+        var fake = new FakeEpubConverter
+        {
+            Probes =
+            {
+                ["a.epub"] = new BookProbe("Shared Title", ["First Author"], []),
+                ["b.epub"] = new BookProbe("Shared Title", ["Second Author"], []),
+            },
+        };
+
+        var reports = await new TestConverter(fake).ConvertAsync(raw, md, force: true, CancellationToken.None);
+
+        reports.Select(r => (r.Outcome, r.Slug)).ShouldBe([(ConversionOutcome.Converted, "shared-title"), (ConversionOutcome.Converted, "shared-title-3")]);
+    }
+
     private static TestConverter Converter() => new(new FakeEpubConverter());
 
     /// <summary>The library converter over one fake, with the overrides the fake last received.</summary>
@@ -215,8 +239,16 @@ public sealed class LibraryConverterTests : IDisposable
 
         public BookOverrides? LastOverrides { get; private set; }
 
+        /// <summary>What a file probes as, by file name, in place of its own metadata.</summary>
+        public Dictionary<string, BookProbe> Probes { get; } = [];
+
         public ValueTask<BookProbe> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
         {
+            if (Probes.TryGetValue(Path.GetFileName(sourcePath), out var probe))
+            {
+                return ValueTask.FromResult(probe);
+            }
+
             if (Path.GetFileName(sourcePath).Contains("untitled", StringComparison.Ordinal))
             {
                 return ValueTask.FromResult(new BookProbe(null, [], []));

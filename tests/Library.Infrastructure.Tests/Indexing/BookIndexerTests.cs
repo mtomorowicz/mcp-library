@@ -45,7 +45,7 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         var first = await indexer.IndexAsync(null, force: false, CancellationToken.None);
         first.Select(r => r.Slug).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
         var alice = first[0];
-        alice.Chapters.ShouldBe(13);
+        alice.Chapters.ShouldBe(14);
         alice.Chunks.ShouldBeGreaterThan(30);
         alice.Embedded.ShouldBe(alice.Chunks);
         alice.Unchanged.ShouldBe(0);
@@ -53,10 +53,11 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         embedder.Calls.ShouldBeGreaterThanOrEqualTo((int)Math.Ceiling(alice.Chunks / 32.0));
 
         var toc = await store.GetTocAsync("alice-s-adventures-in-wonderland", CancellationToken.None);
-        toc.Count.ShouldBe(13);
+        toc.Count.ShouldBe(14);
         toc[0].Skip.ShouldBeTrue();
         toc[0].ChunkCount.ShouldBe(0);
-        toc.Skip(1).ShouldAllBe(t => t.ChunkCount > 0);
+        toc.Skip(1).Take(12).ShouldAllBe(t => t.ChunkCount > 0);
+        toc[13].ShouldSatisfyAllConditions(t => t.Skip.ShouldBeTrue(), t => t.ChunkCount.ShouldBe(0));
         var status = (await store.GetIndexStatusAsync(CancellationToken.None)).Single(s => s.Slug == "alice-s-adventures-in-wonderland");
         status.ChaptersWithoutChunks.ShouldBe(0);
         status.EmbedModel.ShouldBe("BAAI/bge-m3");

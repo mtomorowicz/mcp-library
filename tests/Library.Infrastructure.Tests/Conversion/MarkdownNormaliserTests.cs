@@ -29,6 +29,8 @@ public sealed class MarkdownNormaliserTests
     {
         MarkdownNormaliser.EnsureTitleHeading("## Section\n\nBody\n", "3 Chapter").ShouldStartWith("# 3 Chapter\n\n## Section");
         MarkdownNormaliser.EnsureTitleHeading("# Already\n\nBody\n", "3 Chapter").ShouldBe("# Already\n\nBody\n");
+        MarkdownNormaliser.EnsureTitleHeading("###  Section 18.  How I came\n\nBody\n", "Section 18. How I came").ShouldBe("# Section 18. How I came\n\nBody\n");
+        MarkdownNormaliser.EnsureTitleHeading("## Part II\n\n### 3 Chapter\n\nBody\n", "3 Chapter").ShouldStartWith("# 3 Chapter\n\n## Part II\n\n### 3 Chapter");
     }
 
     [Fact]
@@ -55,5 +57,13 @@ public sealed class MarkdownNormaliserTests
     {
         ChapterFiles.NameFor(3, "3 Core components: Large language models, prompting, and agents").ShouldBe("03-3-core-components.md");
         ChapterFiles.NameFor(0, "Front matter").ShouldBe("00-front-matter.md");
+    }
+
+    [Fact]
+    public void A_fence_inside_a_longer_fence_is_code_and_stays_as_written()
+    {
+        const string input = "````markdown\n```programlisting\n\n\n# heading   \n```\n````\n\n\n\nAfter   \n";
+
+        MarkdownNormaliser.Normalise(input).ShouldBe("````markdown\n```programlisting\n\n\n# heading\n```\n````\n\nAfter\n");
     }
 }
