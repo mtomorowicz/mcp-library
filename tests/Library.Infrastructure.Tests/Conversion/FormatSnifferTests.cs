@@ -34,6 +34,44 @@ public sealed class FormatSnifferTests
         FormatSniffer.Detect(stream).ShouldBe(BookFormat.Unknown);
     }
 
+    [Theory]
+    [InlineData("application/epub+zip", true)]
+    [InlineData("\uFEFFapplication/epub+zip\r\n", true)]
+    [InlineData("application/zip", false)]
+    [InlineData("application/epub+zip and then some", false)]
+    public void A_zip_is_an_epub_by_its_mimetype_entry(string mimetype, bool epub)
+    {
+        using var stream = Zip(("mimetype", mimetype), ("META-INF/container.xml", "<container/>"));
+
+        FormatSniffer.Detect(stream).ShouldBe(epub ? BookFormat.Epub : BookFormat.Unknown);
+    }
+
+    [Fact]
+    public void A_mimetype_entry_of_any_size_is_judged_by_its_first_bytes()
+    {
+        using var bomb = Zip(("mimetype", new string(' ', 64) + new string('a', 32 * 1024 * 1024)));
+        using var padded = Zip(("mimetype", "application/epub+zip" + new string('\n', 4 * 1024 * 1024)));
+
+        FormatSniffer.Detect(bomb).ShouldBe(BookFormat.Unknown);
+        FormatSniffer.Detect(padded).ShouldBe(BookFormat.Epub);
+    }
+
+    private static MemoryStream Zip(params (string Name, string Content)[] entries)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in entries)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new System.Text.UTF8Encoding(false));
+                writer.Write(content);
+            }
+        }
+
+        stream.Position = 0;
+        return stream;
+    }
+
     [Fact]
     public void Text_is_unknown()
     {

@@ -46,27 +46,33 @@ public static partial class Slugger
     public static bool IsSlug(string text) => text.Length <= MaxLength && Plain().IsMatch(text);
 
     /// <summary>A slug not used by a different book under the Markdown root; the same source keeps its slug.</summary>
-    public static string Unique(string markdownRoot, string title, string sourceSha256)
+    /// <param name="reserved">Slugs promised to other books of the same run, which are not on the disk yet.</param>
+    public static string Unique(string markdownRoot, string title, string sourceSha256, IReadOnlySet<string>? reserved = null)
     {
         var slug = FromTitle(title);
         var candidate = slug;
         for (var i = 2; ; i++)
         {
-            var manifestPath = Path.Combine(markdownRoot, candidate, "book.json");
-            if (!Directory.Exists(Path.Combine(markdownRoot, candidate)))
-            {
-                return candidate;
-            }
-
-            // No readable manifest means an orphan of a failed run, not another book: the conversion replaces it.
-            var manifest = File.Exists(manifestPath) ? BookManifestFile.TryRead(manifestPath) : null;
-            if (manifest is null || manifest.Book.SourceSha256 == sourceSha256)
+            if (reserved?.Contains(candidate) != true && IsFree(markdownRoot, candidate, sourceSha256))
             {
                 return candidate;
             }
 
             candidate = FormattableString.Invariant($"{slug}-{i}");
         }
+    }
+
+    private static bool IsFree(string markdownRoot, string candidate, string sourceSha256)
+    {
+        if (!Directory.Exists(Path.Combine(markdownRoot, candidate)))
+        {
+            return true;
+        }
+
+        // No readable manifest means an orphan of a failed run, not another book: the conversion replaces it.
+        var manifestPath = Path.Combine(markdownRoot, candidate, "book.json");
+        var manifest = File.Exists(manifestPath) ? BookManifestFile.TryRead(manifestPath) : null;
+        return manifest is null || manifest.Book.SourceSha256 == sourceSha256;
     }
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*\z")]

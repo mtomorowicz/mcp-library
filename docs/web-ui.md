@@ -49,7 +49,7 @@ The text is the converted Markdown, the same your agent reads, with its tables, 
 
 ## Adding and removing books
 
-**Add books** takes EPUBs and PDFs by drag and drop, as many at once as you like, and shows for each whether it is being read, indexed or summarised. Once the upload is through, you can close the page; the server goes on. [Adding books](adding-books.md#in-the-browser) explains what to do when a file needs details, is on the shelf already or fails.
+**Add books** takes EPUBs and PDFs by drag and drop, as many at once as you like, and shows for each whether it is being read, indexed or summarised. Once the upload is through, you can close the page; the server goes on. [Adding books](adding-books.md#in-the-browser) explains what to do when a file needs details, is on the shelf already or fails. The page lists the newest twenty jobs; **Show older jobs** under them brings the earlier ones.
 
 **Remove this book…** is at the bottom of the book's page. The file is kept; see [Removing a book](adding-books.md#removing-a-book).
 

@@ -83,17 +83,42 @@ public sealed class SearchServiceTests
         single.Hits.Select(h => h.ChunkOrdinal).ShouldBe([1, 2, 3, 4, 5]);
     }
 
-    [Fact]
-    public async Task A_failing_reranker_degrades_to_the_fused_order_instead_of_failing_the_search()
+    public static TheoryData<Exception> RerankerFailures => new()
+    {
+        new HttpRequestException("connection refused"),
+        new Polly.Timeout.TimeoutRejectedException("The operation didn't complete within the allowed timeout of '00:00:10'."),
+        new Polly.CircuitBreaker.BrokenCircuitException("The circuit is now open and is not allowing calls."),
+        new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout"),
+        new InvalidOperationException("Empty response from the rerank server"),
+    };
+
+    [Theory]
+    [MemberData(nameof(RerankerFailures))]
+    public async Task A_failing_or_hanging_reranker_degrades_to_the_fused_order_instead_of_failing_the_search(Exception failure)
     {
         var backend = new FakeBackend(dense: ["c1", "c2"], lexical: ["c2", "c3"]);
-        var reranker = new FakeReranker(_ => throw new HttpRequestException("connection refused"));
+        var reranker = new FakeReranker(_ => throw failure);
         var service = Build(backend, reranker, out _, new SearchOptions { RrfK = 60 });
 
         var hits = await service.SearchAsync(new SearchRequest("q", TopK: 5), CancellationToken.None);
 
         hits.Select(h => h.ChunkOrdinal).ShouldBe([2, 1, 3]);
         hits[0].Score.ShouldBe(1.0 / 62 + 1.0 / 61, 1e-12);
+    }
+
+    [Fact]
+    public async Task A_search_the_caller_cancelled_is_cancelled_not_answered_without_the_reranker()
+    {
+        using var cancelled = new CancellationTokenSource();
+        var backend = new FakeBackend(dense: ["c1", "c2"], lexical: []);
+        var reranker = new FakeReranker(_ =>
+        {
+            cancelled.Cancel();
+            throw new OperationCanceledException(cancelled.Token);
+        });
+        var service = Build(backend, reranker, out _);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => service.SearchAsync(new SearchRequest("q", TopK: 5), cancelled.Token));
     }
 
     [Fact]

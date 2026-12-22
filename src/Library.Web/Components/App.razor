@@ -14,6 +14,10 @@
     <div id="components-reconnect-modal" role="status">
         Connection lost. Trying again… <a href="">Reload the page</a>
     </div>
+    @* Blazor shows this when a page stopped working after an error; without it the page only stops answering. *@
+    <div id="blazor-error-ui" role="alert">
+        Something went wrong and this page stopped updating. <a href="" class="reload">Reload the page</a>
+    </div>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["app.js"]" type="module"></script>
     <script src="@Assets["load-chart.js"]" type="module"></script>

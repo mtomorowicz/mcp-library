@@ -156,21 +156,35 @@ public sealed class EpubPackage
 
     /// <summary>
     /// Top-level entries, except that a part divider contributes its own entry and then its children: a book whose
-    /// table of contents nests chapters under parts would otherwise collapse into one chapter per part.
+    /// table of contents nests chapters under parts would otherwise collapse into one chapter per part. The same
+    /// goes for a "Contents" entry: a table of contents built from heading levels (Project Gutenberg) hangs the
+    /// whole book under the contents heading. The contents page's own lines come along with it ("PART I" in the
+    /// list, then the real "PART I"); of two entries with one title the later is the chapter.
     /// </summary>
     internal static List<NavEntry> Flatten(IReadOnlyList<NavNode> nodes)
     {
-        var entries = new List<NavEntry>();
+        var entries = new List<(NavEntry Entry, bool UnderContents)>();
+        Collect(nodes, underContents: false, entries);
+        return entries
+            .Where((e, i) => !e.UnderContents || !entries.Skip(i + 1).Any(later => later.Entry.Title == e.Entry.Title))
+            .Select(e => e.Entry)
+            .ToList();
+    }
+
+    private static void Collect(IReadOnlyList<NavNode> nodes, bool underContents, List<(NavEntry Entry, bool UnderContents)> entries)
+    {
         foreach (var node in nodes)
         {
-            entries.Add(node.Entry);
+            entries.Add((node.Entry, underContents));
             if (node.Children.Count > 0 && ChapterPlanner.IsDivider(node.Entry.Title))
             {
-                entries.AddRange(Flatten(node.Children));
+                Collect(node.Children, underContents, entries);
+            }
+            else if (node.Children.Count > 0 && ChapterPlanner.IsContents(node.Entry.Title))
+            {
+                Collect(node.Children, underContents: true, entries);
             }
         }
-
-        return entries;
     }
 
     private static List<NavEntry> ReadNcx(XDocument ncx, string ncxDirectory)
@@ -303,6 +317,7 @@ public sealed record NavEntry(string Title, string Href, string? Fragment)
         var hash = rawHref.IndexOf('#', StringComparison.Ordinal);
         var path = hash < 0 ? rawHref : rawHref[..hash];
         var fragment = hash < 0 || hash == rawHref.Length - 1 ? null : rawHref[(hash + 1)..];
-        return new NavEntry(title, EpubPackage.Resolve(baseDirectory, path), fragment);
+        var oneLine = string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return new NavEntry(oneLine, EpubPackage.Resolve(baseDirectory, path), fragment);
     }
 }

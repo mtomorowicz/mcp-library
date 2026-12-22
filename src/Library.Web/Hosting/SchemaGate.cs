@@ -1,5 +1,6 @@
 using Library.Infrastructure;
 using Library.Infrastructure.Postgres;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
@@ -52,15 +53,21 @@ internal sealed class SchemaHealthCheck(SchemaGate gate) : IHealthCheck
 /// <summary>Turns "relation does not exist" into an explanation. Pages that say what is wrong stay reachable.</summary>
 internal sealed class SchemaGateMiddleware(RequestDelegate next, SchemaGate gate)
 {
-    private static readonly PathString[] Open = ["/status", "/problem", "/login", "/logout", "/healthz", "/_blazor", "/_framework"];
+    private static readonly PathString[] Open = ["/status", "/logout", "/_blazor", LoadEndpoint.Path];
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.User.Identity?.IsAuthenticated == true && !Open.Any(p => context.Request.Path.StartsWithSegments(p)))
+        if (context.User.Identity?.IsAuthenticated == true && NeedsTheDatabase(context))
         {
             await gate.EnsureReadyAsync(context.RequestAborted);
         }
 
         await next(context);
     }
+
+    // What a visitor without a session may have reads no book: the stylesheet, the scripts and the fonts, the
+    // sign-in and problem pages, the health check. Without those the Status page would explain the wait unstyled.
+    private static bool NeedsTheDatabase(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null
+        && !Open.Any(p => context.Request.Path.StartsWithSegments(p));
 }

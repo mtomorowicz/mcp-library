@@ -19,7 +19,7 @@ public sealed class ShelfTests(WebFixture web)
         html.ShouldContain("<a href=\"/books/flatland\">");
         html.ShouldContain("<a href=\"/books/alice-s-adventures-in-wonderland\">");
         html.ShouldContain("Lewis Carroll");
-        html.ShouldContain("data-size=\"13 chapters · ");
+        html.ShouldContain("data-size=\"14 chapters · ");
         html.ShouldContain("<optgroup label=");
     }
 
@@ -98,10 +98,10 @@ public sealed class ShelfTests(WebFixture web)
         var dies = (await web.Browser.GetFromJsonAsync<List<Die>>(DieEndpoint.Path))!;
 
         dies.Select(d => d.Book).ShouldBe(["alice-s-adventures-in-wonderland", "flatland"]);
-        dies[0].Chapters.Count.ShouldBe(13);
+        dies[0].Chapters.Count.ShouldBe(14);
         dies[0].Chapters.Select(c => c[0]).ShouldBeInOrder();
         dies[0].Chapters.ShouldAllBe(c => c.Length == 3 && c[1] > 0);
-        dies[0].Chapters.Select(c => c[2]).ShouldBe([0, .. Enumerable.Repeat(1, 12)]);
+        dies[0].Chapters.Select(c => c[2]).ShouldBe([0, .. Enumerable.Repeat(1, 12), 0]);
     }
 
     [Fact]

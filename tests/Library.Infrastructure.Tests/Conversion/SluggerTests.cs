@@ -33,6 +33,8 @@ public sealed class SluggerTests
 
             Slugger.Unique(root, "Same Book", "sha-a").ShouldBe("same-book");
             Slugger.Unique(root, "Same Book", "sha-b").ShouldBe("same-book-2");
+            Slugger.Unique(root, "Same Book", "sha-b", new HashSet<string> { "same-book-2", "same-book-3" }).ShouldBe("same-book-4");
+            Slugger.Unique(root, "Same Book", "sha-a", new HashSet<string> { "same-book" }).ShouldBe("same-book-2");
         }
         finally
         {

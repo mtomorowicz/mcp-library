@@ -80,6 +80,7 @@ internal static partial class SignIn
         return TypedResults.LocalRedirect(target);
     }
 
+    // The form parameter is what makes the antiforgery middleware check this request; nothing reads its value.
     private static async Task<RedirectHttpResult> SignOutAsync(HttpContext context, [FromForm] string? reason)
     {
         await context.SignOutAsync();

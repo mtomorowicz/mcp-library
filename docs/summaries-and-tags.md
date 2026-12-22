@@ -6,7 +6,7 @@ When you need this: the shelf file or a book page looks wrong, a book has no tag
 
 `generate-index` writes under the data root:
 
-- `index/INDEX.md`: one line per book with title, authors, year, slug, subject tags and a short summary. Served as `library://index`.
+- `index/INDEX.md`: one line per book with slug, subject tags and a short summary; title, authors and year stand in until a book has a summary. Served as `library://index`, which adds any book indexed since the file was written.
 - `index/books/<slug>.md`: the book's summary, the publisher's description when the EPUB has one, and every chapter with a one-line summary. Served as `library://index/{slug}`.
 
 The book summary and tags are also stored in the database with an embedding, so `list_books` can filter by tag. The web UI shows the summaries on a book's page and offers the tags as subjects to filter the shelf and a search by.
@@ -18,7 +18,7 @@ LITELLM_MODEL=<model name as the endpoint knows it>
 LITELLM_API_KEY=<optional>
 
 docker compose run --rm library-ingest generate-index
-docker compose run --rm library-ingest generate-index --book <slug>    # model calls for one book; the shelf file still covers every book
+docker compose run --rm library-ingest generate-index --book <slug>    # one book; the other lines of the shelf file come from the database
 docker compose run --rm library-ingest generate-index --force          # ask the model again for everything
 ```
 
@@ -30,6 +30,7 @@ Summaries come from any OpenAI-compatible chat endpoint, normally LiteLLM in fro
 - Each book entry is cached under `index/cache/books/<slug>.json`, keyed by the hash of its input: description, chapter titles, chapter summaries and the tag list.
 - Re-running after a re-index only summarises what changed.
 - A chapter the model fails on is listed without a summary, a failed book entry keeps the stored one, the command exits 1, and the next run retries only what is missing.
+- A cache file that cannot be read, such as one cut short by a crash, counts as missing and is written again.
 
 ## Prompts
 

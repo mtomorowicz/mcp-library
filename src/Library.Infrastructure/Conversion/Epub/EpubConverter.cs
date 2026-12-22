@@ -42,16 +42,35 @@ internal sealed partial class EpubConverter(
         try
         {
             package.ExtractTo(scratch.FullName);
-            foreach (var document in package.Spine)
+            var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
+            foreach (var document in documents)
             {
-                var path = Path.Combine(scratch.FullName, document);
-                if (File.Exists(path))
-                {
-                    await File.WriteAllTextAsync(path, HtmlPrePass.Apply(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
-                }
+                var path = PathInside(scratch.FullName, document)!;
+                var html = HtmlDocument.Decode(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
+                var folder = Path.GetDirectoryName(document) ?? "";
+                html = HtmlDocument.LocalSourcesOnly(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is not null);
+                await File.WriteAllTextAsync(path, HtmlPrePass.Apply(html), cancellationToken).ConfigureAwait(false);
             }
 
-            var plan = ChapterPlanner.Plan(package.Spine, package.Navigation);
+            var navigation = package.Navigation;
+            if (!navigation.Any(e => documents.Contains(e.Href)))
+            {
+                // No table of contents, or one that points nowhere: the first heading of each document stands in.
+                navigation = documents
+                    .Select(d => (Document: d, Heading: HtmlDocument.FirstHeading(File.ReadAllText(PathInside(scratch.FullName, d)!))))
+                    .Where(d => d.Heading is not null)
+                    .Select(d => new NavEntry(d.Heading!, d.Document, null))
+                    .ToList();
+                Log.NoTableOfContents(logger, slug, navigation.Count);
+            }
+
+            var split = AnchorSplitter.Apply(documents, navigation, d => File.ReadAllText(PathInside(scratch.FullName, d)!));
+            foreach (var (document, html) in split.Documents)
+            {
+                await File.WriteAllTextAsync(PathInside(scratch.FullName, document)!, html, cancellationToken).ConfigureAwait(false);
+            }
+
+            var plan = ChapterPlanner.Plan(split.Spine, split.Navigation, title);
             var chapters = new List<ConvertedChapter>(plan.Count);
             string? sample = null;
             foreach (var planned in plan)
@@ -132,6 +151,17 @@ internal sealed partial class EpubConverter(
         return MarkdownNormaliser.EnsureTitleHeading(markdown, planned.Title);
     }
 
+    /// <summary>
+    /// The file for a spine entry, or null when the name leads out of the extracted book: a backslash or a drive
+    /// letter in a manifest href is a path on Windows, and the document is rewritten in place.
+    /// </summary>
+    internal static string? PathInside(string root, string document)
+    {
+        var rootPath = Path.GetFullPath(root);
+        var path = Path.GetFullPath(Path.Combine(rootPath, document));
+        return path.StartsWith(rootPath + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? path : null;
+    }
+
     private async Task<string> PandocVersionAsync(string pandoc, CancellationToken cancellationToken)
     {
         var result = await runner.RunAsync(pandoc, ["--version"], null, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
@@ -150,6 +180,9 @@ internal sealed partial class EpubConverter(
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: chapter {Ordinal} \"{Title}\" written ({Tokens} tokens)")]
         public static partial void ChapterWritten(ILogger logger, string slug, int ordinal, string title, int tokens);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: the EPUB has no usable table of contents; chapters come from the first heading of each document ({Count} found)")]
+        public static partial void NoTableOfContents(ILogger logger, string slug, int count);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: the EPUB declares no language; using {Language} from the text (en when undecided). Set language in book.json if that is wrong")]
         public static partial void LanguageGuessed(ILogger logger, string slug, string language);

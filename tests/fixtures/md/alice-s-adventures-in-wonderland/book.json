@@ -12,7 +12,7 @@
   },
   "format": "epub",
   "converter": "pandoc 3.14",
-  "converted_at": "2026-12-15T10:30:18.5335097+00:00",
+  "converted_at": "2026-12-22T13:26:30.3207887+00:00",
   "chapters": [
     {
       "ordinal": 0,
@@ -102,8 +102,15 @@
       "ordinal": 12,
       "title": "CHAPTER XII. Alice\u2019s Evidence",
       "relative_path": "12-chapter-xii-alice-s-evidence.md",
-      "tokens": 7351,
+      "tokens": 3568,
       "skip_index": false
+    },
+    {
+      "ordinal": 13,
+      "title": "THE FULL PROJECT GUTENBERG\u2122 LICENSE",
+      "relative_path": "13-the-full-project-gutenberg-license.md",
+      "tokens": 3785,
+      "skip_index": true
     }
   ]
 }

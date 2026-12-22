@@ -45,6 +45,39 @@ public sealed class BookIdentityTests
     }
 
     [Fact]
+    public void Titles_in_other_scripts_are_compared_by_their_letters()
+    {
+        var war = BookIdentity.From("Война и мир", ["Лев Толстой"], null);
+        var crime = BookIdentity.From("Преступление и наказание", ["Фёдор Достоевский"], null);
+
+        war.IsSameBookAs(crime).ShouldBeFalse();
+        war.IsSameBookAs(BookIdentity.From("ВОЙНА И МИР", ["Лев Толстой"], null)).ShouldBeTrue();
+        BookIdentity.From("深入理解计算机系统", [], null).IsSameBookAs(BookIdentity.From("算法导论", [], null)).ShouldBeFalse();
+        BookIdentity.Normalise("Война и мир!").ShouldBe("война и мир");
+        BookIdentity.Normalise("Zażółć gęślą").ShouldBe("zazolc gesla");
+        BookIdentity.From("???", [], null).IsSameBookAs(BookIdentity.From("!!!", [], null)).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("C# 10 in a Nutshell", "C# 12 in a Nutshell", false)]
+    [InlineData("The Art of Computer Programming, Volume 1", "The Art of Computer Programming, Volume 2", false)]
+    [InlineData("The Art of Computer Programming, Volume II", "The Art of Computer Programming, Volume III", false)]
+    [InlineData("Designing Data-Intensive Applications, Second Edition", "Designing Data-Intensive Applications, Third Edition", false)]
+    [InlineData("Designing Data-Intensive Applications, 2nd Edition", "Designing Data-Intensive Applications, Second Edition", true)]
+    [InlineData("C# 12 in a Nutshell", "C# 12 In A Nutshell", true)]
+    [InlineData("Learning Python 3", "Learning Python", false)]
+    public void Titles_that_differ_in_a_number_are_different_books(string first, string second, bool same)
+    {
+        BookIdentity.From(first, ["A. Writer"], null).IsSameBookAs(BookIdentity.From(second, ["A. Writer"], null)).ShouldBe(same);
+    }
+
+    [Fact]
+    public void A_number_in_the_subtitle_of_one_side_does_not_separate_two_copies()
+    {
+        BookIdentity.From("Inside AI", ["Akli Adjaoute"], null).IsSameBookAs(BookIdentity.From("Inside AI: Over 60 years of research", ["Akli Adjaoute"], null)).ShouldBeTrue();
+    }
+
+    [Fact]
     public void A_subtitle_on_one_side_only_still_matches_when_the_author_does()
     {
         var epub = BookIdentity.From("Age of Invisible Machines", ["Robb Wilson", "Josh Tyson"], null);
@@ -59,6 +92,10 @@ public sealed class BookIdentityTests
     [InlineData("Robb Wilson with Josh Tyson", new[] { "Robb Wilson", "Josh Tyson" })]
     [InlineData("Ann Author, Bob Builder and Cy Coder", new[] { "Ann Author", "Bob Builder", "Cy Coder" })]
     [InlineData("Carroll, Lewis", new[] { "Carroll, Lewis" })]
+    [InlineData("Martin, Robert C.", new[] { "Martin, Robert C" })]
+    [InlineData("Knuth, Donald E. and Graham, Ronald L.", new[] { "Knuth, Donald E", "Graham, Ronald L" })]
+    [InlineData("Robert C. Martin, Micah Martin", new[] { "Robert C. Martin", "Micah Martin" })]
+    [InlineData("Ann Author; Bob Builder & Cy Coder", new[] { "Ann Author", "Bob Builder", "Cy Coder" })]
     [InlineData("Chris Minnick", new[] { "Chris Minnick" })]
     [InlineData("  ", new string[0])]
     public void Author_fields_split_into_names(string field, string[] expected)

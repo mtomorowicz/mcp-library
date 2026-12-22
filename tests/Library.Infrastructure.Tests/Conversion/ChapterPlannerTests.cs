@@ -98,6 +98,9 @@ public sealed class ChapterPlannerTests
     [InlineData("appendix A Trying out LangChain", false)]
     [InlineData("Covering the basics", false)]
     [InlineData("12 Indexing strategies", false)]
+    [InlineData("THE FULL PROJECT GUTENBERG™ LICENSE", true)]
+    [InlineData("Project Gutenberg License", true)]
+    [InlineData("Projects worth building", false)]
     public void Recognises_front_and_back_matter_to_skip(string title, bool expected)
     {
         ChapterPlanner.IsSkippable(title).ShouldBe(expected);
@@ -124,5 +127,80 @@ public sealed class ChapterPlannerTests
         plan.Count.ShouldBe(1);
         plan[0].Ordinal.ShouldBe(1);
         plan[0].Documents.ShouldBe(["book.html"]);
+    }
+
+    [Fact]
+    public void A_book_whose_table_of_contents_names_nothing_is_one_indexed_chapter_under_its_own_title()
+    {
+        var plan = ChapterPlanner.Plan(["a.xhtml", "b.xhtml", "c.xhtml"], [], "Collected Essays");
+
+        plan.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            c => c.Title.ShouldBe("Collected Essays"),
+            c => c.SkipIndex.ShouldBeFalse(),
+            c => c.Documents.ShouldBe(["a.xhtml", "b.xhtml", "c.xhtml"]));
+        ChapterPlanner.Plan(["a.xhtml"], [Nav("Cover", "a.xhtml")], "Collected Essays").Single().ShouldSatisfyAllConditions(
+            c => c.Title.ShouldBe("Collected Essays"),
+            c => c.SkipIndex.ShouldBeFalse());
+        ChapterPlanner.Plan(["a.xhtml"], []).Single().SkipIndex.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_part_entry_that_shares_its_file_with_the_first_chapter_does_not_swallow_it()
+    {
+        string[] spine = ["ch01.xhtml", "ch02.xhtml", "ch03.xhtml"];
+        NavEntry[] nav = [Nav("Part I Basics", "ch01.xhtml"), Nav("1 First", "ch01.xhtml#c1"), Nav("2 Second", "ch02.xhtml"), Nav("3 Third", "ch03.xhtml")];
+
+        var plan = ChapterPlanner.Plan(spine, nav);
+
+        plan.Select(c => (c.Ordinal, c.Title, c.Documents.Single())).ShouldBe(
+            [(1, "1 First", "ch01.xhtml"), (2, "2 Second", "ch02.xhtml"), (3, "3 Third", "ch03.xhtml")]);
+    }
+
+    [Fact]
+    public void Parts_with_no_chapters_between_them_are_the_chapters()
+    {
+        string[] spine = ["intro.html", "p1.html", "p2.html", "p3.html", "notes.html"];
+        NavEntry[] nav = [Nav("Introduction", "intro.html"), Nav("Part 1 Seeing", "p1.html"), Nav("Part 2 Doing", "p2.html"), Nav("Part III: Being", "p3.html"), Nav("Notes", "notes.html")];
+
+        var plan = ChapterPlanner.Plan(spine, nav);
+
+        plan.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+            [(0, "Front matter", true), (1, "Part 1 Seeing", false), (2, "Part 2 Doing", false), (3, "Part III: Being", false), (4, "Notes", true)]);
+    }
+
+    [Fact]
+    public void Numbered_sections_are_chapters_and_a_part_with_its_epigraph_opens_the_next_one()
+    {
+        string[] spine = ["title.html", "p1.html", "q1.html", "s1.html", "s2.html", "p2.html", "q2.html", "s3.html", "licence.html"];
+        NavEntry[] nav =
+        [
+            Nav("A Romance", "title.html"), Nav("PART I: THIS WORLD", "p1.html"), Nav("\"Be patient, for the world is broad and wide.\"", "q1.html"),
+            Nav("Section 1. Of the Nature", "s1.html"), Nav("Section 2. Of the Climate", "s2.html"),
+            Nav("PART II: OTHER WORLDS", "p2.html"), Nav("\u201CO brave new worlds\u201D", "q2.html"), Nav("Section 3. A Vision", "s3.html"),
+            Nav("THE FULL PROJECT GUTENBERG\u2122 LICENSE", "licence.html"),
+        ];
+
+        var plan = ChapterPlanner.Plan(spine, nav);
+
+        plan.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+        [
+            (0, "Front matter", true),
+            (1, "Section 1. Of the Nature", false),
+            (2, "Section 2. Of the Climate", false),
+            (3, "Section 3. A Vision", false),
+            (4, "THE FULL PROJECT GUTENBERG\u2122 LICENSE", true),
+        ]);
+        plan[0].Documents.ShouldBe(["title.html"]);
+        plan[1].Documents.ShouldBe(["p1.html", "q1.html", "s1.html"]);
+        plan[3].Documents.ShouldBe(["p2.html", "q2.html", "s3.html"]);
+    }
+
+    [Fact]
+    public void A_chapter_whose_title_is_a_quotation_stays_a_chapter_unless_a_part_opens_just_before_it()
+    {
+        string[] spine = ["c1.html", "c2.html", "c3.html"];
+        NavEntry[] nav = [Nav("1 Start", "c1.html"), Nav("\"Hello, world\" in practice", "c2.html"), Nav("3 End", "c3.html")];
+
+        ChapterPlanner.Plan(spine, nav).Select(c => c.Title).ShouldBe(["1 Start", "\"Hello, world\" in practice", "3 End"]);
     }
 }

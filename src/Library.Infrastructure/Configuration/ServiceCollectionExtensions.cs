@@ -16,6 +16,7 @@ using Library.Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -167,18 +168,35 @@ public static class ServiceCollectionExtensions
             {
                 var options = sp.GetRequiredService<IOptions<ModelsOptions>>().Value;
                 client.BaseAddress = options.EmbedUrl;
-                client.Timeout = TimeSpan.FromMinutes(2);
+                client.Timeout = Timeout.InfiniteTimeSpan;
             })
-            .AddStandardResilienceHandler();
+            .AddStandardResilienceHandler()
+            .Configure(ModelServerTimeouts);
 
         services.AddHttpClient<IRerankClient, TeiRerankClient>((sp, client) =>
             {
                 var options = sp.GetRequiredService<IOptions<ModelsOptions>>().Value;
                 client.BaseAddress = options.RerankUrl;
-                client.Timeout = TimeSpan.FromMinutes(1);
+                client.Timeout = Timeout.InfiniteTimeSpan;
             })
-            .AddStandardResilienceHandler();
+            .AddStandardResilienceHandler()
+            .Configure(ModelServerTimeouts);
         return services;
+    }
+
+    /// <summary>
+    /// The resilience handler's timeouts are the ones that count: it gives up an attempt and the whole request long
+    /// before a timeout on the HttpClient could, so that one is switched off and these come from the options.
+    /// </summary>
+    private static void ModelServerTimeouts(HttpStandardResilienceOptions resilience, IServiceProvider services)
+    {
+        var options = services.GetRequiredService<IOptions<ModelsOptions>>().Value;
+        var attempt = TimeSpan.FromSeconds(options.AttemptTimeoutSeconds);
+        resilience.AttemptTimeout.Timeout = attempt;
+        resilience.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(Math.Max(options.TotalTimeoutSeconds, options.AttemptTimeoutSeconds));
+
+        // The handler refuses a sampling window shorter than two attempts.
+        resilience.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(Math.Max(30, 2 * options.AttemptTimeoutSeconds));
     }
 
     private static IServiceCollection AddSummaries(this IServiceCollection services)

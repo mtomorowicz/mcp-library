@@ -8,6 +8,12 @@ public abstract class PollingComponent : ComponentBase, IDisposable
 {
     private readonly CancellationTokenSource gone = new();
 
+    // Taken once: a reading still under way when the page is left ends after the source is disposed, and asking a
+    // disposed source for its token throws.
+    private readonly CancellationToken leaving;
+
+    protected PollingComponent() => leaving = gone.Token;
+
     /// <summary>True while the last reading failed and the data shown is old.</summary>
     protected bool Stale { get; private set; }
 
@@ -19,12 +25,16 @@ public abstract class PollingComponent : ComponentBase, IDisposable
     {
         try
         {
-            await ReadAsync(gone.Token);
+            await ReadAsync(leaving);
             Stale = false;
         }
-        catch (Exception ex) when (ServiceOutage.Identify(ex, gone.Token) is not null)
+        catch (Exception ex) when (ServiceOutage.Identify(ex, leaving) is not null)
         {
             Stale = true;
+        }
+        catch (Exception) when (leaving.IsCancellationRequested)
+        {
+            // The page was left while reading; a cancelled query ends in more than one kind of exception.
         }
     }
 
@@ -40,10 +50,13 @@ public abstract class PollingComponent : ComponentBase, IDisposable
         using var timer = new PeriodicTimer(Interval);
         try
         {
-            while (await timer.WaitForNextTickAsync(gone.Token))
+            while (await timer.WaitForNextTickAsync(leaving))
             {
                 await RefreshAsync();
-                StateHasChanged();
+                if (!leaving.IsCancellationRequested)
+                {
+                    StateHasChanged();
+                }
             }
         }
         catch (OperationCanceledException)

@@ -68,7 +68,7 @@ Then EPUBs convert `Conversion:Parallelism` (8) at a time, and PDFs one by one t
 
 ## Figures
 
-Pictures of an EPUB are copied as they are. In a PDF the converter looks for pictures and for drawings made of lines and areas, and saves each as an image above or below its caption, as in the book. Text inside a figure is part of the image and cannot be searched; the caption can. Tables and listings stay text. A page that was scanned has no separate figures: it becomes text.
+Pictures of an EPUB are copied as they are. A picture or frame that an EPUB only links to, on the internet or anywhere outside the book, is not fetched; a picture's description stands in for it. In a PDF the converter looks for pictures and for drawings made of lines and areas, and saves each as an image above or below its caption, as in the book. Text inside a figure is part of the image and cannot be searched; the caption can. Tables and listings stay text. A page that was scanned has no separate figures: it becomes text.
 
 ## Converting a book again
 
@@ -93,8 +93,10 @@ The overrides are refused for a directory.
 
 ## Chapters, front matter, language, year
 
+- An EPUB is cut into chapters by its table of contents. When several entries point into one file, the file is cut at their anchors, so each chapter gets its own text; a numbered section such as "1.1" never starts a chapter. A part divider ("Part 2") opens the chapter after it, together with the epigraph under it, unless the book has nothing but parts or calls its chapters "Section 1", "Section 2": then those are the chapters. With no usable table of contents, the first heading of each document names a chapter, and a warning in the log says so.
+- A PDF is cut at its numbered chapters, at appendices and at headings followed by "This chapter covers". A PDF with none of these is cut at its top-level headings. "References" at the end of every chapter stays inside the chapter; only the last one, with no chapter after it, is back matter.
 - Front and back matter that the table of contents names as such (cover, title page, copyright, dedication, contents, acknowledgements, praise, about the author, index, bibliography, references, notes, glossary, licence pages, "also by" lists) is kept as a chapter but not indexed. In a PDF, contents pages whose lines marker renders as headings are folded into the front matter instead of becoming one stub chapter per entry.
-- The language comes from the EPUB's `dc:language`. When it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so; `en` when undecided. It is written to `book.json`, where it can be corrected, and `index` uses it to pick the PostgreSQL text-search configuration (`english`, `german`, ... or `simple` for languages without a stemmer), so each book's chunks are stemmed in their own language. The query itself is parsed with the English configuration. `status` shows the language per book.
+- The language comes from the EPUB's `dc:language`. When it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so; `en` when undecided. It is written to `book.json`, where it can be corrected, and `index` uses it to pick the PostgreSQL text-search configuration (`english`, `german`, ... or `simple` for languages without a stemmer), so each book's chunks are stemmed in their own language. A query is parsed once for each language on the shelf and matched against each book in that book's language. `status` shows the language per book.
 - The year of a PDF is the latest four-digit year on a copyright line of the page that carries the ISBN; other pages are ignored. EPUBs use their metadata date.
 
 ## Removing a book

@@ -9,6 +9,7 @@ import runpy
 import shutil
 import sys
 import tempfile
+import time
 
 import indra_ocr
 import marker.builders.ocr as ocr
@@ -36,6 +37,16 @@ pdf_figures.supply_to(ocr.OcrBuilder, indra_ocr.Converter, marginalia.Marginalia
 # disk but 165 ms from a Docker Desktop bind mount: 528 pages took 222 s from the mount and 118 s from a copy
 # on the container's own disk. One copy under /tmp, then the same book at the same speed everywhere.
 source = next((a for a in sys.argv[1:] if not a.startswith("-") and os.path.isfile(a)), None)
+
+# A conversion that ran out of time is killed outright, so the cleanup below never ran for it, and the worker's
+# container lives for weeks. No conversion takes a day: a copy that old belongs to nobody.
+for stale in os.scandir(tempfile.gettempdir()):
+    try:
+        if stale.name.startswith("marker-") and stale.is_dir(follow_symlinks=False) and time.time() - stale.stat().st_mtime > 86400:
+            shutil.rmtree(stale.path, ignore_errors=True)
+    except OSError:
+        pass
+
 local = tempfile.mkdtemp(prefix="marker-") if source else None
 try:
     if source:

@@ -68,6 +68,18 @@ public sealed partial class SignInTests(WebFixture web)
         (await browser.GetAsync("/books/flatland")).StatusCode.ShouldBe(HttpStatusCode.Redirect);
     }
 
+    [Fact]
+    public async Task Another_site_cannot_sign_somebody_out()
+    {
+        await using var factory = new WebFactory(web.ConnectionString, web.DataRoot);
+        using var browser = await factory.SignedInAsync();
+
+        using var forged = await browser.PostAsync("/logout", new FormUrlEncodedContent([]));
+
+        forged.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await browser.GetAsync("/books/flatland")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     [Theory]
     [InlineData("https://evil.example/")]
     [InlineData("//evil.example/")]

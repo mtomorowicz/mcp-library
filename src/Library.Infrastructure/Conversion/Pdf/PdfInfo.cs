@@ -26,9 +26,51 @@ public static partial class PdfInfo
             tail = Encoding.Latin1.GetString(buffer);
         }
 
+        // The end of the file first: that is where the trailer of the last save is.
+        string[] parts = tail is null ? [text] : [tail, text];
+        if (InformationDictionary(parts) is { } information)
+        {
+            return (CleanTitle(Find("Title", information)), Find("Author", information));
+        }
+
         return (CleanTitle(Find("Title", text) ?? (tail is null ? null : Find("Title", tail))),
                 Find("Author", text) ?? (tail is null ? null : Find("Author", tail)));
     }
+
+    /// <summary>
+    /// The object the trailer names as /Info, or null when it is not in what was read or is packed into a stream.
+    /// Every bookmark has a /Title as well and bookmarks often come first in the file, so the first /Title found
+    /// could name the book "Cover".
+    /// </summary>
+    private static string? InformationDictionary(string[] parts)
+    {
+        foreach (var withTrailer in parts)
+        {
+            var reference = InfoReference().Match(withTrailer);
+            if (!reference.Success)
+            {
+                continue;
+            }
+
+            var header = new Regex($@"(?<![0-9]){reference.Groups["number"].Value}\s+{reference.Groups["generation"].Value}\s+obj\b", RegexOptions.RightToLeft);
+            foreach (var part in parts)
+            {
+                var found = header.Match(part);
+                if (found.Success)
+                {
+                    var end = part.IndexOf("endobj", found.Index, StringComparison.Ordinal);
+                    return part[found.Index..(end < 0 ? part.Length : end)];
+                }
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"/Info\s+(?<number>\d{1,10})\s+(?<generation>\d{1,5})\s+R\b", RegexOptions.RightToLeft)]
+    private static partial Regex InfoReference();
 
     /// <summary>Publishers leave their build marker in the Info title ("C# in Depth / v2", "Book Title - MEAP v10"); it is not part of the title.</summary>
     internal static string? CleanTitle(string? title)

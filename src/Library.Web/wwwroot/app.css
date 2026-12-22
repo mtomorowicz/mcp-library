@@ -345,13 +345,18 @@ body:has(> chip-package[data-pattern]) { display: grid; grid-template-columns: m
 .glass { width: 100%; padding: 2.4rem 2.2rem; border-radius: .4rem; border: 1px solid var(--line); background: rgb(10 10 12 / .9); }
 .glass h1 { margin: 0 0 .8rem; font-size: 2.3rem; }
 
-#components-reconnect-modal { display: none; }
+#components-reconnect-modal, #blazor-error-ui { display: none; }
+/* Blazor shows the error by setting display on the element itself; the rest is here. */
+#blazor-error-ui,
 #components-reconnect-modal.components-reconnect-show,
 #components-reconnect-modal.components-reconnect-retrying,
 #components-reconnect-modal.components-reconnect-failed {
-    display: block; position: fixed; z-index: 9; inset: auto 1rem 1rem; max-width: 30rem; margin: 0 auto; padding: .8rem 1.2rem;
+    position: fixed; z-index: 9; inset: auto 1rem 1rem; max-width: 30rem; margin: 0 auto; padding: .8rem 1.2rem;
     border-radius: .4rem; color: var(--warn); background: var(--raised); border: 1px solid var(--warn);
 }
+#components-reconnect-modal.components-reconnect-show,
+#components-reconnect-modal.components-reconnect-retrying,
+#components-reconnect-modal.components-reconnect-failed { display: block; }
 
 @media (hover: none) { .keys { display: none; } }
 @media (prefers-reduced-motion: no-preference) {

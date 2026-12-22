@@ -16,8 +16,27 @@ internal static class BookOutput
             Directory.Delete(staging, recursive: true);
         }
 
-        Directory.CreateDirectory(staging);
-        return staging;
+        // Books are converted side by side and share the folder above this one. A book that just finished removes
+        // it while it is empty, which can fall between the two folders being made here.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.CreateDirectory(staging);
+                if (Directory.Exists(staging))
+                {
+                    return staging;
+                }
+            }
+            catch (DirectoryNotFoundException) when (attempt < 5)
+            {
+            }
+
+            if (attempt >= 5)
+            {
+                throw new IOException($"Could not create the staging folder {staging}");
+            }
+        }
     }
 
     /// <summary>Replaces the final directory wholesale, so stale chapter files from an earlier conversion disappear too.</summary>
@@ -36,12 +55,14 @@ internal static class BookOutput
     {
         try
         {
-            if (!Directory.Exists(path) || (onlyIfEmpty && Directory.EnumerateFileSystemEntries(path).Any()))
+            if (!Directory.Exists(path))
             {
                 return;
             }
 
-            Directory.Delete(path, recursive: true);
+            // Not "look, then delete with everything in it": another book may put its folder there in between.
+            // Without recursion the delete itself refuses a folder that is no longer empty.
+            Directory.Delete(path, recursive: !onlyIfEmpty);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

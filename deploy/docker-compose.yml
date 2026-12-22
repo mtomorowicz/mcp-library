@@ -1,7 +1,8 @@
 # Server-side stack. Override files (local workstation, metrics, development) are listed in COMPOSE_FILE in .env.
 # LIBRARY_VERSION picks the application images; a release archive carries its own version here instead of the variable.
 # Host-specific values come from .env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
-# BIND_ADDRESS (LAN interface the services listen on) and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
+# BIND_ADDRESS (LAN interface the services listen on), TEI_BIND_ADDRESS (the model servers alone, which take no password)
+# and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
 name: mcp-library
 
 x-ingest: &ingest
@@ -58,7 +59,7 @@ services:
     volumes:
       - ${TEI_MODELS:-/data/models/tei}:/data
     ports:
-      - "${BIND_ADDRESS:-0.0.0.0}:8081:80"
+      - "${TEI_BIND_ADDRESS:-${BIND_ADDRESS:-0.0.0.0}}:8081:80"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost/health"]
       interval: 15s
@@ -82,7 +83,7 @@ services:
     volumes:
       - ${TEI_MODELS:-/data/models/tei}:/data
     ports:
-      - "${BIND_ADDRESS:-0.0.0.0}:8082:80"
+      - "${TEI_BIND_ADDRESS:-${BIND_ADDRESS:-0.0.0.0}}:8082:80"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost/health"]
       interval: 15s
@@ -176,6 +177,8 @@ services:
       PGPASSWORD: ${PG_PASSWORD}
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_KEEP_MIN: ${BACKUP_KEEP_MIN:-3}
+      BACKUP_RETRY_MINUTES: ${BACKUP_RETRY_MINUTES:-30}
     volumes:
       - ./backup/backup.sh:/backup/backup.sh:ro
       - ${LIBRARY_DATA_ROOT:-/data/library}/backups:/backups

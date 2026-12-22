@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Infrastructure.Postgres;
+using Library.Web.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Library.Web.Tests;
@@ -80,6 +81,38 @@ public sealed partial class StatusTests(WebFixture web)
         factory.Services.GetRequiredService<MigrationRunner>().Run();
         (await browser.GetStringAsync("/")).ShouldContain("No books yet.");
         States(await browser.GetStringAsync("/status"))["schema"].ShouldBe("up");
+    }
+
+    [Fact]
+    public async Task While_the_schema_is_behind_the_status_page_keeps_its_styles_scripts_and_chart()
+    {
+        var empty = await web.CreateDatabaseAsync();
+        await using var factory = new WebFactory(empty, web.DataRoot, web.Models);
+        using var browser = await factory.SignedInAsync();
+        var status = await browser.GetStringAsync("/status");
+
+        var files = Regex.Matches(status, "(?:href|src)=\"(?<path>[^\"]+\\.(?:css|js|svg))\"").Select(m => "/" + m.Groups["path"].Value.TrimStart('/')).Distinct()
+            // The test host has no copy of Blazor's own script, whatever the schema.
+            .Where(f => !f.StartsWith("/_framework/", StringComparison.Ordinal)).ToList();
+        files.ShouldContain(f => f.EndsWith(".css", StringComparison.Ordinal));
+        files.Count(f => f.EndsWith(".js", StringComparison.Ordinal)).ShouldBe(5);
+        foreach (var file in files)
+        {
+            using var response = await browser.GetAsync(file);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, file);
+            response.Content.Headers.ContentType!.MediaType.ShouldNotBe("text/html", file);
+        }
+
+        // The chart asks every few seconds; it reads this host's memory, not the database.
+        using var load = await browser.GetAsync(LoadEndpoint.Path);
+        load.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await load.Content.ReadAsStringAsync()).ShouldContain("\"samples\":[]");
+
+        // What does need the database still says why it cannot answer.
+        using var shelf = await browser.GetAsync("/");
+        shelf.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        using var dies = await browser.GetAsync("/api/dies");
+        dies.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
     }
 
     [Fact]

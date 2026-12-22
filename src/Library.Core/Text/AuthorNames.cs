@@ -13,12 +13,23 @@ public static partial class AuthorNames
         }
 
         return Separator().Split(field)
+            .SelectMany(SplitAtCommas)
             .Select(n => n.Trim(' ', '.', ';'))
             .Where(n => n.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
-    [GeneratedRegex(@"\s*(?:;|&|\band\b|\bwith\b|,\s+(?=[A-Z][a-z]+\s+[A-Z]))\s*", RegexOptions.IgnoreCase)]
+    /// <summary>
+    /// A comma separates people only when a full name stands on each side of it: "Ann Author, Bob Builder" is two,
+    /// "Martin, Robert C." and "Carroll, Lewis" are one person written surname first.
+    /// </summary>
+    private static string[] SplitAtCommas(string names)
+    {
+        var parts = names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1 && parts.All(p => p.Contains(' ', StringComparison.Ordinal)) ? parts : [names];
+    }
+
+    [GeneratedRegex(@"\s*(?:;|&|\band\b|\bwith\b)\s*", RegexOptions.IgnoreCase)]
     private static partial Regex Separator();
 }

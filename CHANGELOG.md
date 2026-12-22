@@ -2,6 +2,51 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
+## Unreleased
+
+**Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds every book again, because the way chapters are cut into passages was corrected; until then the books keep their old passages and search works as before. The conversion fixes below reach a book that is on the shelf only when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again); books that convert well today need nothing.
+
+### Fixed
+
+- An EPUB that keeps several chapters in one file is cut where its table of contents says each chapter begins. Until now the whole file went under the title of its first entry: a Project Gutenberg book could file half its text under "The Full Project Gutenberg License", and the licence itself was indexed as part of the last chapter. The licence is now a chapter of its own that is not indexed.
+- An EPUB with no table of contents, or one that points nowhere, is no longer one unindexed "Front matter" chapter that search never sees. Its chapters come from the first heading of each document; with no headings either, the book is one chapter under its own title.
+- An EPUB whose table of contents lists a part and the part's first chapter in the same file keeps that chapter. A book made of parts only ("Part 1", "Part 2", "Part 3") gets one chapter per part instead of a single one, and a book that calls its chapters "Section 1", "Section 2" keeps them and their numbers.
+- A PDF without chapter numbers is cut at its top-level headings even when it has a "Contents" or "Copyright" heading. Such a book used to become one chapter named "Contents" that was not indexed.
+- In a PDF, a heading that ends in a colon no longer swallows the code block, list, table or picture under it. The code block lost its opening line, and every `#` comment in it became a heading.
+- A PDF with "References" at the end of every chapter keeps its chapter titles; chapters were named "2 References", "3 References".
+- Headings that end in `C#` or `F#` keep the `#`, in chapter titles and in search results. A code block that shows another code block (four backticks around three, or `~~~` around backticks) stays one block; lines starting with `#` inside it were read as headings.
+- Titles in Cyrillic, Greek, Chinese or any other non-Latin script are compared by their letters. Every such book counted as a duplicate of the first one on the shelf.
+- Two books whose titles differ only in a number are two books: "C# 10 in a Nutshell" and "C# 12 in a Nutshell", volume 1 and volume 2, second and third edition.
+- A PDF author written surname first with an initial ("Martin, Robert C.") is one author, not two.
+- Two new books with the same title, converted in one run, can no longer take the folder of a third book that is on the shelf under the numbered name.
+- An EPUB document saved as windows-1252 or ISO-8859-1 keeps its accented letters and dashes.
+- An EPUB can no longer make the converter call addresses on the internet or on your network. Pictures and frames that a book linked to instead of carrying them were downloaded while it was converted, from wherever the book said, and each one that did not answer held the conversion up. Now only the book's own files are read, and a linked picture is replaced by its description.
+- The title of a PDF comes from its information dictionary and not from the first bookmark in the file, which could name a book "Cover" or "Chapter 1".
+- EPUBs converted side by side no longer fail now and then with "access denied" or a missing folder: one book's cleanup could delete the folder the next one had just started in.
+- A PDF conversion that is stopped for taking too long no longer leaves a copy of the PDF in the worker's `/tmp` for as long as the container lives.
+- Full-text search finds books that are not in English. The query was always read as English, so "procesy" was looked up as "procesi" and a Polish, German or French book matched by meaning only, never by its exact words. The query is now read in the language of each book.
+- A rerank or embedding server that accepts a request and never answers no longer fails the search. After the timeout a search returns its results unranked by the reranker, and `search_library` says the embedding server is unavailable and that `mode="lexical"` still works; both used to end in an error.
+- `library://index` lists every indexed book. It served the file from the last `generate-index` run as it was, so a book added without a summary model, or indexed with `index`, was missing from the shelf agents read, and a removed one could stay on it.
+- `generate-index --book`, and so every `add`, no longer reads the whole shelf and asks the model for the missing summaries of every other book. The other books' lines come from the database.
+- A summary cache file cut short by a crash no longer stops `generate-index` for good; it is written again, and cache files are replaced in one step.
+- An upload that claims to be an EPUB cannot make the server unpack gigabytes to find out: the check reads the first bytes of the `mimetype` entry only.
+- Web UI: while the database is older than the release, the Status page keeps its styles, scripts and chart. They were refused together with the pages that need the database, so the one page that explains the wait came up bare.
+- Web UI: "Try again" under a removal that failed goes away once the book was removed by a later job. It stayed for good, and pressing it later removed whatever had been added under that name since.
+- Web UI: when a job cannot be queued because the database is down, the Add books page says so. The page used to stop answering without a word; any page that does stop after an error now says that and offers a reload.
+- Web UI: jobs older than the newest twenty can be reached with "Show older jobs", and with them the files that still wait for their details.
+- Backups: the newest three dumps stay whatever their age (`BACKUP_KEEP_MIN`), and a dump less than half the size of an earlier one deletes nothing and logs a warning. Deleting by age alone could leave a single dump after a month off, and replaced every real dump with an empty one within two weeks of a database losing its books.
+- Backups: a failed dump is tried again every 30 minutes (`BACKUP_RETRY_MINUTES`) instead of the next night, the service stops at once when asked to and takes its half-written file along, and a file left by a killed run is removed.
+- The name on the network comes back after an interface does. When a network interface went away and returned with the address it had, `library-mdns` did not listen on it again, and `mcp-library.local` stopped resolving on that network until the service was restarted.
+- `library-mdns` answers a query that was sent straight to the host only from the host itself or one of its networks, and refuses packets that claim more records or longer names than they can hold. Until now anybody who could reach UDP port 5353 got an answer sent to whatever address the query named, and one small packet could make the service build megabytes of text.
+- Grafana listens on `BIND_ADDRESS` like the other services. With `docker-compose.observability.yml` it was open on every interface whatever that setting said.
+- Web UI: a file of an upload that cannot be put in `raw/` is reported next to its name. The whole upload failed, and the files before it stayed in `raw/` with no job to add them.
+
+### Changed
+
+- The time a request to the embedding or rerank server may take is a setting: `Models__AttemptTimeoutSeconds` (10) and `Models__TotalTimeoutSeconds` (30) in `.env`. The values are the ones that applied before; the two-minute and one-minute timeouts in the code never took effect.
+- `list_books` reads the chapter counts of all books in one query instead of one per book.
+- `TEI_BIND_ADDRESS` in `.env` sets the interface of the two model servers alone. They take no password and listened wherever the web UI does; `TEI_BIND_ADDRESS=127.0.0.1` keeps them to the host. Unset, nothing changes.
+
 ## v0.3.0 (2026-12-20)
 
 **Upgrading on a Linux server:** to get the name, add `docker-compose.mdns.yml` to `COMPOSE_FILE` in `.env` and run `docker compose up -d`; `LIBRARY_HOSTNAME` chooses another name, one label and `.local`; with a name from your own DNS there the service announces nothing and says so. That is what `init` writes for a new installation. With the proxy, a `LIBRARY_HOSTNAME` that is set makes it answer to that one name only, as before.

@@ -7,18 +7,19 @@ using Library.Core.Model;
 namespace Library.Core.Chunking;
 
 /// <summary>
-/// Chunker version 2. Every section down to level three is a unit; units below the minimum merge into the next
+/// Chunker version 3. Every section down to level three is a unit; units below the minimum merge into the next
 /// sibling (or the previous one when last); units above the maximum split on block boundaries into balanced
 /// pieces, never inside a fence or table unless that block alone exceeds the maximum (then it is cut by lines and
 /// re-fenced). Stored content carries no overlap; the embedded text of a continuation piece is prefixed with the
 /// tail of the piece before it, so the vector keeps context while read-back stays clean.
-/// Version history: 1 kept oversize fences and tables whole.
+/// Version history: 1 kept oversize fences and tables whole; 2 closed a code block on any fence line, so a block
+/// holding a shorter fence leaked headings, and cut the "#" off a heading ending in "C#".
 /// </summary>
 public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens) : IChunker
 {
     public const string PathSeparator = " › ";
 
-    public int Version => 2;
+    public int Version => 3;
 
     public IReadOnlyList<Chunk> Chunk(string bookSlug, int chapterOrdinal, ChapterDocument chapter)
     {

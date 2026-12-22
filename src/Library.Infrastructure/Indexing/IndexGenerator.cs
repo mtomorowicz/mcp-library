@@ -85,14 +85,10 @@ public sealed partial class IndexGenerator(
             progress?.Invoke(book.Slug, report);
         }
 
-        // Only the requested books are regenerated, but the shelf file always covers every book.
-        if (slugs is not null)
-        {
-            foreach (var other in indexed.Where(b => !books.Contains(b)))
-            {
-                lines.Add((await SummariseBookAsync(other, force: false, cancellationToken).ConfigureAwait(false)).Line);
-            }
-        }
+        // Only the requested books are regenerated, but the shelf file always covers every book. The others come
+        // from the database as they are: going through them again meant reading every chunk of the shelf, and a
+        // model call for each chapter not summarised yet, whenever one book was added.
+        lines.AddRange(indexed.Where(b => !books.Contains(b)).Select(other => BookPage.ShelfLine(other, other.Summary)));
 
         await WriteIndexAsync(lines, cancellationToken).ConfigureAwait(false);
         return reports;
@@ -174,10 +170,18 @@ public sealed partial class IndexGenerator(
         var source = EntrySource.Cached;
         if (!force && File.Exists(cachePath))
         {
-            var cached = JsonSerializer.Deserialize<BookEntryCache>(await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false), CacheJson);
-            if (cached is { Summary.Length: > 0 } && string.Equals(cached.Hash, hash, StringComparison.Ordinal))
+            try
             {
-                entry = new BookEntry(cached.Summary, vocabulary.Normalise(cached.Tags ?? []));
+                var cached = JsonSerializer.Deserialize<BookEntryCache>(await File.ReadAllTextAsync(cachePath, cancellationToken).ConfigureAwait(false), CacheJson);
+                if (cached is { Summary.Length: > 0 } && string.Equals(cached.Hash, hash, StringComparison.Ordinal))
+                {
+                    entry = new BookEntry(cached.Summary, vocabulary.Normalise(cached.Tags ?? []));
+                }
+            }
+            catch (JsonException ex)
+            {
+                // A cache file cut short by a crash is no cache; it must not stop every later run.
+                Log.CacheUnreadable(logger, ex, cachePath);
             }
         }
 
@@ -186,7 +190,7 @@ public sealed partial class IndexGenerator(
             try
             {
                 entry = ParseEntry(await chat.CompleteAsync(EntrySystemPrompt(), userPrompt, cancellationToken).ConfigureAwait(false));
-                await File.WriteAllTextAsync(cachePath, JsonSerializer.Serialize(new BookEntryCache(hash, entry.Summary, entry.Tags), CacheJson), cancellationToken).ConfigureAwait(false);
+                await WriteAtomicAsync(cachePath, JsonSerializer.Serialize(new BookEntryCache(hash, entry.Summary, entry.Tags), CacheJson), cancellationToken).ConfigureAwait(false);
                 source = EntrySource.Generated;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -287,7 +291,7 @@ public sealed partial class IndexGenerator(
         try
         {
             var summary = Clean(await chat.CompleteAsync(SystemPrompt(), UserPrompt(book, chapter, chunks), cancellationToken).ConfigureAwait(false));
-            await File.WriteAllTextAsync(cachePath, summary + "\n", cancellationToken).ConfigureAwait(false);
+            await WriteAtomicAsync(cachePath, summary + "\n", cancellationToken).ConfigureAwait(false);
             Log.ChapterSummarised(logger, book.Slug, chapter.Ordinal);
             return new ChapterSummary(chapter.Ordinal, summary, SummarySource.Model);
         }
@@ -405,6 +409,9 @@ public sealed partial class IndexGenerator(
 
         [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: {Generated} summaries generated, {Cached} cached, {Failed} failed; book entry {Entry}")]
         public static partial void BookDone(ILogger logger, string slug, int generated, int cached, int failed, EntrySource entry);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "The summary cache file {Path} cannot be read; the entry is generated again")]
+        public static partial void CacheUnreadable(ILogger logger, Exception exception, string path);
 
         [LoggerMessage(Level = LogLevel.Information, Message = "Index written to {Path}")]
         public static partial void IndexWritten(ILogger logger, string path);

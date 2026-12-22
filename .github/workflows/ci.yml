@@ -64,6 +64,64 @@ jobs:
       # Dependabot PRs build the branch head, which carries the refreshed lock files; others build the usual merge commit.
       ref: ${{ needs.lockfiles.result == 'success' && github.event.pull_request.head.ref || '' }}
 
+  # A Dockerfile that no longer builds is found here, not after a version tag is pushed.
+  images:
+    name: Build ${{ matrix.image }} image
+    needs: lockfiles
+    # The Dockerfiles restore in locked mode, so for Dependabot they wait for the refreshed lock files as the tests do.
+    if: always() && (needs.lockfiles.result == 'success' || needs.lockfiles.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: server
+            project: Library.Mcp
+          - image: ingest
+            project: Library.Ingest
+          - image: web UI
+            project: Library.Web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.lockfiles.result == 'success' && github.event.pull_request.head.ref || '' }}
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build without publishing
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: src/${{ matrix.project }}/Dockerfile
+          build-args: VERSION=0.0.0-ci
+          push: false
+          cache-from: type=gha,scope=${{ matrix.project }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.project }}
+
+  scripts:
+    name: Deploy and release scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the backup script
+        run: .github/scripts/test-backup.sh
+
+      - name: Test the check for a published tag
+        run: .github/scripts/test-refuse-published-tag.sh
+
   # actions.lock holds the commit of every action, the ones called by other actions included, and the runner uses those.
   # After changing a `uses:` line run `gh actions-lock` (gh extension install github/gh-actions-lock) and commit the result.
   action-lock:

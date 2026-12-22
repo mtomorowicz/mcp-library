@@ -87,7 +87,7 @@ Inside each image this file is under `/licenses`, and `/licenses/nuget` holds th
 | [System.Diagnostics.DiagnosticSource](https://www.nuget.org/packages/System.Diagnostics.DiagnosticSource/11.0.0) | 11.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
 | [System.Diagnostics.EventLog](https://www.nuget.org/packages/System.Diagnostics.EventLog/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [System.Threading.RateLimiting](https://www.nuget.org/packages/System.Threading.RateLimiting/8.0.0) | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
-| [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.1) | 18.1.1 | MIT | Copyright (c) Antoine Aubry and contributors |
+| [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.2) | 18.1.2 | MIT | Copyright (c) Antoine Aubry and contributors |
 
 ## Python packages, in the ingest image
 

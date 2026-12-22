@@ -16,21 +16,19 @@ public static partial class MarkdownSections
         var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var nodes = new List<Node>();
         var current = new Node(0, chapterTitle);
-        var inFence = false;
+        var fence = default(MarkdownFence);
         foreach (var line in lines)
         {
-            if (IsFence(line))
+            if (fence.Read(line) || fence.IsOpen)
             {
-                inFence = !inFence;
                 current.Body.Add(line);
                 continue;
             }
 
-            var heading = inFence ? Match.Empty : Heading().Match(line);
-            if (heading.Success && heading.Groups["hashes"].Length <= MaxLevel)
+            if (HeadingOf(line) is { Level: <= MaxLevel } heading)
             {
                 nodes.Add(current);
-                current = new Node(heading.Groups["hashes"].Length, heading.Groups["title"].Value.Trim());
+                current = new Node(heading.Level, heading.Title);
                 continue;
             }
 
@@ -85,14 +83,13 @@ public static partial class MarkdownSections
         var lines = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var blocks = new List<string>();
         var block = new List<string>();
-        var inFence = false;
+        var fence = default(MarkdownFence);
         foreach (var line in lines)
         {
-            if (IsFence(line))
+            if (fence.Read(line))
             {
-                inFence = !inFence;
                 block.Add(line);
-                if (!inFence)
+                if (!fence.IsOpen)
                 {
                     Flush();
                 }
@@ -100,7 +97,7 @@ public static partial class MarkdownSections
                 continue;
             }
 
-            if (inFence)
+            if (fence.IsOpen)
             {
                 block.Add(line);
                 continue;
@@ -133,7 +130,22 @@ public static partial class MarkdownSections
         }
     }
 
-    public static bool IsFence(string line) => Fence().IsMatch(line);
+    /// <summary>Whether the line, or the first line of a block, is a code fence.</summary>
+    public static bool IsFence(string text)
+    {
+        var end = text.IndexOf('\n', StringComparison.Ordinal);
+        return MarkdownFence.IsFenceLine(end < 0 ? text : text[..end]);
+    }
+
+    /// <summary>
+    /// The ATX heading on a line, if it is one. A closing run of hashes counts only after a space, so "## Why C#"
+    /// keeps its title and "## Closed ##" loses the decoration.
+    /// </summary>
+    public static MarkdownHeading? HeadingOf(string line)
+    {
+        var match = Heading().Match(line);
+        return match.Success ? new MarkdownHeading(match.Groups["hashes"].Length, match.Groups["title"].Value.Trim()) : null;
+    }
 
     private static Section Freeze(Node node)
     {
@@ -152,12 +164,11 @@ public static partial class MarkdownSections
         public List<Node> Children { get; } = [];
     }
 
-    [GeneratedRegex(@"^(?<hashes>#{1,6})\s+(?<title>.+?)\s*#*\s*$")]
+    [GeneratedRegex(@"^(?<hashes>#{1,6})\s+(?<title>.+?)(?:\s+#+)?\s*$")]
     private static partial Regex Heading();
-
-    [GeneratedRegex(@"^\s{0,3}(```|~~~)")]
-    private static partial Regex Fence();
 
     [GeneratedRegex(@"^(?:[-*+]|\d{1,3}[.)])\s")]
     private static partial Regex ListItem();
 }
+
+public readonly record struct MarkdownHeading(int Level, string Title);
