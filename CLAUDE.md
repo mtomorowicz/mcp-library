@@ -18,7 +18,7 @@ A .NET 10 service that ingests EPUB and PDF books into PostgreSQL + pgvector and
 
 - Central Package Management: versions live in `Directory.Packages.props` only. Add packages with `dotnet add <project> package <name>`, never by editing XML by hand.
 - After any package change run `dotnet run tools/third-party-notices.cs` and commit `THIRD-PARTY-NOTICES.md` with it; CI checks it.
-- `ModelContextProtocol*` is pre-1.0: pinned exactly, bumped deliberately.
+- `ModelContextProtocol*` is pinned exactly and bumped deliberately.
 
 ## Tests
 

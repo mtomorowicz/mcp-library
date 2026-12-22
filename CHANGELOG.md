@@ -30,12 +30,16 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - Web UI: "Try again" under a removal that failed goes away once the book was removed by a later job. It stayed for good, and pressing it later removed whatever had been added under that name since.
 - Web UI: when a job cannot be queued because the database is down, the Add books page says so. The page used to stop answering without a word; any page that does stop after an error now says that and offers a reload.
 - Web UI: jobs older than the newest twenty can be reached with "Show older jobs", and with them the files that still wait for their details.
+- Backups: the newest three dumps stay whatever their age (`BACKUP_KEEP_MIN`), and a dump less than half the size of an earlier one deletes nothing and logs a warning. Deleting by age alone could leave a single dump after a month off, and replaced every real dump with an empty one within two weeks of a database losing its books.
+- Backups: a failed dump is tried again every 30 minutes (`BACKUP_RETRY_MINUTES`) instead of the next night, the service stops at once when asked to and takes its half-written file along, and a file left by a killed run is removed.
+- Grafana listens on `BIND_ADDRESS` like the other services. With `docker-compose.observability.yml` it was open on every interface whatever that setting said.
 - Web UI: a file of an upload that cannot be put in `raw/` is reported next to its name. The whole upload failed, and the files before it stayed in `raw/` with no job to add them.
 
 ### Changed
 
 - The time a request to the embedding or rerank server may take is a setting: `Models__AttemptTimeoutSeconds` (10) and `Models__TotalTimeoutSeconds` (30) in `.env`. The values are the ones that applied before; the two-minute and one-minute timeouts in the code never took effect.
 - `list_books` reads the chapter counts of all books in one query instead of one per book.
+- `TEI_BIND_ADDRESS` in `.env` sets the interface of the two model servers alone. They take no password and listened wherever the web UI does; `TEI_BIND_ADDRESS=127.0.0.1` keeps them to the host. Unset, nothing changes.
 
 ## v0.3.0 (2026-12-20)
 

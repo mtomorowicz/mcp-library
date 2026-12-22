@@ -75,18 +75,39 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Stops as well when the registry gives no clear answer: "could not ask" is not "not published".
       - name: Refuse to move a published tag
-        run: |
-          set -euo pipefail
-          for image in library-mcp library-ingest library-web; do
-            if docker buildx imagetools inspect "ghcr.io/mtomorowicz/$image:$GITHUB_REF_NAME" > /dev/null 2>&1; then
-              echo "::error::$image:$GITHUB_REF_NAME is already published; use a new version"
-              exit 1
-            fi
-          done
+        run: >
+          .github/scripts/refuse-published-tag.sh "$GITHUB_REF_NAME"
+          ghcr.io/mtomorowicz/library-mcp ghcr.io/mtomorowicz/library-ingest ghcr.io/mtomorowicz/library-web
 
-      # Ingest first: it is the build that can fail on its base image, and nothing is published yet at that point.
+      # All three are built before any is pushed. A version with one image missing cannot be finished later, because
+      # its tag is refused from then on. The pushes below take every layer from the builder's cache.
       # No shared layer cache: a release is built from its own commit only.
+      - name: Build ingest
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: src/Library.Ingest/Dockerfile
+          build-args: VERSION=${{ github.ref_name }}
+          push: false
+
+      - name: Build server
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: src/Library.Mcp/Dockerfile
+          build-args: VERSION=${{ github.ref_name }}
+          push: false
+
+      - name: Build web UI
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: src/Library.Web/Dockerfile
+          build-args: VERSION=${{ github.ref_name }}
+          push: false
+
       - name: Build and push ingest
         id: ingest
         uses: docker/build-push-action@v7.4.0
