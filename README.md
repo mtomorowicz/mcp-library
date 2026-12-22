@@ -167,7 +167,7 @@ docker compose up -d --remove-orphans
 | `read_section` | the Markdown of a chapter, or a slice of it around a hit |
 | `get_toc` | a book's chapters with ordinal, title and size |
 | `list_books` | the shelf, filtered by a text or a tag |
-| `library://index` | the shelf in one line per book: title, authors, year, slug, tags, summary |
+| `library://index` | the shelf in one line per book: slug, tags, summary |
 | `library://index/{slug}` | one book: summary, description, chapters with one-line summaries |
 
 The server also tells the agent what is on the shelf, so it knows when to look there before searching the web.

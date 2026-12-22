@@ -18,6 +18,48 @@ public sealed class OptionsValidationTests
         return services.BuildServiceProvider();
     }
 
+    [Theory]
+    [InlineData(null, null, 10, 30, 30)]
+    [InlineData("60", "300", 60, 300, 120)]
+    [InlineData("45", "20", 45, 45, 90)]
+    public void Model_server_timeouts_come_from_the_options_and_reach_the_resilience_handler(string? attempt, string? total, int attemptSeconds, int totalSeconds, int samplingSeconds)
+    {
+        var settings = new Dictionary<string, string?> { ["Library:ConnectionString"] = "Host=localhost;Database=x;Username=x;Password=x" };
+        if (attempt is not null)
+        {
+            settings["Models:AttemptTimeoutSeconds"] = attempt;
+            settings["Models:TotalTimeoutSeconds"] = total;
+        }
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddLibraryInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+        using var provider = services.BuildServiceProvider();
+        var monitor = provider.GetRequiredService<IOptionsMonitor<Microsoft.Extensions.Http.Resilience.HttpStandardResilienceOptions>>();
+
+        foreach (var client in new[] { "IEmbeddingClient-standard", "IRerankClient-standard" })
+        {
+            var resilience = monitor.Get(client);
+            resilience.AttemptTimeout.Timeout.ShouldBe(TimeSpan.FromSeconds(attemptSeconds));
+            resilience.TotalRequestTimeout.Timeout.ShouldBe(TimeSpan.FromSeconds(totalSeconds));
+            resilience.CircuitBreaker.SamplingDuration.ShouldBe(TimeSpan.FromSeconds(samplingSeconds));
+        }
+
+        // Resolving the clients builds the pipelines, which is where the handler validates its own options.
+        provider.GetRequiredService<Library.Core.Abstractions.IEmbeddingClient>().ShouldNotBeNull();
+        provider.GetRequiredService<Library.Core.Abstractions.IRerankClient>().ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData("Models:AttemptTimeoutSeconds", "0")]
+    [InlineData("Models:TotalTimeoutSeconds", "0")]
+    public void A_timeout_of_zero_is_refused(string key, string value)
+    {
+        using var provider = Build(("Library:ConnectionString", "Host=localhost;Database=x;Username=x;Password=x"), (key, value));
+
+        Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ModelsOptions>>().Value);
+    }
+
     [Fact]
     public void Missing_connection_string_fails_validation()
     {

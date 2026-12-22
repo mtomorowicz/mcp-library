@@ -20,6 +20,17 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - A PDF author written surname first with an initial ("Martin, Robert C.") is one author, not two.
 - Two new books with the same title, converted in one run, can no longer take the folder of a third book that is on the shelf under the numbered name.
 - An EPUB document saved as windows-1252 or ISO-8859-1 keeps its accented letters and dashes.
+- Full-text search finds books that are not in English. The query was always read as English, so "procesy" was looked up as "procesi" and a Polish, German or French book matched by meaning only, never by its exact words. The query is now read in the language of each book.
+- A rerank or embedding server that accepts a request and never answers no longer fails the search. After the timeout a search returns its results unranked by the reranker, and `search_library` says the embedding server is unavailable and that `mode="lexical"` still works; both used to end in an error.
+- `library://index` lists every indexed book. It served the file from the last `generate-index` run as it was, so a book added without a summary model, or indexed with `index`, was missing from the shelf agents read, and a removed one could stay on it.
+- `generate-index --book`, and so every `add`, no longer reads the whole shelf and asks the model for the missing summaries of every other book. The other books' lines come from the database.
+- A summary cache file cut short by a crash no longer stops `generate-index` for good; it is written again, and cache files are replaced in one step.
+- An upload that claims to be an EPUB cannot make the server unpack gigabytes to find out: the check reads the first bytes of the `mimetype` entry only.
+
+### Changed
+
+- The time a request to the embedding or rerank server may take is a setting: `Models__AttemptTimeoutSeconds` (10) and `Models__TotalTimeoutSeconds` (30) in `.env`. The values are the ones that applied before; the two-minute and one-minute timeouts in the code never took effect.
+- `list_books` reads the chapter counts of all books in one query instead of one per book.
 
 ## v0.3.0 (2026-12-20)
 

@@ -30,6 +30,14 @@ public sealed record ModelsOptions
 
     [Required]
     public Uri RerankUrl { get; init; } = new("http://tei-rerank");
+
+    /// <summary>Seconds one request to a model server may take before it is given up and tried again. A server without a GPU needs more.</summary>
+    [Range(1, 600)]
+    public int AttemptTimeoutSeconds { get; init; } = 10;
+
+    /// <summary>Seconds a request may take with all its retries; a search falls back, and an indexing run stops, after this long.</summary>
+    [Range(1, 3600)]
+    public int TotalTimeoutSeconds { get; init; } = 30;
 }
 
 public sealed record SearchOptions

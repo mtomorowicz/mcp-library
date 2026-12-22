@@ -1,6 +1,7 @@
 using Dapper;
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Core.Text;
 using Library.Infrastructure.Configuration;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -28,24 +29,28 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
     // same query. A partial match must still contain at least two of the terms when there are three or more: the plain
     // OR form matches a quarter of a large shelf on a word like "model" and turns the GIN lookup into a sequential scan.
     // The rewrites are only built for plain word queries: a textual rewrite would turn "a -b" into "a OR not b".
+    // The query is parsed once for every text-search configuration the shelf uses, and each chunk is matched against
+    // the query of its own language: a query stemmed as English ("procesy" becomes "procesi") finds nothing in chunks
+    // stored unstemmed or stemmed as German.
     private const string LexicalSql = """
         WITH parsed AS (
-          SELECT websearch_to_tsquery('english', @text) AS all_terms
+          SELECT cfg::regconfig AS cfg, websearch_to_tsquery(cfg::regconfig, @text) AS all_terms
+          FROM unnest(@configs) AS cfg
         ),
         terms AS (
-          SELECT DISTINCT t FROM parsed, unnest(string_to_array(all_terms::text, ' & ')) AS t WHERE t <> ''
+          SELECT DISTINCT p.cfg, t FROM parsed p, unnest(string_to_array(p.all_terms::text, ' & ')) AS t WHERE t <> ''
         ),
         q AS (
-          SELECT all_terms,
-                 CASE WHEN @fallback THEN replace(all_terms::text, '&', '|')::tsquery ELSE all_terms END AS rank_terms,
-                 CASE WHEN NOT @fallback THEN all_terms
-                      WHEN (SELECT count(*) FROM terms) >= 3 THEN
-                        (SELECT string_agg('(' || a.t || ' & ' || b.t || ')', ' | ') FROM terms a JOIN terms b ON a.t < b.t)::tsquery
-                      ELSE replace(all_terms::text, '&', '|')::tsquery END AS match_terms
-          FROM parsed
+          SELECT p.cfg, p.all_terms,
+                 CASE WHEN @fallback THEN replace(p.all_terms::text, '&', '|')::tsquery ELSE p.all_terms END AS rank_terms,
+                 CASE WHEN NOT @fallback THEN p.all_terms
+                      WHEN (SELECT count(*) FROM terms t WHERE t.cfg = p.cfg) >= 3 THEN
+                        (SELECT string_agg('(' || a.t || ' & ' || b.t || ')', ' | ') FROM terms a JOIN terms b ON b.cfg = a.cfg AND a.t < b.t WHERE a.cfg = p.cfg)::tsquery
+                      ELSE replace(p.all_terms::text, '&', '|')::tsquery END AS match_terms
+          FROM parsed p
         )
         SELECT c.id
-        FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id, q
+        FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id JOIN q ON q.cfg = c.lang
         WHERE c.tsv @@ q.match_terms AND (NOT @filter OR ch.book_id = ANY(@bookIds))
         ORDER BY (c.tsv @@ q.all_terms) DESC, ts_rank_cd(c.tsv, q.rank_terms) DESC, c.id
         LIMIT @lexicalLimit
@@ -66,25 +71,27 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
             throw new ArgumentException("A query embedding is required for dense and hybrid search", nameof(queryEmbedding));
         }
 
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // SET cannot take parameters; both values come from validated options. The languages ride along in the same
+        // round trip: the book table is small and names every language the chunks were stored under.
+        var languages = await connection.QueryAsync<string?>(new CommandDefinition(
+            FormattableString.Invariant($"SET LOCAL hnsw.ef_search = {search.HnswEfSearch}; SET LOCAL hnsw.iterative_scan = relaxed_order; SELECT DISTINCT language FROM book"),
+            transaction: transaction,
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
         var parameters = new
         {
             q = dense ? HalfVectors.FromFloats(queryEmbedding) : null,
             text = queryText,
+            configs = languages.Select(TextSearchConfig.For).Append(TextSearchConfig.Default).Distinct(StringComparer.Ordinal).ToArray(),
             fallback = !UsesOperators(queryText),
             filter = bookIds is { Count: > 0 },
             bookIds = bookIds?.ToArray() ?? [],
             denseLimit = search.DenseLimit,
             lexicalLimit = search.LexicalLimit,
         };
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        // SET cannot take parameters; both values come from validated options.
-        await connection.ExecuteAsync(new CommandDefinition(
-            FormattableString.Invariant($"SET LOCAL hnsw.ef_search = {search.HnswEfSearch}; SET LOCAL hnsw.iterative_scan = relaxed_order"),
-            transaction: transaction,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         var sql = (dense, lexical) switch
         {

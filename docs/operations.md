@@ -110,8 +110,10 @@ docker compose up -d
 | Role | Model | Served by | Setting |
 |---|---|---|---|
 | Embeddings | `BAAI/bge-m3`, 1,024 dimensions stored as `halfvec`, 8,192-token input window | Hugging Face Text Embeddings Inference (`tei-embed`) on one GPU, pinned by UUID | `EMBED_MODEL` / `Models__EmbedModel`; a change means `reindex --reason model`, and start-up refuses a `Chunking:MaxTokens` larger than the model's window |
-| Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort |
+| Reranking | `BAAI/bge-reranker-v2-m3` | TEI (`tei-rerank`), same GPU | `Models__RerankUrl`; best effort: without it a search returns the fused order |
 | Summaries and tags | any chat model behind an OpenAI-compatible endpoint | `generate-index` only, never at query time | `LITELLM_URL`, `LITELLM_MODEL`, `LITELLM_API_KEY` |
+
+A request to either TEI server is given up after `Models__AttemptTimeoutSeconds` (10) and tried again, up to `Models__TotalTimeoutSeconds` (30) in all; then a search returns its results without the reranker, or says that the embedding server is unavailable, and an indexing run stops with an error. Both are set in `.env`. Raise them when TEI runs without a GPU and embedding a batch takes longer than that.
 
 Conversion tools are pinned in `tools/convert.Dockerfile`: pandoc for EPUB, marker for PDF, poppler's `pdftotext` for the identity probe; the Python packages around marker are locked with hashes in `tools/convert.requirements.txt`. The ingest image calls marker through `tools/marker_single_threads`, which adds the figures of a PDF (`tools/pdf_figures.py`): marker's own model for them is not published, so they are found from what each page is drawn with. marker 2.x runs its layout and OCR models through onnxruntime on the CPU and never loads torch, so the image carries no CUDA libraries; the GPU is for the two TEI servers only. Nothing in the service calls a hosted model API. It talks to the containers on the same host, downloads its models at first use, and sends text for summaries to `LITELLM_URL` when that is set.
 

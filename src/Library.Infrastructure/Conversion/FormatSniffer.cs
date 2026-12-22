@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using Library.Core.Model;
 
 namespace Library.Infrastructure.Conversion;
@@ -45,8 +46,11 @@ public static class FormatSniffer
                 return zip.GetEntry("META-INF/container.xml") is not null;
             }
 
-            using var reader = new StreamReader(mimetype.Open());
-            return reader.ReadToEnd().Trim() == "application/epub+zip";
+            // The entry holds twenty characters. Whatever an upload claims to hold there, no more than this is unpacked.
+            using var content = mimetype.Open();
+            Span<byte> head = stackalloc byte[64];
+            var read = content.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+            return Encoding.UTF8.GetString(head[..read]).Trim('\uFEFF', ' ', '\t', '\r', '\n') == "application/epub+zip";
         }
         catch (InvalidDataException)
         {

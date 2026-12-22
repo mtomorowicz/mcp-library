@@ -21,7 +21,7 @@ docker compose logs library-mcp         # when it does not answer
 | `get_toc` | `book` | chapters with ordinal, title, tokens and chunk count |
 | `list_books` | optional `query` substring, optional `tag` | slug, title, authors, year, tags, summary, chapter count, indexed time |
 
-Resources: `library://index` is the shelf in one line per book; `library://index/{slug}` is one book with its chapters. Both serve the files `generate-index` writes.
+Resources: `library://index` is the shelf in one line per book; `library://index/{slug}` is one book with its chapters. Both serve the files `generate-index` writes. The shelf is checked against the database each time it is read: a book indexed since the file was written is listed without waiting for a summary, and a removed one is not.
 
 Notes:
 

@@ -16,7 +16,9 @@ namespace Library.Mcp.Tools;
 
 /// <summary>
 /// Two levels: the shelf (one line per book) and one page per book with its chapters. Both are served from the files
-/// generate-index writes; until those exist the same facts are rendered from the database without summaries.
+/// generate-index writes; until those exist the same facts are rendered from the database without summaries. The
+/// shelf file is brought in line with the database on the way out: a book indexed since the file was written is
+/// on the shelf whether or not a summary model has run.
 /// </summary>
 [McpServerResourceType]
 internal sealed class LibraryResources(ILibraryStore store, IOptions<LibraryOptions> library, IOptions<McpOptions> mcp)
@@ -28,7 +30,8 @@ internal sealed class LibraryResources(ILibraryStore store, IOptions<LibraryOpti
         var path = Path.Combine(library.Value.DataRoot, mcp.Value.IndexFile);
         if (File.Exists(path))
         {
-            return await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            var shelf = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            return BookPage.ReconcileShelf(shelf, await store.ListBooksAsync(null, null, cancellationToken).ConfigureAwait(false));
         }
 
         return await RenderShelfAsync(cancellationToken).ConfigureAwait(false);

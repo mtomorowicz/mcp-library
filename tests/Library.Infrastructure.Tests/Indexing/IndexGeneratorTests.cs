@@ -152,6 +152,58 @@ public sealed class IndexGeneratorTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Generating_for_one_book_takes_the_other_books_from_the_database_without_reading_or_summarising_them()
+    {
+        var generator = Generator(maxInputTokens: 5000);
+        await generator.GenerateAsync(null, force: false, CancellationToken.None);
+        var cache = Path.Combine(dataRoot, "index", "cache");
+        var flatlandPage = await File.ReadAllTextAsync(generator.BookPagePath("flatland"));
+
+        // With the cache gone, going through Flatland again would ask the model for each of its chapters.
+        foreach (var file in Directory.GetFiles(cache, "*.txt"))
+        {
+            File.Delete(file);
+        }
+
+        File.Delete(generator.BookPagePath("flatland"));
+        chat.Prompts.Clear();
+        var reports = await generator.GenerateAsync(Alice, force: false, CancellationToken.None);
+
+        reports.Single().Slug.ShouldBe(Alice);
+        chat.Prompts.ShouldAllBe(p => p.User.Contains("Alice", StringComparison.Ordinal));
+        chat.Prompts.ShouldNotBeEmpty();
+        File.Exists(generator.BookPagePath("flatland")).ShouldBeFalse();
+        var index = await File.ReadAllTextAsync(generator.IndexPath);
+        index.ShouldContain("- flatland [agents, rag] — Entry for Flatland");
+        index.ShouldContain("- " + Alice + " [agents, rag] — Entry for Alice");
+        index.ShouldContain("; 2 books -->");
+
+        // A full run brings the page back unchanged.
+        await generator.GenerateAsync(null, force: false, CancellationToken.None);
+        (await File.ReadAllTextAsync(generator.BookPagePath("flatland"))).ShouldBe(flatlandPage);
+    }
+
+    [Theory]
+    [InlineData("{ \"hash\": \"abc\", \"summ")]
+    [InlineData("")]
+    [InlineData("null")]
+    public async Task A_cache_file_cut_short_is_ignored_and_written_again_whole(string broken)
+    {
+        var generator = Generator(maxInputTokens: 5000);
+        (await generator.GenerateAsync(Alice, force: false, CancellationToken.None)).Single().Entry.ShouldBe(EntrySource.Generated);
+        var cacheFile = Path.Combine(dataRoot, "index", "cache", "books", Alice + ".json");
+        await File.WriteAllTextAsync(cacheFile, broken);
+
+        var report = (await generator.GenerateAsync(Alice, force: false, CancellationToken.None)).Single();
+
+        report.Entry.ShouldBe(EntrySource.Generated);
+        report.Cached.ShouldBe(12);
+        System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(cacheFile)).RootElement.GetProperty("summary").GetString().ShouldNotBeNull().ShouldStartWith("Entry for Alice");
+        (await generator.GenerateAsync(Alice, force: false, CancellationToken.None)).Single().Entry.ShouldBe(EntrySource.Cached);
+        Directory.GetFiles(Path.Combine(dataRoot, "index"), "*.tmp", SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Refuses_clearly_when_no_summary_endpoint_is_configured()
     {
         var generator = new IndexGenerator(store, chat, Embedder(),

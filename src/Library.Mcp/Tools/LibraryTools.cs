@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Core.Search;
+using Library.Infrastructure;
 using Library.Infrastructure.Search;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -48,7 +49,10 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         {
             outcome = await Domain(() => search.SearchWithBooksAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
         }
-        catch (Exception ex) when (parsed != SearchMode.Lexical && (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)))
+        catch (Exception ex) when (parsed != SearchMode.Lexical
+            && (ex is HttpRequestException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                || ServiceOutage.Identify(ex, cancellationToken) == ServiceOutage.ModelServer))
         {
             // Only the embedding call is left to fail this way: the reranker already falls back inside SearchService.
             throw new McpException("The embedding server is unavailable, so dense and hybrid search cannot run right now. Retry with mode = \"lexical\", which needs no model.", ex);
@@ -95,14 +99,14 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         CancellationToken cancellationToken = default)
     {
         var books = await store.ListBooksAsync(string.IsNullOrWhiteSpace(query) ? null : query, string.IsNullOrWhiteSpace(tag) ? null : tag, cancellationToken).ConfigureAwait(false);
-        var summaries = new List<BookSummary>(books.Count);
-        foreach (var b in books)
-        {
-            var toc = await store.GetTocAsync(b.Slug, cancellationToken).ConfigureAwait(false);
-            summaries.Add(new BookSummary(b.Slug, b.Title, b.Authors, b.Year, b.Language, b.Tags, b.Summary, toc.Count(c => !c.Skip), b.IndexedAt));
-        }
-
-        return summaries;
+        // One query for the chapters of every book: a table of contents per book was a query per book on each call.
+        var chapters = (await store.GetChapterSizesAsync(cancellationToken).ConfigureAwait(false))
+            .Where(c => !c.Skip)
+            .GroupBy(c => c.Slug, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        return books
+            .Select(b => new BookSummary(b.Slug, b.Title, b.Authors, b.Year, b.Language, b.Tags, b.Summary, chapters.GetValueOrDefault(b.Slug), b.IndexedAt))
+            .ToList();
     }
 
     /// <summary>Unknown slug or chapter: the message already names the nearest slugs or the valid chapter range.</summary>

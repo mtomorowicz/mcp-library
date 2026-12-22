@@ -50,11 +50,15 @@ public sealed partial class SearchService(
             try
             {
                 var scores = await reranker.RerankAsync(request.Query, documents, cancellationToken).ConfigureAwait(false);
-                ranked = scores.Select(s => (chunks[s.Index], s.Score));
+                ranked = scores.Select(s => (chunks[s.Index], s.Score)).ToList();
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or ArgumentOutOfRangeException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                || ServiceOutage.Identify(ex, cancellationToken) == ServiceOutage.ModelServer)
             {
-                // A restarting reranker must not turn retrieved candidates into an error; the fused order is a usable answer.
+                // A restarting reranker must not turn retrieved candidates into an error; the fused order is a usable
+                // answer. One that hangs ends as a timeout or an open circuit from the resilience handler, which are
+                // neither HTTP errors nor cancellations.
                 Log.RerankUnavailable(logger, ex);
             }
         }

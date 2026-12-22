@@ -1,5 +1,6 @@
 using Library.Core.Chunking;
 using Library.Core.Model;
+using Library.Core.Text;
 using Library.Infrastructure.Configuration;
 using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Tests.Indexing;
@@ -106,11 +107,32 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
         await Should.ThrowAsync<ArgumentException>(() => backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "q", null, SearchMode.Hybrid, CancellationToken.None));
     }
 
-    private async Task<int> Seed(string slug, string title, string[] texts)
+    [Fact]
+    public async Task Lexical_parses_the_query_in_the_language_of_each_book()
     {
-        var bookId = await store.UpsertBookAsync(new BookMetadata(slug, title, ["Someone"], 2024, "en", null, slug + ".epub", "sha-" + slug), CancellationToken.None);
+        var polish = await Seed("search-polish", "Polska", ["Procesy uczenia sieci neuronowych wymagają danych.", "Zupełnie inny akapit o pogodzie."], "pl");
+        var german = await Seed("search-german", "Deutsch", ["Die Häuser der alten Städte stehen dicht.", "Ein anderer Absatz über das Wetter."], "de");
+
+        // Stemmed as English these become "procesi" and "häusern", which no Polish or German chunk holds.
+        (await Lexical("procesy", polish)).ShouldHaveSingleItem().ShouldContain("Procesy uczenia");
+        (await Lexical("Häusern", german)).ShouldHaveSingleItem().ShouldContain("Häuser der alten");
+        (await Lexical("sieci neuronowych danych", polish)).ShouldHaveSingleItem().ShouldContain("sieci neuronowych");
+
+        // English books keep their stemmer, and one query reaches every language at once.
+        (await Lexical("painting", alphaId)).ShouldHaveSingleItem().ShouldContain("painted overnight");
+        (await Lexical("zebra", alphaId, betaId, polish, german)).Count.ShouldBe(2);
+        (await Lexical("wall procesy", alphaId, polish)).Count.ShouldBe(2);
+
+        async Task<List<string>> Lexical(string query, params int[] books) =>
+            (await backend.LoadChunksAsync((await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, query, books, SearchMode.Lexical, CancellationToken.None)).Lexical, CancellationToken.None))
+                .Select(c => c.Content).ToList();
+    }
+
+    private async Task<int> Seed(string slug, string title, string[] texts, string language = "en")
+    {
+        var bookId = await store.UpsertBookAsync(new BookMetadata(slug, title, ["Someone"], 2024, language, null, slug + ".epub", "sha-" + slug), CancellationToken.None);
         var chunks = texts.Select((text, i) => Embed(slug, 1, i, text)).ToList();
-        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1 Only chapter", slug + "/01.md", 300, false), chunks, "english", CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 1, "1 Only chapter", slug + "/01.md", 300, false), chunks, TextSearchConfig.For(language), CancellationToken.None);
         return bookId;
     }
 

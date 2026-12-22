@@ -45,10 +45,23 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
         /// <summary>A query carrying this marker simulates an unreachable embedding server.</summary>
         public const string Outage = "[[embed-outage]]";
 
-        public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
-            texts.Any(t => t.Contains(Outage, StringComparison.Ordinal))
-                ? Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new HttpRequestException("connection refused"))
-                : Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList());
+        /// <summary>A server that accepts the connection and never answers: the resilience handler gives up with its own exception.</summary>
+        public const string Hang = "[[embed-hang]]";
+
+        /// <summary>After enough failures the handler stops calling the server at all.</summary>
+        public const string OpenCircuit = "[[embed-open-circuit]]";
+
+        public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        {
+            Exception? failure =
+                texts.Any(t => t.Contains(Outage, StringComparison.Ordinal)) ? new HttpRequestException("connection refused")
+                : texts.Any(t => t.Contains(Hang, StringComparison.Ordinal)) ? new Polly.Timeout.TimeoutRejectedException("The operation didn't complete within the allowed timeout of '00:00:10'.")
+                : texts.Any(t => t.Contains(OpenCircuit, StringComparison.Ordinal)) ? new Polly.CircuitBreaker.BrokenCircuitException("The circuit is now open and is not allowing calls.")
+                : null;
+            return failure is null
+                ? Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList())
+                : Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(failure);
+        }
 
         private ReadOnlyMemory<float> Embed(string text)
         {

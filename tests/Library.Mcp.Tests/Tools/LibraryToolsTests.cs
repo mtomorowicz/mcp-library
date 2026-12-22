@@ -90,10 +90,13 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         text.ShouldContain(Alice);
     }
 
-    [Fact]
-    public async Task Search_explains_an_embedding_outage_and_points_at_lexical_mode_which_still_works()
+    [Theory]
+    [InlineData(LibraryMcpFactory.HashedEmbeddingClient.Outage)]
+    [InlineData(LibraryMcpFactory.HashedEmbeddingClient.Hang)]
+    [InlineData(LibraryMcpFactory.HashedEmbeddingClient.OpenCircuit)]
+    public async Task Search_explains_an_embedding_outage_and_points_at_lexical_mode_which_still_works(string outage)
     {
-        var query = "rabbit hole " + LibraryMcpFactory.HashedEmbeddingClient.Outage;
+        var query = "rabbit hole " + outage;
 
         var hybrid = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query });
         hybrid.IsError.ShouldBe(true);
@@ -184,9 +187,13 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(indexFile)!);
-            await File.WriteAllTextAsync(indexFile, "# Generated index\n\nsummaries here\n");
-            var generated = await server.Client.ReadResourceAsync("library://index");
-            generated.Contents.OfType<TextResourceContents>().Single().Text.ShouldStartWith("# Generated index");
+            await File.WriteAllTextAsync(indexFile, "# Generated index\n\n<!-- generated earlier; 2 books -->\n\n- flatland [maths] \u2014 A square meets a sphere.\n- removed-since \u2014 A book taken off the shelf.\n");
+            var generated = (await server.Client.ReadResourceAsync("library://index")).Contents.OfType<TextResourceContents>().Single().Text;
+            generated.ShouldStartWith("# Generated index\n\n<!-- generated earlier; 2 books -->\n\n- flatland [maths] \u2014 A square meets a sphere.\n");
+
+            // The file is as old as its last generate-index run: a book indexed since is listed, one removed since is not.
+            generated.ShouldContain("- " + Alice + " \u2014 Alice's Adventures in Wonderland");
+            generated.ShouldNotContain("removed-since");
         }
         finally
         {
