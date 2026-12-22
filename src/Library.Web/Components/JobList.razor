@@ -11,6 +11,11 @@ else if (!workerUp)
     <p class="banner bad" role="alert">The service that adds books, library-worker, is not running. Jobs wait until it is.</p>
 }
 
+@if (queueError is not null)
+{
+    <p class="banner bad" role="alert">@queueError</p>
+}
+
 @if (jobs.Count == 0)
 {
     <p class="card hint">Nothing has been added or removed here yet.</p>
@@ -92,29 +97,59 @@ else if (!workerUp)
                 }
             }
         </ul>
-        @if (JobSteps.Retry(job) is { } payload && !(payload.Files ?? []).Any(f => JobSteps.TakenUpAgain(job, f, jobs)))
+        @if (JobSteps.Retry(job, jobs) is { } payload)
         {
-            <button @onclick="() => QueueAsync(job.Kind, payload)">Try again</button>
+            <button disabled="@queueing" @onclick="() => QueueAsync(job.Kind, payload)">Try again</button>
         }
     </section>
 }
 
+@if (jobs.Count == shown)
+{
+    <button class="quiet" data-older @onclick="ShowOlderAsync">Show older jobs</button>
+}
+
 @code {
+    private const int Page = 20;
+
     private IReadOnlyList<IngestJob> jobs = [];
     private bool workerUp = true;
+    private int shown = Page;
+    private string? queueError;
+    private bool queueing;
 
     protected override TimeSpan Interval => TimeSpan.FromSeconds(1.5);
 
     protected override async Task ReadAsync(CancellationToken cancellationToken)
     {
-        jobs = await Jobs.ListAsync(20, cancellationToken);
+        jobs = await Jobs.ListAsync(shown, cancellationToken);
         workerUp = Status.IsUp(await Jobs.GetWorkerAsync(cancellationToken));
     }
 
     private async Task QueueAsync(IngestJobKind kind, IngestJobPayload payload)
     {
-        await Jobs.EnqueueAsync(kind, payload, default);
-        await RefreshAsync();
+        // A second click arrives while the first is still being queued.
+        if (queueing)
+        {
+            return;
+        }
+
+        queueing = true;
+        try
+        {
+            queueError = await JobSteps.QueueAsync(Jobs, kind, payload, default);
+            await RefreshAsync();
+        }
+        finally
+        {
+            queueing = false;
+        }
+    }
+
+    private Task ShowOlderAsync()
+    {
+        shown += Page;
+        return RefreshAsync();
     }
 
     private static string Tone(IngestJobStatus status) => status switch

@@ -145,6 +145,138 @@ public sealed class JobPagesTests(WebFixture web) : IAsyncLifetime
         JobSteps.Retry(Job(new IngestReport([], "The worker stopped")))!.Files.ShouldBe(["ok.epub", "bad.epub", "half.epub", "scan.pdf"]);
     }
 
+    [Fact]
+    public async Task A_removal_that_failed_can_be_tried_again_once_and_not_after_a_later_removal_of_that_book()
+    {
+        var failed = await Jobs.EnqueueAsync(IngestJobKind.Remove, new IngestJobPayload { Slug = "flatland" }, CancellationToken.None);
+        (await Jobs.ClaimAsync(CancellationToken.None))!.Id.ShouldBe(failed);
+        await Jobs.FinishAsync(failed, new IngestReport([], "the database is not available: connection refused"), CancellationToken.None);
+
+        var html = await PageAsync("/add");
+        html.ShouldContain("Remove flatland");
+        Buttons(html, failed).ShouldBe(1);
+
+        // Somebody removes the book again, by the button or from the book's page: the old report offers nothing more.
+        var again = await Jobs.EnqueueAsync(IngestJobKind.Remove, new IngestJobPayload { Slug = "flatland" }, CancellationToken.None);
+        Buttons(await PageAsync("/add"), failed).ShouldBe(0);
+        (await Jobs.ClaimAsync(CancellationToken.None))!.Id.ShouldBe(again);
+        await Jobs.FinishAsync(again, new IngestReport([new(null, IngestOutcome.Removed, "flatland")]), CancellationToken.None);
+        html = await PageAsync("/add");
+        Buttons(html, failed).ShouldBe(0);
+        Buttons(html, again).ShouldBe(0);
+
+        // The removal of another book does not count.
+        var all = await Jobs.ListAsync(10, CancellationToken.None);
+        var other = all.Single(j => j.Id == again) with { Payload = new IngestJobPayload { Slug = "another-book" } };
+        JobSteps.Retry(all.Single(j => j.Id == failed), [other]).ShouldNotBeNull().Slug.ShouldBe("flatland");
+
+        static int Buttons(string html, long job)
+        {
+            var section = html[html.IndexOf($"data-job=\"{job}\"", StringComparison.Ordinal)..];
+            section = section[..section.IndexOf("</section>", StringComparison.Ordinal)];
+            return section.Split("Try again").Length - 1;
+        }
+    }
+
+    [Fact]
+    public void Files_a_newer_job_took_up_are_not_offered_again()
+    {
+        var failed = Job(new IngestReport([new("bad.epub", IngestOutcome.Failed, null, "broken")]));
+        var retry = failed with { Id = 2, Payload = new IngestJobPayload { Files = ["bad.epub"] }, Report = null };
+        var unrelated = failed with { Id = 3, Payload = new IngestJobPayload { Files = ["new.epub"] }, Report = null };
+
+        JobSteps.Retry(failed, [failed, unrelated])!.Files.ShouldBe(["bad.epub"]);
+        JobSteps.Retry(failed, [retry, failed]).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_job_that_cannot_be_queued_says_which_service_is_down_instead_of_ending_the_page()
+    {
+        (await JobSteps.QueueAsync(new DownJobs(new Npgsql.NpgsqlException("Failed to connect to 127.0.0.1:5432")), IngestJobKind.Remove, new IngestJobPayload { Slug = "flatland" }, CancellationToken.None))
+            .ShouldBe("Not queued: the database does not answer. Try again in a moment.");
+        (await JobSteps.QueueAsync(Jobs, IngestJobKind.Remove, new IngestJobPayload { Slug = "flatland" }, CancellationToken.None)).ShouldBeNull();
+        (await Jobs.ListAsync(10, CancellationToken.None)).ShouldHaveSingleItem().Payload.Slug.ShouldBe("flatland");
+
+        // An error that is not an outage is a defect and must stay loud.
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            JobSteps.QueueAsync(new DownJobs(new InvalidOperationException("bug")), IngestJobKind.Remove, new IngestJobPayload { Slug = "flatland" }, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Jobs_beyond_the_newest_twenty_are_offered_and_the_page_has_a_place_to_say_it_broke()
+    {
+        (await PageAsync("/add")).ShouldNotContain("Show older jobs");
+        for (var i = 0; i < 20; i++)
+        {
+            await FinishedAsync(new IngestBookReport($"book-{i}.epub", IngestOutcome.Added, $"book-{i}"));
+        }
+
+        var html = await PageAsync("/add");
+        html.ShouldContain("Show older jobs");
+        html.Split("data-job=").Length.ShouldBe(21);
+        html.ShouldContain("id=\"blazor-error-ui\"");
+    }
+
+    [Fact]
+    public async Task A_page_left_while_it_was_reading_ends_quietly()
+    {
+        var page = new SlowPage();
+        var reading = page.Refresh();
+        page.Dispose();
+        page.Release.SetResult();
+
+        await reading;
+        await page.Refresh();
+        page.Readings.ShouldBe(2);
+    }
+
+    private sealed class SlowPage : PollingComponent
+    {
+        public TaskCompletionSource Release { get; } = new();
+
+        public int Readings { get; private set; }
+
+        protected override TimeSpan Interval => TimeSpan.FromHours(1);
+
+        public Task Refresh() => RefreshAsync();
+
+        protected override async Task ReadAsync(CancellationToken cancellationToken)
+        {
+            Readings++;
+            await Release.Task;
+
+            // What Npgsql does with a cancelled query is not always an OperationCanceledException.
+            throw cancellationToken.IsCancellationRequested ? new IOException("The connection was closed") : new InvalidOperationException("not left");
+        }
+    }
+
+    private sealed class DownJobs(Exception failure) : IIngestJobs
+    {
+        public Task<long> EnqueueAsync(IngestJobKind kind, IngestJobPayload payload, CancellationToken cancellationToken) => Task.FromException<long>(failure);
+
+        public Task<IngestJob?> ClaimAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task BeatAsync(long id, IngestProgress? progress, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task FinishAsync(long id, IngestReport report, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task ReleaseAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<long>> FailStaleAsync(TimeSpan olderThan, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IngestJob?> GetAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IngestJob?> GetRunningAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<IngestJob>> ListAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<int> CountQueuedAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task BeatWorkerAsync(string version, bool starting, HardwareReport hardware, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IngestWorkerStatus?> GetWorkerAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private static IngestJob Job(IngestReport? report) => new(
         1, IngestJobKind.Add, IngestJobStatus.Partial, new IngestJobPayload { Files = ["ok.epub", "bad.epub", "half.epub", "scan.pdf"] },
         DateTimeOffset.UnixEpoch, null, null, null, null, report);

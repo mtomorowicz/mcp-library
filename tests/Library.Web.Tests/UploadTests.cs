@@ -95,6 +95,21 @@ public sealed class UploadTests(WebFixture web) : IAsyncLifetime
         twice.Files.Count(f => f.StoredAs is not null).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task A_file_that_cannot_be_put_in_raw_is_reported_and_the_rest_of_the_batch_is_still_queued()
+    {
+        // A folder of that name: it is not a file that is "already there", and nothing can be moved onto it.
+        Directory.CreateDirectory(Path.Combine(Raw, "blocked.pdf"));
+
+        var result = await UploadAsync(("first.pdf", Pdf), ("blocked.pdf", Pdf), ("last.pdf", Pdf));
+
+        result.Files.Select(f => f.StoredAs).ShouldBe(["first.pdf", null, "last.pdf"]);
+        result.Files[1].Error.ShouldNotBeNull().ShouldStartWith("Could not be stored");
+        (await Jobs.GetAsync(result.Job!.Value, CancellationToken.None))!.Payload.Files.ShouldBe(["first.pdf", "last.pdf"]);
+        InRaw().ShouldBe(["first.pdf", "last.pdf"]);
+        Directory.GetDirectories(Path.Combine(Raw, ".incoming")).ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("../../evil.pdf", "evil.pdf")]
     [InlineData("..\\..\\evil.pdf", "evil.pdf")]

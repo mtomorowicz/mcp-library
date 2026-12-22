@@ -25,6 +25,8 @@ internal sealed partial class UploadStore(IOptions<LibraryOptions> library, IOpt
 
     private int MaxMb => web.Value.MaxUploadMb;
 
+    private ILogger Logger => logger;
+
     public Batch Open()
     {
         Directory.CreateDirectory(Incoming);
@@ -95,8 +97,17 @@ internal sealed partial class UploadStore(IOptions<LibraryOptions> library, IOpt
                     continue;
                 }
 
-                File.Move(part, path, overwrite: false);
-                files.Add(new UploadedFile(name, target, null));
+                try
+                {
+                    File.Move(part, path, overwrite: false);
+                    files.Add(new UploadedFile(name, target, null));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // One file that cannot be placed must not leave the ones before it in raw/ without a job.
+                    Log.NotStored(store.Logger, ex, target);
+                    files.Add(new UploadedFile(name, null, $"Could not be stored as {target}. The server log has the reason."));
+                }
             }
 
             return files;
@@ -116,6 +127,9 @@ internal sealed partial class UploadStore(IOptions<LibraryOptions> library, IOpt
 
     private static partial class Log
     {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "The upload {Name} could not be moved to raw/")]
+        public static partial void NotStored(ILogger logger, Exception exception, string name);
+
         [LoggerMessage(Level = LogLevel.Information, Message = "Deleted the abandoned upload {Folder}")]
         public static partial void Cleaned(ILogger logger, string folder);
     }

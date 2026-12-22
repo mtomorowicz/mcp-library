@@ -26,6 +26,11 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - `generate-index --book`, and so every `add`, no longer reads the whole shelf and asks the model for the missing summaries of every other book. The other books' lines come from the database.
 - A summary cache file cut short by a crash no longer stops `generate-index` for good; it is written again, and cache files are replaced in one step.
 - An upload that claims to be an EPUB cannot make the server unpack gigabytes to find out: the check reads the first bytes of the `mimetype` entry only.
+- Web UI: while the database is older than the release, the Status page keeps its styles, scripts and chart. They were refused together with the pages that need the database, so the one page that explains the wait came up bare.
+- Web UI: "Try again" under a removal that failed goes away once the book was removed by a later job. It stayed for good, and pressing it later removed whatever had been added under that name since.
+- Web UI: when a job cannot be queued because the database is down, the Add books page says so. The page used to stop answering without a word; any page that does stop after an error now says that and offers a reload.
+- Web UI: jobs older than the newest twenty can be reached with "Show older jobs", and with them the files that still wait for their details.
+- Web UI: a file of an upload that cannot be put in `raw/` is reported next to its name. The whole upload failed, and the files before it stayed in `raw/` with no job to add them.
 
 ### Changed
 
