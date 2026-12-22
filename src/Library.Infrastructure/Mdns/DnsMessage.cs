@@ -21,6 +21,9 @@ internal static class DnsMessage
     private const ushort TopBit = 0x8000; // "unicast response, please" in a question, "flush your cache" in a record
     private const int HeaderLength = 12;
     private const int MaxPointerJumps = 16;
+    private const int MaxNameLength = 253; // as text; 255 bytes on the wire with the first length and the root (RFC 1035, 2.3.4)
+    private const int MinQuestionLength = 5; // the root name, type and class
+    private const int MinRecordLength = 11; // the root name, type, class, TTL and data length
 
     public sealed record Question(string Name, ushort Type, ushort Class, bool UnicastResponse);
 
@@ -41,6 +44,13 @@ internal static class DnsMessage
         int questionCount = BinaryPrimitives.ReadUInt16BigEndian(datagram[4..]);
         int answerCount = BinaryPrimitives.ReadUInt16BigEndian(datagram[6..]);
         var offset = HeaderLength;
+
+        // The counts are the sender's word. Twelve bytes that announce 65,535 questions and as many answers must not
+        // reserve room for them.
+        if (questionCount * MinQuestionLength + answerCount * MinRecordLength > datagram.Length - HeaderLength)
+        {
+            return false;
+        }
 
         var questions = new List<Question>(questionCount);
         for (var i = 0; i < questionCount; i++)
@@ -205,6 +215,14 @@ internal static class DnsMessage
             }
 
             if ((length & 0xC0) != 0 || position + 1 + length > datagram.Length)
+            {
+                name = "";
+                return false;
+            }
+
+            // Without the limit a few pointers into one long run of labels make every record of a datagram carry a
+            // name as long as the datagram itself.
+            if (labels.Length + (labels.Length > 0 ? 1 : 0) + length > MaxNameLength)
             {
                 name = "";
                 return false;

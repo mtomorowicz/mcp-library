@@ -114,19 +114,98 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
         }
     }
 
-    /// <summary>The host's IPv4 interfaces, each joined to the mDNS group.</summary>
-    private sealed class Interfaces(Socket socket, ILogger logger)
+    /// <summary>
+    /// Which interfaces are in the mDNS group. The kernel forgets a membership with the interface it was made on, so
+    /// one that went away is forgotten here too: remembered by its address alone, an interface that came back with
+    /// the address it had would never be joined again and the name would go quiet on that network.
+    /// </summary>
+    internal sealed class Memberships(Func<MdnsInterface, bool> join)
     {
-        private readonly HashSet<IPAddress> joined = [];
+        private readonly HashSet<(int Index, IPAddress Address)> joined = [];
 
-        public List<Entry> Entries { get; private set; } = [];
+        /// <returns>The interfaces joined by this call.</returns>
+        public List<MdnsInterface> Update(IReadOnlyList<MdnsInterface> present)
+        {
+            joined.IntersectWith(present.Select(e => (e.Index, e.Address)));
+            var fresh = new List<MdnsInterface>();
+            foreach (var entry in present)
+            {
+                if (!joined.Contains((entry.Index, entry.Address)) && join(entry))
+                {
+                    joined.Add((entry.Index, entry.Address));
+                    fresh.Add(entry);
+                }
+            }
 
-        public sealed record Entry(int Index, string Name, IPAddress Address, IPAddress? Mask);
+            return fresh;
+        }
+    }
+
+    internal sealed record MdnsInterface(int Index, string Name, IPAddress Address, IPAddress? Mask)
+    {
+        public bool OnSameNetwork(IPAddress remote)
+        {
+            if (Mask is null || remote.AddressFamily != AddressFamily.InterNetwork)
+            {
+                return false;
+            }
+
+            Span<byte> own = stackalloc byte[4];
+            Span<byte> mask = stackalloc byte[4];
+            Span<byte> other = stackalloc byte[4];
+            Address.TryWriteBytes(own, out _);
+            Mask.TryWriteBytes(mask, out _);
+            remote.TryWriteBytes(other, out _);
+            for (var i = 0; i < 4; i++)
+            {
+                if ((own[i] & mask[i]) != (other[i] & mask[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// A query that came by multicast is from this link by nature. One sent straight to this host is answered only
+    /// when it comes from the host itself or from a network an interface is on (RFC 6762, 11): otherwise anybody who
+    /// can reach the port could have an answer sent to an address of their choosing.
+    /// </summary>
+    internal static bool FromThisLink(IPAddress source, bool viaMulticast, IReadOnlyList<MdnsInterface> interfaces) =>
+        viaMulticast || IPAddress.IsLoopback(source) || interfaces.Any(e => e.OnSameNetwork(source));
+
+    /// <summary>The host's IPv4 interfaces, each joined to the mDNS group.</summary>
+    private sealed class Interfaces
+    {
+        private readonly Memberships memberships;
+
+        public Interfaces(Socket socket, ILogger logger) => memberships = new Memberships(entry =>
+        {
+            try
+            {
+                socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(Group, entry.Address));
+                return true;
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
+            {
+                // The address left and came back while its interface stayed: the kernel still has the membership.
+                return true;
+            }
+            catch (SocketException ex)
+            {
+                Log.JoinFailed(logger, entry.Name, entry.Address, ex.Message);
+                return false;
+            }
+        });
+
+        public List<MdnsInterface> Entries { get; private set; } = [];
 
         /// <returns>The interfaces that are new since the last look and now listen.</returns>
-        public List<Entry> Refresh()
+        public List<MdnsInterface> Refresh()
         {
-            var entries = new List<Entry>();
+            var entries = new List<MdnsInterface>();
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback || !nic.SupportsMulticast)
@@ -149,62 +228,24 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
                 {
                     if (unicast.Address.AddressFamily == AddressFamily.InterNetwork)
                     {
-                        entries.Add(new Entry(index, nic.Name, unicast.Address, unicast.IPv4Mask));
+                        entries.Add(new MdnsInterface(index, nic.Name, unicast.Address, unicast.IPv4Mask));
                     }
                 }
             }
 
-            var fresh = new List<Entry>();
-            foreach (var entry in entries.Where(e => !joined.Contains(e.Address)))
-            {
-                try
-                {
-                    socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(Group, entry.Address));
-                    joined.Add(entry.Address);
-                    fresh.Add(entry);
-                }
-                catch (SocketException ex)
-                {
-                    Log.JoinFailed(logger, entry.Name, entry.Address, ex.Message);
-                }
-            }
-
+            var fresh = memberships.Update(entries);
             Entries = entries;
             return fresh;
         }
 
         /// <summary>The address that reaches the querier: on its own network first, then the interface the query came in on.</summary>
-        public Entry? ForQuerier(IPAddress remote, int arrivalInterface)
+        public MdnsInterface? ForQuerier(IPAddress remote, int arrivalInterface)
         {
             var entries = Entries;
-            return entries.Find(e => SameNetwork(e, remote)) ?? entries.Find(e => e.Index == arrivalInterface) ?? (entries.Count > 0 ? entries[0] : null);
+            return entries.Find(e => e.OnSameNetwork(remote)) ?? entries.Find(e => e.Index == arrivalInterface) ?? (entries.Count > 0 ? entries[0] : null);
         }
 
         public bool Owns(IPAddress address) => Entries.Exists(e => e.Address.Equals(address));
-
-        private static bool SameNetwork(Entry entry, IPAddress remote)
-        {
-            if (entry.Mask is null || remote.AddressFamily != AddressFamily.InterNetwork)
-            {
-                return false;
-            }
-
-            Span<byte> own = stackalloc byte[4];
-            Span<byte> mask = stackalloc byte[4];
-            Span<byte> other = stackalloc byte[4];
-            entry.Address.TryWriteBytes(own, out _);
-            entry.Mask.TryWriteBytes(mask, out _);
-            remote.TryWriteBytes(other, out _);
-            for (var i = 0; i < 4; i++)
-            {
-                if ((own[i] & mask[i]) != (other[i] & mask[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
     }
 
     private sealed class Session(Socket socket, Interfaces lan, string name, IPAddress? fixedAddress, ILogger logger, TimeProvider clock) : IDisposable
@@ -274,7 +315,8 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
 
                 if (received.RemoteEndPoint is IPEndPoint remote)
                 {
-                    await HandleAsync(buffer.AsMemory(0, received.ReceivedBytes), remote, received.PacketInformation.Interface, cancellationToken).ConfigureAwait(false);
+                    var viaMulticast = Group.Equals(received.PacketInformation.Address);
+                    await HandleAsync(buffer.AsMemory(0, received.ReceivedBytes), remote, received.PacketInformation.Interface, viaMulticast, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -302,13 +344,13 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
             }
         }
 
-        private Task AnnounceOnAsync(Interfaces.Entry entry, uint ttl, CancellationToken cancellationToken)
+        private Task AnnounceOnAsync(MdnsInterface entry, uint ttl, CancellationToken cancellationToken)
         {
             var address = fixedAddress ?? entry.Address;
             return MulticastAsync([DnsMessage.ARecord(name, address, ttl, cacheFlush: true), DnsMessage.NsecRecord(name, ttl, cacheFlush: true)], entry, rateLimited: false, cancellationToken);
         }
 
-        private async Task HandleAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, int arrivalInterface, CancellationToken cancellationToken)
+        private async Task HandleAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, int arrivalInterface, bool viaMulticast, CancellationToken cancellationToken)
         {
             if (!DnsMessage.TryParse(datagram.Span, out var message))
             {
@@ -318,6 +360,12 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
             if (message.IsResponse)
             {
                 NoteOtherAnswers(message, remote);
+                return;
+            }
+
+            if (!FromThisLink(remote.Address, viaMulticast, lan.Entries))
+            {
+                Log.NotFromThisLink(logger, remote);
                 return;
             }
 
@@ -436,7 +484,7 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
             }
         }
 
-        private async Task MulticastDatagramAsync(byte[] datagram, Interfaces.Entry entry, CancellationToken cancellationToken)
+        private async Task MulticastDatagramAsync(byte[] datagram, MdnsInterface entry, CancellationToken cancellationToken)
         {
             await sending.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -455,7 +503,7 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
         }
 
         /// <summary>Sends records on one interface; a rate-limited record is left out while its last copy on that interface is under a second old (RFC 6762, 6).</summary>
-        private async Task MulticastAsync(IReadOnlyList<DnsMessage.Record> records, Interfaces.Entry entry, bool rateLimited, CancellationToken cancellationToken)
+        private async Task MulticastAsync(IReadOnlyList<DnsMessage.Record> records, MdnsInterface entry, bool rateLimited, CancellationToken cancellationToken)
         {
             await sending.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -502,6 +550,9 @@ public sealed partial class MdnsResponder(IOptions<MdnsOptions> options, ILogger
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Receive failed: {Error}")]
         public static partial void ReceiveFailed(ILogger logger, string error);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "{Remote} asked from another network without multicast; not answered")]
+        public static partial void NotFromThisLink(ILogger logger, IPEndPoint remote);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "No address to answer {Remote} with")]
         public static partial void NoAddress(ILogger logger, IPEndPoint remote);

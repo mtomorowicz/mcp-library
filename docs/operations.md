@@ -42,6 +42,7 @@ Every long-running service has the `unless-stopped` restart policy, so with Dock
 
 - **The name** is one label and `.local`, such as `mcp-library.local`; mDNS is for no other domain. Another name goes into `LIBRARY_HOSTNAME`, or `init --hostname`. With a name of another shape, such as one from your own DNS, the service announces nothing, says so in `docker compose logs library-mdns`, and waits; take the file out of `COMPOSE_FILE` then.
 - **The address in the answer** is the host's own address on the asking computer's network, so a server with several interfaces gives each computer the one that reaches it. An IPv4 `BIND_ADDRESS` other than `0.0.0.0` is answered instead, on every interface; an IPv6 one is ignored here, with a line in the log. IPv4 only: the answer says that there is no IPv6 address, so nobody waits for one.
+- **Who gets an answer.** Every query sent to the mDNS group, which never leaves the local network. A query sent straight to the host is answered only when it comes from the host itself or from a network one of its interfaces is on.
 - **The firewall** of the host has to let UDP port 5353 in; nothing answers through one that drops it.
 - **Beside the host's own responder.** `avahi-daemon` or systemd-resolved can keep running: both share the port, and the host keeps its own `<hostname>.local`.
 - **Two machines with the same name** both answer, and `library-mdns` logs a warning that names the other one. Give one of them another name.

@@ -75,6 +75,38 @@ public sealed class DnsMessageTests
     [InlineData(new byte[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0xC0, 12, 0, 1, 0, 1 })]
     public void A_cut_or_looping_datagram_is_not_a_message(byte[] bytes) => DnsMessage.TryParse(bytes, out _).ShouldBeFalse();
 
+    [Theory]
+    [InlineData(65535, 0)]
+    [InlineData(0, 65535)]
+    [InlineData(3, 0)]
+    [InlineData(0, 2)]
+    public void Counts_the_datagram_has_no_room_for_are_refused_before_anything_is_reserved(int questions, int answers)
+    {
+        // Twelve bytes of header and twelve of body: room for two questions or one record at the very least.
+        var bytes = new byte[24];
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(4), (ushort)questions);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(6), (ushort)answers);
+
+        DnsMessage.TryParse(bytes, out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_name_is_at_most_255_bytes_however_it_is_put_together()
+    {
+        var longest = string.Join('.', new string('a', 63), new string('b', 63), new string('c', 63), new string('d', 61));
+        DnsMessage.TryParse(DnsMessage.Query(longest, DnsMessage.TypeA, false), out var message).ShouldBeTrue();
+        message!.Questions.Single().Name.ShouldBe(longest);
+
+        var tooLong = string.Join('.', new string('a', 63), new string('b', 63), new string('c', 63), new string('d', 62));
+        DnsMessage.TryParse(DnsMessage.Query(tooLong, DnsMessage.TypeA, false), out _).ShouldBeFalse();
+
+        // Four labels of 63 bytes that end in a pointer back to their own start: sixteen laps would make a name of
+        // four thousand bytes, and one such name for each record of a datagram.
+        var lap = Enumerable.Range(0, 4).SelectMany(_ => new byte[] { 63 }.Concat(Enumerable.Repeat((byte)'x', 63))).ToArray();
+        byte[] bomb = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, .. lap, 0xC0, 12, 0, 1, 0, 1];
+        DnsMessage.TryParse(bomb, out _).ShouldBeFalse();
+    }
+
     [Fact]
     public void Names_match_without_case_or_the_trailing_dot()
     {

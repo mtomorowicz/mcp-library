@@ -32,6 +32,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - Web UI: jobs older than the newest twenty can be reached with "Show older jobs", and with them the files that still wait for their details.
 - Backups: the newest three dumps stay whatever their age (`BACKUP_KEEP_MIN`), and a dump less than half the size of an earlier one deletes nothing and logs a warning. Deleting by age alone could leave a single dump after a month off, and replaced every real dump with an empty one within two weeks of a database losing its books.
 - Backups: a failed dump is tried again every 30 minutes (`BACKUP_RETRY_MINUTES`) instead of the next night, the service stops at once when asked to and takes its half-written file along, and a file left by a killed run is removed.
+- The name on the network comes back after an interface does. When a network interface went away and returned with the address it had, `library-mdns` did not listen on it again, and `mcp-library.local` stopped resolving on that network until the service was restarted.
+- `library-mdns` answers a query that was sent straight to the host only from the host itself or one of its networks, and refuses packets that claim more records or longer names than they can hold. Until now anybody who could reach UDP port 5353 got an answer sent to whatever address the query named, and one small packet could make the service build megabytes of text.
 - Grafana listens on `BIND_ADDRESS` like the other services. With `docker-compose.observability.yml` it was open on every interface whatever that setting said.
 - Web UI: a file of an upload that cannot be put in `raw/` is reported next to its name. The whole upload failed, and the files before it stayed in `raw/` with no job to add them.
 
