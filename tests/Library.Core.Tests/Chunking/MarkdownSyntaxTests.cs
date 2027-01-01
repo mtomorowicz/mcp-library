@@ -69,6 +69,25 @@ public sealed class MarkdownSyntaxTests
         MarkdownFence.IsFenceLine(line).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("```js\n/**\n * ```js\n * foo();\n * ```\n */\nfunction foo() {}\n```", 6)]
+    [InlineData("```python\ndef f():\n    \"\"\"\n    ```python\n    f()\n    ```\n    \"\"\"\n```", 6)]
+    [InlineData("```diff\n- ```\n+ ```\n context\n```", 3)]
+    [InlineData("```text\n> ```\n> quoted\n> ```\n```", 3)]
+    [InlineData("1. ```\n   code\n   > ```\n   more\n   ```", 3)]
+    public void A_fence_the_code_itself_shows_does_not_close_the_block(string markdown, int codeLines)
+    {
+        var fence = default(MarkdownFence);
+        var code = 0;
+        foreach (var line in markdown.Split('\n'))
+        {
+            code += !fence.Read(line) && fence.IsOpen ? 1 : 0;
+        }
+
+        code.ShouldBe(codeLines);
+        fence.IsOpen.ShouldBeFalse();
+    }
+
     [Fact]
     public void A_block_inside_a_list_or_a_quotation_opens_and_closes_like_any_other()
     {

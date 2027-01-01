@@ -1,0 +1,50 @@
+using Library.Infrastructure.Conversion;
+using Library.Infrastructure.Conversion.Epub;
+
+namespace Library.Infrastructure.Tests.Conversion;
+
+// The end-to-end tests of these protections need pandoc, and CI does not run them; these need nothing.
+public sealed class EpubConverterGuardsTests : IDisposable
+{
+    private readonly string root = Directory.CreateTempSubdirectory("epub-guards-").FullName;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    [Fact]
+    public void Pandoc_is_run_so_that_it_reads_the_page_and_nothing_else()
+    {
+        var arguments = EpubConverter.PandocArguments("page.xhtml");
+
+        arguments[0].ShouldBe("--sandbox");
+        arguments[^1].ShouldBe("page.xhtml");
+        arguments.ShouldNotContain(argument => argument.StartsWith("--extract-media", StringComparison.Ordinal));
+        arguments.ShouldContain("gfm-raw_html");
+    }
+
+    [Theory]
+    [InlineData("../images/dot.png", true)]
+    [InlineData("../images/../images/dot.png", true)]
+    [InlineData("../../outside/secret.png", false)]
+    [InlineData("..\\..\\outside\\secret.png", false)]
+    [InlineData("../images/missing.png", false)]
+    public void Only_a_file_of_the_unpacked_book_is_a_picture_of_it(string source, bool found)
+    {
+        var scratch = Directory.CreateDirectory(Path.Combine(root, "book")).FullName;
+        Directory.CreateDirectory(Path.Combine(scratch, "text"));
+        Directory.CreateDirectory(Path.Combine(scratch, "images"));
+        Directory.CreateDirectory(Path.Combine(root, "outside"));
+        File.WriteAllText(Path.Combine(scratch, "images", "dot.png"), "dot");
+        File.WriteAllText(Path.Combine(root, "outside", "secret.png"), "the-secret");
+
+        (EpubConverter.PictureFile(scratch, "text", source) is not null).ShouldBe(found);
+        EpubConverter.PictureFile(scratch, "text", Path.Combine(root, "outside", "secret.png")).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_book_that_takes_longer_than_its_time_is_given_up()
+    {
+        new ConversionDeadline(TimeSpan.FromMinutes(5)).Check();
+
+        Should.Throw<InvalidDataException>(() => new ConversionDeadline(TimeSpan.FromTicks(-1)).Check()).Message.ShouldContain("longer than");
+    }
+}

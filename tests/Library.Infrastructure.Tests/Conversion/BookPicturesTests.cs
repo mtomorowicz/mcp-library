@@ -1,3 +1,4 @@
+using System.Text;
 using Library.Infrastructure.Conversion.Epub;
 
 namespace Library.Infrastructure.Tests.Conversion;
@@ -53,9 +54,37 @@ public sealed class BookPicturesTests : IDisposable
     [InlineData("- a\n  - b\n\n    ```\n    x = 1\n    ![in code](http://example.org/x.png)\n    ```")]
     [InlineData("1. ```\n   ![in code](http://example.org/x.png)\n   ```")]
     [InlineData("> ```\n> ![in code](http://example.org/x.png)\n> ```")]
+    [InlineData("A path C:\\\\`![x](y.png)` in code behind a backslash that is itself escaped.")]
+    [InlineData("Escaped: \\![not a picture](http://example.org/x.png) is text.")]
+    [InlineData("```js\n/**\n * ```js\n * ![in code](http://example.org/x.png)\n * ```\n */\n```")]
     public void The_rest_stays_as_written(string markdown)
     {
         new BookPictures(root).Settle(markdown).ShouldBe(markdown);
+    }
+
+    [Theory]
+    [InlineData("![a](http://e.example/x.png \"a `b` c\") tail", "a tail")]
+    [InlineData("![d](x.png \"\") ![e](http://evil.example/smuggled.png \"`a`\")", "d e")]
+    [InlineData("`code` ![a](http://e.example/x.png) `more` ![b](http://e.example/y.png \"t\")", "`code` a `more` b")]
+    [InlineData("an unclosed ` tick and ![a](http://e.example/x.png)", "an unclosed ` tick and a")]
+    [InlineData("![with \\] bracket](http://e.example/x.png)", "with \\] bracket")]
+    [InlineData("![a ![b](http://e.example/x.png)", "a ![b")]
+    public void A_picture_is_read_whole_with_its_title_and_code_beside_it_stays(string markdown, string expected)
+    {
+        new BookPictures(root).Settle(markdown).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_description_of_any_length_and_a_picture_written_as_text_with_backticks_in_its_title_are_settled()
+    {
+        var pictures = new BookPictures(root);
+        var longAlt = new string('a', 5000);
+
+        pictures.Settle($"![{longAlt}](http://e.example/x.png)").ShouldBe(longAlt);
+        var settled = pictures.Settle("![dot](data:image/gif;base64,R0lGODlhAQABAAAAACw= \"run `make`\")");
+
+        settled.ShouldStartWith("![dot](assets/");
+        settled.ShouldNotContain("base64");
     }
 
     [Fact]
@@ -96,7 +125,13 @@ public sealed class BookPicturesTests : IDisposable
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
-        foreach (var line in new[] { string.Concat(Enumerable.Repeat("![", 40_000)), "`" + string.Concat(Enumerable.Repeat("![", 40_000)) + "`", string.Concat(Enumerable.Repeat("![a](", 40_000)),
+        var runs = new StringBuilder("![");
+        for (var length = 1; length <= 1500; length++)
+        {
+            runs.Append(' ').Append('`', length);
+        }
+
+        foreach (var line in new[] { string.Concat(Enumerable.Repeat("![", 1_000_000)), runs.ToString(), string.Concat(Enumerable.Repeat("![a] ", 400_000)), "`" + string.Concat(Enumerable.Repeat("![", 40_000)) + "`", string.Concat(Enumerable.Repeat("![a](", 40_000)),
                      string.Concat(Enumerable.Repeat("![a](x \"", 40_000)), string.Concat(Enumerable.Repeat("![a](", 40_000)) + " x)" })
         {
             new BookPictures(root).Settle(line).ShouldBe(line);

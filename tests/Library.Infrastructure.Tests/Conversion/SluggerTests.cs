@@ -42,6 +42,9 @@ public sealed class SluggerTests
             Directory.CreateDirectory(Path.Combine(root, "edited-by-hand"));
             File.WriteAllText(Path.Combine(root, "edited-by-hand", "book.json"), "{ \"book\": { \"title\": \"Edited by Hand\", }");
             Slugger.Unique(root, "Edited by Hand", "sha-d").ShouldBe("edited-by-hand-2");
+            Directory.CreateDirectory(Path.Combine(root, "emptied"));
+            File.WriteAllText(Path.Combine(root, "emptied", "book.json"), "{}");
+            Slugger.Unique(root, "Emptied", "sha-e").ShouldBe("emptied-2");
         }
         finally
         {

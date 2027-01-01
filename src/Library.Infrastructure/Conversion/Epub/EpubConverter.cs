@@ -43,14 +43,16 @@ internal sealed partial class EpubConverter(
         {
             package.ExtractTo(scratch.FullName, options.Value.MaxUnpackedMb * 1024L * 1024L);
             var pictures = new BookPictures(output);
+            var deadline = new ConversionDeadline(TimeSpan.FromMinutes(options.Value.EpubTimeoutMinutes));
             var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
             foreach (var document in documents)
             {
                 var path = PathInside(scratch.FullName, document)!;
                 var html = HtmlDocument.Decode(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
                 var folder = Path.GetDirectoryName(document) ?? "";
-                html = HtmlDocument.OwnSources(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is { } file && File.Exists(file) ? pictures.Copy(file) : null);
+                html = HtmlDocument.OwnSources(html, source => PictureFile(scratch.FullName, folder, source) is { } file ? pictures.Copy(file) : null);
                 await File.WriteAllTextAsync(path, HtmlTables.Flatten(HtmlPrePass.Apply(html)), cancellationToken).ConfigureAwait(false);
+                deadline.Check();
             }
 
             var navigation = package.Navigation;
@@ -76,7 +78,7 @@ internal sealed partial class EpubConverter(
             string? sample = null;
             foreach (var planned in plan)
             {
-                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, pictures, planned, cancellationToken).ConfigureAwait(false);
+                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, pictures, planned, deadline, cancellationToken).ConfigureAwait(false);
                 sample ??= planned.SkipIndex ? null : markdown;
                 var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
                 var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
@@ -133,7 +135,7 @@ internal sealed partial class EpubConverter(
         }
     }
 
-    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, BookPictures pictures, PlannedChapter planned, CancellationToken cancellationToken)
+    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, BookPictures pictures, PlannedChapter planned, ConversionDeadline deadline, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
         foreach (var document in planned.Documents)
@@ -144,16 +146,22 @@ internal sealed partial class EpubConverter(
                 continue;
             }
 
-            // --sandbox: pandoc reads the page and nothing else, whatever the page names: no address, no other file.
-            string[] arguments = ["--sandbox", "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
-            var result = await runner.RunAsync(pandoc, arguments, bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
+            var result = await runner.RunAsync(pandoc, PandocArguments(path), bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
             result.EnsureSuccess();
             parts.Add(pictures.Settle(result.StandardOutput));
+            deadline.Check();
         }
 
         var markdown = MarkdownNormaliser.Normalise(string.Join("\n\n", parts));
         return MarkdownNormaliser.EnsureTitleHeading(markdown, planned.Title);
     }
+
+    // --sandbox: pandoc reads the page and nothing else, whatever the page names: no address, no other file.
+    internal static string[] PandocArguments(string path) => ["--sandbox", "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
+
+    // The file a page names as a picture, when it is a file of the unpacked book.
+    internal static string? PictureFile(string scratch, string folder, string source) =>
+        PathInside(scratch, Path.Combine(folder, source)) is { } file && File.Exists(file) ? file : null;
 
     /// <summary>
     /// The file for a spine entry, or null when the name leads out of the extracted book: a backslash or a drive

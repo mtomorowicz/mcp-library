@@ -71,49 +71,56 @@ internal sealed partial class BookPictures(string bookDirectory)
         {
             if (!fence.Read(lines[i]) && !fence.IsOpen && lines[i].Contains("![", StringComparison.Ordinal))
             {
-                lines[i] = OutsideCode(lines[i]);
+                lines[i] = Pictures(lines[i]);
             }
         }
 
         return string.Join('\n', lines);
     }
 
-    private string OutsideCode(string line)
-    {
-        if (!line.Contains('`', StringComparison.Ordinal))
-        {
-            return Pictures(line);
-        }
-
-        var builder = new StringBuilder(line.Length);
-        var from = 0;
-        foreach (Match code in CodeSpan().Matches(line))
-        {
-            builder.Append(Pictures(line[from..code.Index])).Append(code.Value);
-            from = code.Index + code.Length;
-        }
-
-        return builder.Append(Pictures(line[from..])).ToString();
-    }
-
-    // Read by hand: as one pattern, a line of pictures that are opened and never closed was read to its end once for
-    // each of them.
+    // One pass from left to right that takes a code span or a picture, whichever starts first: code keeps what looks
+    // like a picture, and a title belongs to its picture even when it holds backticks. Read by hand: as patterns,
+    // a line of pictures that are opened and never closed was read to its end once for each of them.
     private string Pictures(string text)
     {
         var output = new StringBuilder();
         var written = 0;
-        var at = 0;
+        var code = text.Contains('`', StringComparison.Ordinal) ? new CodeSpans(text) : null;
 
-        // Where an address ended that nothing closed: every picture opened before that place ends there as well.
+        // What a search that found nothing has already covered: the closing bracket of a description, the end of an
+        // address that nothing closes, the last place a title can end.
+        var (bracketFrom, bracket) = (-1, -1);
         var unclosed = -1;
         var lastTitleEnd = text.LastIndexOf("\")", StringComparison.Ordinal);
-        while ((at = text.IndexOf("![", at, StringComparison.Ordinal)) >= 0)
+        for (var i = 0; i < text.Length;)
         {
-            var opening = Opening().Match(text, at);
-            var target = opening.Index + opening.Length;
-            if (!opening.Success || target <= unclosed)
+            if (text[i] == '\\')
             {
-                at += 2;
+                i += 2;
+                continue;
+            }
+
+            if (text[i] == '`')
+            {
+                i = code!.End(i);
+                continue;
+            }
+
+            if (text[i] != '!' || i + 1 >= text.Length || text[i + 1] != '[')
+            {
+                i++;
+                continue;
+            }
+
+            if (bracketFrom < 0 || i + 2 > bracket)
+            {
+                (bracketFrom, bracket) = (i + 2, ClosingBracket(text, i + 2));
+            }
+
+            var target = bracket + 2;
+            if (target > text.Length || text[bracket + 1] != '(' || target <= unclosed)
+            {
+                i += 2;
                 continue;
             }
 
@@ -135,16 +142,86 @@ internal sealed partial class BookPictures(string bookDirectory)
             if (close >= text.Length)
             {
                 unclosed = end;
-                at += 2;
+                i += 2;
                 continue;
             }
 
-            var alt = opening.Groups["alt"].Value;
-            output.Append(text, written, at - written).Append(Link(text[target..end]) is { } link ? $"![{alt}]({link})" : alt);
-            written = at = close + 1;
+            var alt = text[(i + 2)..bracket];
+            output.Append(text, written, i - written).Append(Link(text[target..end]) is { } link ? $"![{alt}]({link})" : alt);
+            written = i = close + 1;
         }
 
         return written == 0 ? text : output.Append(text, written, text.Length - written).ToString();
+    }
+
+    // The first bracket at or after this place that no backslash escapes; the end of the text when there is none.
+    private static int ClosingBracket(string text, int from)
+    {
+        for (var at = text.IndexOf(']', from); at >= 0; at = text.IndexOf(']', at + 1))
+        {
+            var slashes = 0;
+            while (at - slashes > from && text[at - slashes - 1] == '\\')
+            {
+                slashes++;
+            }
+
+            if (slashes % 2 == 0)
+            {
+                return at;
+            }
+        }
+
+        return text.Length;
+    }
+
+    // The runs of backticks of a line. A run opens a code span when a later run has its length; looked up and not
+    // searched for, so a line of runs that nothing closes is read once.
+    private sealed class CodeSpans
+    {
+        private readonly List<(int Start, int Length)> runs = [];
+        private readonly Dictionary<int, List<int>> byLength = [];
+
+        public CodeSpans(string text)
+        {
+            for (var i = text.IndexOf('`', StringComparison.Ordinal); i >= 0; i = text.IndexOf('`', i))
+            {
+                var end = i;
+                while (end < text.Length && text[end] == '`')
+                {
+                    end++;
+                }
+
+                if (!byLength.TryGetValue(end - i, out var same))
+                {
+                    byLength[end - i] = same = [];
+                }
+
+                same.Add(runs.Count);
+                runs.Add((i, end - i));
+                i = end;
+                if (i >= text.Length)
+                {
+                    break;
+                }
+            }
+        }
+
+        // Where reading goes on from a backtick: behind the span it opens, or behind its run when nothing closes it.
+        // The first backtick of a run may have been escaped; what is left of the run is what opens.
+        public int End(int at)
+        {
+            var run = runs.BinarySearch((at, 0), Comparer<(int Start, int Length)>.Create((a, b) => a.Start.CompareTo(b.Start)));
+            run = run >= 0 ? run : ~run - 1;
+            var runEnd = runs[run].Start + runs[run].Length;
+            if (!byLength.TryGetValue(runEnd - at, out var same))
+            {
+                return runEnd;
+            }
+
+            var next = same.BinarySearch(run + 1);
+            next = next >= 0 ? next : ~next;
+            return next < same.Count ? runs[same[next]].Start + runs[same[next]].Length : runEnd;
+        }
     }
 
     private string? Link(string target)
@@ -195,13 +272,6 @@ internal sealed partial class BookPictures(string bookDirectory)
     }
 
     private static readonly System.Buffers.SearchValues<char> TargetEnd = System.Buffers.SearchValues.Create(") \t\r\n\f\v\u00a0\u2028\u2029");
-
-    [GeneratedRegex(@"\G!\[(?<alt>(?:\\.|[^\]\\]){0,2000})\]\(", RegexOptions.None, BookText.MatchTimeout)]
-    private static partial Regex Opening();
-
-    // A backtick pandoc escaped in prose opens no code.
-    [GeneratedRegex(@"(?<![`\\])(?<ticks>`+)(?!`).*?(?<!`)\k<ticks>(?!`)", RegexOptions.None, BookText.MatchTimeout)]
-    private static partial Regex CodeSpan();
 
     [GeneratedRegex(@"^data:(?<type>[^;,]+)(?<parameters>(?:;[^;,]+)*),(?<data>.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline, BookText.MatchTimeout)]
     private static partial Regex DataAddress();

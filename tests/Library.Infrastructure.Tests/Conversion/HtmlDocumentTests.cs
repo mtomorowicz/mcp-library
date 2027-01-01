@@ -122,4 +122,16 @@ public sealed class HtmlDocumentTests
 
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
+
+    [Fact]
+    public void A_tag_of_long_words_without_values_is_read_in_little_time()
+    {
+        var html = "<p>x</p>" + string.Concat(Enumerable.Repeat("<a " + new string('x', 40_000) + ">", 12))
+            + "<a " + string.Concat(Enumerable.Repeat(new string('y', 2_000) + " ", 2_000)) + ">";
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        HtmlDocument.OwnSources(html, _ => null).ShouldBe(html);
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
 }

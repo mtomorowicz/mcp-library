@@ -22,6 +22,10 @@ public sealed record ConversionOptions
     [Range(1, 600)]
     public int ToolTimeoutMinutes { get; init; } = 60;
 
+    /// <summary>The time one EPUB may take; an ordinary book takes seconds. A PDF is bounded by <see cref="ToolTimeoutMinutes"/>.</summary>
+    [Range(1, 600)]
+    public int EpubTimeoutMinutes { get; init; } = 30;
+
     /// <summary>The most an EPUB may unpack to. The upload limit bounds the file, not what a zip of that size can hold.</summary>
     [Range(1, 1_000_000)]
     public int MaxUnpackedMb { get; init; } = 2048;

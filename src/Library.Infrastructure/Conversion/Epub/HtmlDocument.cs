@@ -117,8 +117,10 @@ public static partial class HtmlDocument
     [GeneratedRegex(@"<[A-Za-z][^\s<>]*(?:\s(?:""[^""]*""|'[^']*'|[^<>""'])*)?>", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Element();
 
-    // A name with its value, or a quoted string standing alone; either is taken whole.
-    [GeneratedRegex(@"(?<name>[^\s""'<>/=]+)\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s""'<>]+))|""[^""]*""|'[^']*'", RegexOptions.None, BookText.MatchTimeout)]
+    // A name, with its value when it has one, or a quoted string standing alone; each is taken whole. The value is
+    // optional so that a name without one is passed in one step: required, a tag of one long word was searched
+    // again from every letter of it.
+    [GeneratedRegex(@"(?<name>[^\s""'<>/=]+)(?:\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s""'<>]+)))?|""[^""]*""|'[^']*'", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Attribute();
 
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:", RegexOptions.None, BookText.MatchTimeout)]

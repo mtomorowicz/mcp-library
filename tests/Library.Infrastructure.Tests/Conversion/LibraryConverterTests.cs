@@ -196,6 +196,8 @@ public sealed class LibraryConverterTests : IDisposable
         Directory.CreateDirectory(Path.Combine(md, "flatland"));
         const string edited = "{ \"book\": { \"title\": \"Flatland\", }";
         File.WriteAllText(Path.Combine(md, "flatland", BookManifestFile.FileName), edited);
+        Directory.CreateDirectory(Path.Combine(md, "emptied"));
+        File.WriteAllText(Path.Combine(md, "emptied", BookManifestFile.FileName), "{}");
         var converter = Converter();
 
         var named = (await converter.ConvertAsync(Path.Combine(raw, "flatland.epub"), md, force: true, dryRun: false, new BookOverrides("flatland", null, null), CancellationToken.None)).Single();

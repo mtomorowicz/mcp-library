@@ -31,6 +31,8 @@ public sealed class HtmlPrePassTests
     [InlineData("<pre data-class=\"rust\">x</pre>", "<pre data-class=\"rust\" class=\"code\"><code>x</code></pre>")]
     [InlineData("<pre class=\"c\">x</pre>", "<pre class=\"code\"><code>x</code></pre>")]
     [InlineData("<pre class=\"language-c\">x</pre>", "<pre class=\"c\"><code>x</code></pre>")]
+    [InlineData("<pre class=\"sourceCode r\"><code class=\"sourceCode r\">summary(x)</code></pre>", "<pre class=\"r\"><code>summary(x)</code></pre>")]
+    [InlineData("<pre class=\"highlight c\">x</pre>", "<pre class=\"c\"><code>x</code></pre>")]
     [InlineData("<pre>one</pre><preface>no block</preface><pre>two</pre><pre>never closed", "<pre class=\"code\"><code>one</code></pre><preface>no block</preface><pre class=\"code\"><code>two</code></pre><pre>never closed")]
     public void Every_block_gets_one_class_its_language_when_a_class_names_one(string html, string expected)
     {

@@ -235,6 +235,21 @@ public sealed class EpubConverterTests : IDisposable
     }
 
     [ConverterFact("pandoc")]
+    public async Task A_book_that_takes_longer_than_its_time_fails_and_leaves_no_folder()
+    {
+        var source = OnePageEpub("slow.epub", "Slow", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>One</h1><p>x</p></body></html>");
+        var impatient = new EpubConverter(
+            new ProcessRunner(NullLogger<ProcessRunner>.Instance),
+            new BgeM3TokenCounter(),
+            Options.Create(new ConversionOptions { EpubTimeoutMinutes = 0 }),
+            NullLogger<EpubConverter>.Instance);
+
+        (await Should.ThrowAsync<InvalidDataException>(() => impatient.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None))).Message.ShouldContain("longer than 0 minutes");
+
+        Directory.Exists(Path.Combine(root, "md", "slow")).ShouldBeFalse();
+    }
+
+    [ConverterFact("pandoc")]
     public async Task A_book_with_nothing_to_read_fails_instead_of_becoming_an_empty_book()
     {
         var source = OnePageEpub("empty.epub", "Empty", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>", spine: "no-such-item");

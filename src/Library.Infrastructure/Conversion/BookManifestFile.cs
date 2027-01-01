@@ -36,7 +36,8 @@ public static class BookManifestFile
 
         try
         {
-            return JsonSerializer.Deserialize<BookManifest>(File.ReadAllText(path), Options);
+            // "{}" is JSON and no manifest.
+            return JsonSerializer.Deserialize<BookManifest>(File.ReadAllText(path), Options) is { Book: not null } manifest ? manifest : null;
         }
         catch (JsonException)
         {
