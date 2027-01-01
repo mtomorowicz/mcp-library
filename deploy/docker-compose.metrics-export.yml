@@ -12,7 +12,7 @@ services:
         condition: service_started
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     labels:
       # Compose does not hash mounted files; the label recreates this service when a release changes its configuration.
       mcp-library.release: ${LIBRARY_VERSION:?set LIBRARY_VERSION}
