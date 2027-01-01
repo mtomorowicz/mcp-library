@@ -18,6 +18,7 @@ docker compose logs library-mcp         # when it does not answer
 |---|---|---|
 | `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `tag`, `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score, excerpt, citation and `url`, at most `Search:MaxHitsPerBook` (3) per book unless `books` names one book; `booksMatched` lists every book that had a candidate with its best score and hit count; `reranked` and `confidence` say how far to trust the answer |
 | `read_section` | `book`, `chapter`, optional `fromChunk`/`toChunk` or `headingPath`, `maxTokens` (default 6,000, max 30,000) | the chapter Markdown, or the requested slice, with `truncatedAtChunk` when cut; `skip: true` for a chapter that is kept out of search |
+| `find_related` | `book`, `chapter`, `chunk` (of a search hit), `topK` (1–20, default 5), `sameBook` (default false) | the passages nearest in meaning to that passage, from other books unless `sameBook`, at most `Search:MaxHitsPerBook` (3) per book, with the cosine similarity as score and the same fields as a search hit |
 | `get_toc` | `book` | chapters with ordinal, the book's own chapter number where it has one, title, tokens, chunk count and the one-line `summary` that `generate-index` wrote (null without one) |
 | `list_books` | optional `query` substring, optional `tag` | slug, title, authors, year, tags, summary, chapter count, indexed time |
 
@@ -27,6 +28,7 @@ Notes:
 
 - `chapter` in a hit and `ordinal` in `get_toc` are the chapter's address, which `read_section` takes. It is the book's chapter number for most chapters, not for all: an appendix has no number, and a chapter without one pushes the later ones up. A hit's `citation` names the chapter the way the book does: `Title, ch. 6 › heading`, or `Title, Appendix A Setup › heading` where the book gives no number.
 - A chapter marked `skip` in `get_toc` (front matter, references, index) is never a search hit, and `read_section` reads it all the same: its file is cut into chunks for the answer, so `fromChunk`, `toChunk`, `headingPath` and `truncatedAtChunk` work as for any chapter.
+- `find_related` answers "what do the other books say about this". It compares the stored vector of the passage with the others, so it asks no model server and works while they are down.
 - Arguments are camelCase. Results are structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk.
 - `tag` keeps a search to the books carrying that subject tag; with `books` it is the books that are in both. Hits are not capped per book when one book is left.
 - Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, a tag no book carries lists the tags in use, an unknown chapter gives the valid range, an embedding-server outage says to retry in lexical mode.
@@ -96,7 +98,7 @@ Then close every VS Code window, open it again so that it sees the variable, and
 
 ## Server instructions
 
-The instructions sent to the client on every session describe the shelf by tag group, for example "AI (52 books): agents, rag, ..." and "Software (5 books): csharp, algorithms, ...", and state the rule: for conceptual questions on these subjects call `search_library` first; for current facts, versions and news use the web. They give the search-then-read pattern, tell the agent to cite with the hit's `citation`, and point at the two resources.
+The instructions sent to the client on every session describe the shelf by tag group, for example "AI (52 books): agents, rag, ..." and "Software (5 books): csharp, algorithms, ...", and state the rule: for conceptual questions on these subjects call `search_library` first; for current facts, versions and news use the web. They give the search-then-read pattern, tell the agent to cite with the hit's `citation`, name `find_related` for what other books say about a hit, and point at the two resources.
 
 - They never list titles or per-tag counts, so they stay under 300 tokens however large the shelf grows; a test enforces it.
 - They are re-read from the database at most once a minute, so a newly indexed or tagged book shows up without a restart.

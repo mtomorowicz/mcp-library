@@ -147,6 +147,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISearchBackend, PostgresSearchBackend>();
         services.AddSingleton<SearchService>();
         services.AddSingleton<SectionReader>();
+        services.AddSingleton<RelatedPassages>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<EvalRunner>();
         services.AddSingleton<IndexStatistics>();

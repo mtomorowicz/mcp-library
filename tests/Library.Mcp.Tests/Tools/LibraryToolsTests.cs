@@ -14,11 +14,12 @@ public sealed class LibraryToolsTests(McpServerFixture server)
     private const string Alice = "alice-s-adventures-in-wonderland";
 
     [Fact]
-    public async Task Exposes_the_four_tools_with_model_facing_descriptions_and_camel_case_parameters()
+    public async Task Exposes_the_five_tools_with_model_facing_descriptions_and_camel_case_parameters()
     {
         var tools = await server.Client.ListToolsAsync();
 
-        tools.Select(t => t.Name).Order().ShouldBe(["get_toc", "list_books", "read_section", "search_library"]);
+        tools.Select(t => t.Name).Order().ShouldBe(["find_related", "get_toc", "list_books", "read_section", "search_library"]);
+        tools.ShouldAllBe(t => t.ProtocolTool.Annotations!.ReadOnlyHint == true && t.ProtocolTool.OutputSchema != null);
         tools.ShouldAllBe(t => t.Description != null && t.Description.Length > 80);
         var search = tools.Single(t => t.Name == "search_library");
         var properties = search.JsonSchema.GetProperty("properties");
@@ -203,6 +204,48 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         var range = Structured(await server.Client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = 1, ["fromChunk"] = 1, ["toChunk"] = 1 }));
         range.GetProperty("fromChunk").GetInt32().ShouldBe(1);
         range.GetProperty("toChunk").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Related_passages_come_from_the_other_books_nearest_first_and_from_the_same_book_when_asked()
+    {
+        var hit = Structured(await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "rabbit hole", ["mode"] = "lexical", ["topK"] = 1 }))
+            .GetProperty("hits").EnumerateArray().First();
+        var source = new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = hit.GetProperty("chapter").GetInt32(), ["chunk"] = hit.GetProperty("chunkOrdinal").GetInt32() };
+
+        var related = Structured(await server.Client.CallToolAsync("find_related", source));
+
+        related.GetProperty("book").GetString().ShouldBe(Alice);
+        related.GetProperty("citation").GetString().ShouldBe(hit.GetProperty("citation").GetString());
+        var hits = related.GetProperty("hits").EnumerateArray().ToList();
+        hits.Count.ShouldBe(3);
+        hits.ShouldAllBe(h => h.GetProperty("book").GetString() == "flatland");
+        var scores = hits.Select(h => h.GetProperty("score").GetDouble()).ToList();
+        scores.ShouldBe(scores.OrderByDescending(s => s).ToList());
+        scores.ShouldAllBe(s => s > 0 && s <= 1);
+        hits.ShouldAllBe(h => h.GetProperty("citation").GetString()!.StartsWith("Flatland", StringComparison.Ordinal) && h.GetProperty("excerpt").GetString()!.Length > 0);
+        hits.ShouldAllBe(h => h.GetProperty("url").GetString()!.StartsWith(LibraryMcpFactory.ReaderUrl + "/books/flatland/", StringComparison.Ordinal));
+
+        var within = Structured(await server.Client.CallToolAsync("find_related", new Dictionary<string, object?>(source) { ["sameBook"] = true, ["topK"] = 6 }))
+            .GetProperty("hits").EnumerateArray().ToList();
+        within.Count.ShouldBe(6);
+        within.GroupBy(h => h.GetProperty("book").GetString()).ShouldAllBe(g => g.Count() <= 3);
+        within.ShouldContain(h => h.GetProperty("book").GetString() == Alice);
+        within.ShouldNotContain(h => h.GetProperty("book").GetString() == Alice
+            && h.GetProperty("chapter").GetInt32() == (int)source["chapter"]! && h.GetProperty("chunkOrdinal").GetInt32() == (int)source["chunk"]!);
+    }
+
+    [Theory]
+    [InlineData("alice", 1, 0, "closest slugs")]
+    [InlineData(Alice, 99, 0, "chapters run from")]
+    [InlineData(Alice, 1, 9999, "has no chunk 9999")]
+    [InlineData(Alice, 13, 0, "has no chunk 0")]
+    public async Task Related_passages_say_what_is_wrong_with_a_passage_that_is_not_there(string book, int chapter, int chunk, string expected)
+    {
+        var result = await server.Client.CallToolAsync("find_related", new Dictionary<string, object?> { ["book"] = book, ["chapter"] = chapter, ["chunk"] = chunk });
+
+        result.IsError.ShouldBe(true);
+        Text(result).ShouldContain(expected);
     }
 
     [Fact]

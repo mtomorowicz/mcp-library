@@ -13,11 +13,11 @@ using ModelContextProtocol.Server;
 namespace Library.Mcp.Tools;
 
 /// <summary>
-/// The four tools. Descriptions are written for the calling model: what the tool is for, what to pass, and what to do next.
+/// The five tools. Descriptions are written for the calling model: what the tool is for, what to pass, and what to do next.
 /// Domain errors become <see cref="McpException"/> so the model reads the reason and the suggestions instead of a generic failure.
 /// </summary>
 [McpServerToolType]
-internal sealed class LibraryTools(SearchService search, SectionReader reader, ILibraryStore store, IOptions<LibraryOptions> library)
+internal sealed class LibraryTools(SearchService search, SectionReader reader, RelatedPassages related, ILibraryStore store, IOptions<LibraryOptions> library)
 {
     public const int MaxTopK = 20;
     public const int DefaultSectionTokens = 6_000;
@@ -68,6 +68,25 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         }
 
         return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), outcome.Hits, outcome.BooksMatched, outcome.Reranked, outcome.Confidence);
+    }
+
+    [McpServerTool(Name = "find_related", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
+    [Description("Find the passages nearest in meaning to one passage of the library: what the other books say about the same thing. Give book, chapter and chunk (the chunkOrdinal) of a search hit. Hits come from other books unless sameBook is true, at most a few per book, nearest first, with score as similarity from 0 to 1; read them with read_section and cite them like search hits. Use it to compare sources or to widen an answer beyond one book; it needs no query.")]
+    public async Task<RelatedResponse> FindRelated(
+        [Description("Book slug of the passage, as in a search hit.")] string book,
+        [Description("Chapter of the passage: chapter of a search hit.")] int chapter,
+        [Description("Chunk of the passage: chunkOrdinal of a search hit.")] int chunk,
+        [Description("Number of passages to return, 1 to 20. Default 5.")] int topK = 5,
+        [Description("True also returns passages from the same book. Default false: other books only.")] bool sameBook = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (topK is < 1 or > MaxTopK)
+        {
+            throw new McpException($"topK must be between 1 and {MaxTopK}");
+        }
+
+        var outcome = await Domain(() => related.FindAsync(book, chapter, chunk, topK, sameBook, cancellationToken)).ConfigureAwait(false);
+        return new RelatedResponse(outcome.Source.Book, outcome.Source.Chapter, outcome.Source.ChunkOrdinal, outcome.Source.Citation, outcome.Hits);
     }
 
     [McpServerTool(Name = "read_section", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
@@ -141,6 +160,9 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
 /// <param name="BooksMatched">Every book with a candidate in the reranked pool, best score first, including books whose hits were cut by the per-book cap.</param>
 /// <param name="Confidence">high, medium or low; null when not reranked or nothing was found.</param>
 public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched, bool Reranked, string? Confidence);
+
+/// <param name="Citation">The passage that was asked about, cited as a search hit cites it.</param>
+public sealed record RelatedResponse(string Book, int Chapter, int Chunk, string Citation, IReadOnlyList<SearchHit> Hits);
 
 public sealed record TocResponse(string Book, string Title, IReadOnlyList<TocChapter> Chapters);
 

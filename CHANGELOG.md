@@ -10,6 +10,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 - A search hit links to its passage in the web UI. Set `WEB_URL` in `.env` to the address people open the web UI at (`http://<server>:8322`) and every hit over MCP carries `url`, so an agent can hand the reader a link that opens the chapter at the passage.
 
+- A fifth tool, `find_related`: give it a search hit and it returns the passages nearest in meaning from the other books, so an agent can compare what several books say about one thing. It uses the vectors the index already holds and needs no model server.
+
 - `search_library` takes `tag`, which keeps a search to the books on one subject, the same tags `list_books` filters by. A tag no book carries is answered with the tags in use.
 
 - `get_toc` gives each chapter's one-line summary where `generate-index` has written one, so an agent picks a chapter from one call.
