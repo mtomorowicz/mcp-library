@@ -2,7 +2,9 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
-## Unreleased
+## v0.5.0 (2027-01-01)
+
+**Upgrading:** nothing to run: the database and the index stay as they are. To get a link to the web UI in every search hit, set `WEB_URL=http://<server>:8322` in `.env` before `docker compose up -d`.
 
 ### Added
 
