@@ -7,19 +7,23 @@ using Library.Core.Model;
 namespace Library.Core.Chunking;
 
 /// <summary>
-/// Chunker version 3. Every section down to level three is a unit; units below the minimum merge into the next
-/// sibling (or the previous one when last); units above the maximum split on block boundaries into balanced
-/// pieces, never inside a fence or table unless that block alone exceeds the maximum (then it is cut by lines and
-/// re-fenced). Stored content carries no overlap; the embedded text of a continuation piece is prefixed with the
-/// tail of the piece before it, so the vector keeps context while read-back stays clean.
+/// Chunker version 4. Every section down to level three is a unit; units below the minimum merge into the next
+/// sibling (or the previous one when last) as long as the result stays within the maximum; units above the maximum
+/// split on block boundaries into balanced pieces, never inside a fence, a table or a displayed formula unless that
+/// block alone exceeds the maximum. Such a block is cut by lines, at a blank line or in front of a line that starts
+/// in the first column where there is one, and each piece is fenced again. Stored content carries no overlap; the
+/// embedded text of a continuation piece is prefixed with the tail of the piece before it, so the vector keeps
+/// context while read-back stays clean.
 /// Version history: 1 kept oversize fences and tables whole; 2 closed a code block on any fence line, so a block
-/// holding a shorter fence leaked headings, and cut the "#" off a heading ending in "C#".
+/// holding a shorter fence leaked headings, and cut the "#" off a heading ending in "C#"; 3 merged a small section
+/// into a neighbour even when the two together exceeded the maximum, and cut a long listing wherever the budget
+/// ran out, between a definition's name and its body as readily as between two definitions.
 /// </summary>
 public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens) : IChunker
 {
     public const string PathSeparator = " › ";
 
-    public int Version => 3;
+    public int Version => 4;
 
     public IReadOnlyList<Chunk> Chunk(string bookSlug, int chapterOrdinal, ChapterDocument chapter)
     {
@@ -64,30 +68,44 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
 
     private void MergeSmall(List<Piece> pieces)
     {
+        // A small piece between two that are both too full to take it stays as it is.
+        var settled = new HashSet<Piece>(ReferenceEqualityComparer.Instance);
         while (pieces.Count > 1)
         {
-            var i = pieces.FindIndex(p => p.Tokens < options.MinTokens);
+            var i = pieces.FindIndex(p => p.Tokens < options.MinTokens && !settled.Contains(p));
             if (i < 0)
             {
                 return;
             }
 
             var piece = pieces[i];
-            var next = i + 1 < pieces.Count ? pieces[i + 1] : null;
-            var previous = i > 0 ? pieces[i - 1] : null;
-            var forwardAllowed = next is not null && (SameParent(piece, next) || IsChildOf(next, piece));
-            var forwardFits = next is not null && piece.Tokens + next.Tokens <= options.MaxTokens;
-            var backwardFits = previous is not null && piece.Tokens + previous.Tokens <= options.MaxTokens;
-            var forward = previous is null || (forwardAllowed && (forwardFits || !backwardFits));
-
-            var at = forward ? i : i - 1;
-            var (first, second) = forward ? (piece, next!) : (previous!, piece);
-            var content = first.Content + "\n\n" + second.Content;
-            var path = SamePath(first, second) ? first.Path : CommonPrefix(first.Path, second.Path);
-            // The joined text starts where the first piece started, so only the first piece's overlap applies.
-            pieces[at] = new Piece(path, content, tokens.Count(content), first.Overlap);
-            pieces.RemoveAt(at + 1);
+            var next = i + 1 < pieces.Count ? Join(piece, pieces[i + 1]) : null;
+            var previous = i > 0 ? Join(pieces[i - 1], piece) : null;
+            var forwardFits = next is not null && next.Tokens <= options.MaxTokens;
+            var backwardFits = previous is not null && previous.Tokens <= options.MaxTokens;
+            if (forwardFits && (i == 0 || SameParent(piece, pieces[i + 1]) || IsChildOf(pieces[i + 1], piece) || !backwardFits))
+            {
+                pieces[i] = next!;
+                pieces.RemoveAt(i + 1);
+            }
+            else if (backwardFits)
+            {
+                pieces[i - 1] = previous!;
+                pieces.RemoveAt(i);
+            }
+            else
+            {
+                settled.Add(piece);
+            }
         }
+    }
+
+    private Piece Join(Piece first, Piece second)
+    {
+        var content = first.Content + "\n\n" + second.Content;
+        var path = SamePath(first, second) ? first.Path : CommonPrefix(first.Path, second.Path);
+        // The joined text starts where the first piece started, so only the first piece's overlap applies.
+        return new Piece(path, content, tokens.Count(content), first.Overlap);
     }
 
     private List<Piece> SplitLarge(List<Unit> units)
@@ -131,9 +149,10 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
     }
 
     /// <summary>
-    /// A block above the maximum (a long listing or table, which Blocks() keeps whole) could not be embedded at all, so
-    /// it is cut by lines; every cut of a fence is closed and reopened with the same info string, and every cut of a
-    /// table repeats the header rows, so each piece is still valid Markdown. A single line above the budget stays whole.
+    /// A block above the maximum (a long listing, table or displayed formula, which Blocks() keeps whole) could not be
+    /// embedded at all, so it is cut by lines; every cut of a fence is closed and reopened with the same info string,
+    /// every cut of a formula gets its <c>$$</c> again, and every cut of a table repeats the header rows, so each piece
+    /// is still valid Markdown. A single line above the budget stays whole.
     /// </summary>
     private IEnumerable<(string Text, int Tokens)> Bounded((string Text, int Tokens) block)
     {
@@ -146,7 +165,12 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
         var lines = block.Text.Split('\n');
         string[] head = [];
         string[] tail = [];
+        var code = false;
         if (lines.Length > 2 && MarkdownSections.IsFence(lines[0]) && MarkdownSections.IsFence(lines[^1]))
+        {
+            (head, tail, lines, code) = ([lines[0]], [lines[^1]], lines[1..^1], true);
+        }
+        else if (lines.Length > 2 && lines[0].Trim() == "$$" && lines[^1].Trim() == "$$")
         {
             (head, tail, lines) = ([lines[0]], [lines[^1]], lines[1..^1]);
         }
@@ -157,32 +181,76 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
 
         var overhead = tokens.Count(string.Join('\n', [.. head, .. tail]));
         var budget = Math.Max(options.MaxTokens - overhead, options.MinTokens);
-        var current = new List<string>();
+        var current = new List<(string Text, int Tokens)>();
         var used = 0;
         foreach (var line in lines)
         {
             var count = tokens.Count(line);
-            if (current.Count > 0 && used + count > budget)
+            while (current.Count > 0 && used + count > budget)
             {
-                yield return Wrap(current);
-                current = [];
-                used = 0;
+                var cut = CutPoint(current, used, line, code);
+                yield return Wrap(current[..cut]);
+                current = current[cut..].SkipWhile(l => string.IsNullOrWhiteSpace(l.Text)).ToList();
+                used = current.Sum(l => l.Tokens);
             }
 
-            current.Add(line);
+            current.Add((line, count));
             used += count;
         }
 
-        if (current.Count > 0)
+        if (current.Any(l => !string.IsNullOrWhiteSpace(l.Text)))
         {
             yield return Wrap(current);
         }
 
-        (string Text, int Tokens) Wrap(List<string> body)
+        (string Text, int Tokens) Wrap(List<(string Text, int Tokens)> body)
         {
-            var text = string.Join('\n', [.. head, .. body, .. tail]);
+            var kept = body.Select(l => l.Text).ToList();
+            while (kept.Count > 1 && string.IsNullOrWhiteSpace(kept[^1]))
+            {
+                kept.RemoveAt(kept.Count - 1);
+            }
+
+            var text = string.Join('\n', [.. head, .. kept, .. tail]);
             return (text, tokens.Count(text));
         }
+    }
+
+    /// <summary>
+    /// How many of the lines go into the piece that is full. All of them, unless its second half holds a better
+    /// place: a blank line, or in code a line that starts in the first column, where a new definition begins and
+    /// the indented lines of the one before have ended. A specification cut between a name and its body reads as
+    /// two broken definitions; cut between two definitions it reads as what it is.
+    /// </summary>
+    private static int CutPoint(List<(string Text, int Tokens)> lines, int used, string next, bool code)
+    {
+        if (string.IsNullOrWhiteSpace(next))
+        {
+            return lines.Count;
+        }
+
+        var opening = code && !char.IsWhiteSpace(next[0]) ? lines.Count : 0;
+        var before = used;
+        for (var i = lines.Count - 1; i > 0; i--)
+        {
+            before -= lines[i].Tokens;
+            if (before < used / 2)
+            {
+                break;
+            }
+
+            if (string.IsNullOrWhiteSpace(lines[i].Text))
+            {
+                return i;
+            }
+
+            if (opening == 0 && code && !char.IsWhiteSpace(lines[i].Text[0]))
+            {
+                opening = i;
+            }
+        }
+
+        return opening > 0 ? opening : lines.Count;
     }
 
     private Piece MakePiece(string[] path, List<(string Text, int Tokens)> blocks, int pieceTokens, List<(string Text, int Tokens)>? previous)

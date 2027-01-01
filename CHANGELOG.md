@@ -4,6 +4,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ## Unreleased
 
+**Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds every book again, because the way long listings and small sections are cut into passages changed; until then the books keep their old passages and search works as before. The conversion fixes below reach a book that is on the shelf only when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again); books that convert well today need nothing.
+
 ### Changed
 
 - A new install keeps the two model servers on the machine itself: the `.env` that `init` writes has `TEI_BIND_ADDRESS=127.0.0.1`. They take no password and listened on every interface, like the web UI. An existing `.env` is left as it is; add that line to it unless another machine uses ports 8081 and 8082, and [set the LAN address there](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#evaluation-from-a-workstation) for an evaluation run from a workstation.
@@ -29,6 +31,9 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - Search reads code in a question as code. A minus counted as "without the next word" wherever it stood, so `x' = x - 1` left out every passage with a 1 in it, and `-deadlock` on its own returned fifty arbitrary passages that do not mention it. Now a minus excludes only directly in front of a word (`zebra -stripes`), and a question made of excluded words alone looks for those words. To find a command-line flag next to other words, quote it: `TLC "-deadlock"`.
 - A question made of operators or single letters (`[]<>P`, `<<a, b>>`) no longer pulls in passages that merely contain a lone "p" or "b". It is answered by meaning, and `search_library` with `mode="lexical"` says that there is no word to look up instead of returning nothing.
 - A whole page pasted as a question can no longer fail the search: the exact-word half reads its first 40 words.
+- A long listing is cut into passages between its definitions. A specification or program longer than one passage was cut wherever the passage was full, between the name of a definition and its body as readily as anywhere else; now the cut falls on a blank line, or in front of a line that starts in the first column, when there is one in the second half of the passage. A displayed formula longer than a passage stays a formula in every piece.
+- A short section is no longer joined to a neighbour when the two together are longer than 1,000 tokens, the most a passage may hold; it stays on its own when neither neighbour has room. Only a single line that is longer by itself still makes a longer passage.
+- A PDF with a blank page is converted. marker stopped on a page with nothing on it and the whole book failed.
 - Two books whose titles begin alike are two books. "Programming Rust" and "Programming Ruby", "C How to Program" and "C++ How to Program", or the C-syntax and P-syntax editions of one manual counted as the same book when the author matched or neither file named one, and the second was reported as a duplicate and never converted. Titles now match only when their words do; a long word may still be spelled a little differently.
 - A displayed formula of an EPUB (MathML) keeps the label `math` on its block.
 - An EPUB table whose cells hold a line break, a list, a code block or more than one paragraph keeps its content. Such a table was replaced by the word `[TABLE]` and everything in it was lost, to search and to the reader; on a shelf of four books that was 96 tables of 121. A table inside another table still cannot be written, and the conversion log now names the chapter it is in.

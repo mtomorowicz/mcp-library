@@ -145,4 +145,76 @@ public sealed class HeadingChunkerTests
         Chunker.Chunk("b", 1, MarkdownSections.Parse("B", "T", "# T\n\n## A\n\nOne line.\n\n## B\n\nTwo lines.\n")).Count.ShouldBe(1);
         Chunker.Chunk("b", 1, MarkdownSections.Parse("B", "T", "\n\n")).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void A_long_specification_is_cut_between_definitions_not_inside_one()
+    {
+        // Sixty operators of five lines each, separated by blank lines, as a TLA+ module is written.
+        var definitions = Enumerable.Range(1, 60).Select(i =>
+            $"Step{i}(r) ==\n    /\\ state[r] = \"working{i}\"\n    /\\ state' = [state EXCEPT ![r] = \"done{i}\"]\n    /\\ UNCHANGED <<messages, clock{i}>>\n    /\\ Len(queue) < {i}");
+        var markdown = "# Spec\n\nThe module.\n\n```tla\n---- MODULE Machine ----\n\n" + string.Join("\n\n", definitions) + "\n\n====\n```\n";
+
+        var chunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Spec", markdown));
+
+        chunks.Count.ShouldBeGreaterThan(2);
+        chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
+        foreach (var chunk in chunks)
+        {
+            var lines = chunk.Content.Split('\n').Where(l => l.Length > 0 && !l.StartsWith("```", StringComparison.Ordinal)).ToList();
+            var code = lines.SkipWhile(l => !l.StartsWith("Step", StringComparison.Ordinal) && !l.StartsWith("----", StringComparison.Ordinal)).ToList();
+
+            // Every piece starts at the head of a definition and ends with a whole one.
+            code[0].ShouldNotStartWith(" ");
+            (code[^1].StartsWith("    /\\ Len(queue)", StringComparison.Ordinal) || code[^1] == "====").ShouldBeTrue(code[^1]);
+            chunk.Content.Count(c => c == '`').ShouldBe(6);
+        }
+
+        string.Concat(chunks.Select(c => c.Content)).Split("Step").Length.ShouldBe(61);
+    }
+
+    [Fact]
+    public void Code_without_blank_lines_is_cut_in_front_of_a_line_that_starts_in_the_first_column()
+    {
+        var definitions = Enumerable.Range(1, 80).Select(i => $"Next{i} ==\n    \\/ A{i} /\\ x' = x + {i}\n    \\/ B{i} /\\ UNCHANGED <<x, y, z>>\n    \\/ C{i} /\\ y' \\in 1..{i}");
+        var markdown = "# Spec\n\n```\n" + string.Join("\n", definitions) + "\n```\n";
+
+        var chunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Spec", markdown));
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
+        foreach (var lines in chunks.Select(c => c.Content.Split('\n')))
+        {
+            lines[1].ShouldStartWith("Next");
+            lines[^2].ShouldStartWith("    \\/ C");
+        }
+    }
+
+    [Fact]
+    public void A_displayed_formula_larger_than_the_cap_is_cut_by_lines_and_stays_a_formula()
+    {
+        var rows = Enumerable.Range(1, 400).Select(i => $"x_{{{i}}}' &= x_{{{i}}} + \\mathit{{step}}_{{{i}}} \\land y_{{{i}}}' = y_{{{i}}} \\\\");
+        var markdown = "# Maths\n\nA long derivation.\n\n$$\n" + string.Join("\n", rows) + "\n$$\n";
+
+        var chunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Maths", markdown));
+
+        chunks.Count.ShouldBeGreaterThan(2);
+        chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
+        chunks.Where(c => c.Content.Contains("x_{", StringComparison.Ordinal)).ShouldAllBe(c => c.Content.Split("$$").Length == 3);
+    }
+
+    [Fact]
+    public void A_small_section_is_not_merged_into_a_neighbour_that_has_no_room_for_it()
+    {
+        var full = string.Join("\n\n", Enumerable.Range(1, 11).Select(i => string.Join(' ', Enumerable.Repeat($"Sentence number {i} of the long section goes on for a while.", 6))));
+        Tokens.Count(full).ShouldBeInRange(Options.MaxTokens - 150, Options.MaxTokens - 20);
+        var opening = string.Join(' ', Enumerable.Repeat("A short opening of a few words only.", 10));
+        Tokens.Count(opening).ShouldBeInRange(Options.MaxTokens - Tokens.Count(full), Options.MinTokens - 1);
+        var markdown = $"# Chapter\n\n{opening}\n\n## Long\n\n{full}\n";
+
+        var chunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Chapter", markdown));
+
+        chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
+        chunks.Count.ShouldBe(2);
+        chunks[1].HeadingPath.ShouldBe("Book › Chapter › Long");
+    }
 }
