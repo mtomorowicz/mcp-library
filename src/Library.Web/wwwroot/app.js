@@ -56,10 +56,14 @@ window.addEventListener("beforeunload", event => {
 });
 
 function upload(form, files) {
+    const result = form.querySelector("[data-upload-result]");
     if (uploading) {
+        // Also the form of a page that was left and opened again while the files of the first one are on their way.
+        if (!form.querySelector("progress:not([hidden])")) {
+            result.textContent = "An upload is still on its way. Add these files when it has finished.";
+        }
         return;
     }
-    const result = form.querySelector("[data-upload-result]");
     const progress = form.querySelector("progress");
     const input = form.querySelector("input[type=file]");
     const body = new FormData();
@@ -99,6 +103,9 @@ function upload(form, files) {
             location.reload();
         } else if (request.status !== 200) {
             failed(request.response?.detail ?? "The server could not store the files. Nothing was added.");
+        } else if (!Array.isArray(request.response?.files)) {
+            // A proxy or a sign-in page in front of the library answered, not the library.
+            failed("The answer did not come from the library. Reload the page to see what was added.");
         } else {
             done(request.response.files.map(file => file.error
                 ? { text: `${file.name}: ${file.error}`, error: true }

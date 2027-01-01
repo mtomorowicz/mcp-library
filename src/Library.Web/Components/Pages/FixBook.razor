@@ -47,6 +47,10 @@
     [SupplyParameterFromForm(FormName = "fix")]
     private Details? Input { get; set; }
 
+    private const int NewerJobs = 200;
+
+    private bool takenUp;
+
     private bool NeedsTitle => report!.Outcome == IngestOutcome.NeedsMetadata;
 
     protected override async Task OnInitializedAsync()
@@ -60,11 +64,28 @@
             return;
         }
 
+        // The list no longer offers the form once a newer job has the file; a page that was still open, or the
+        // back button, would queue it a second time.
+        // A form that is sent has to be drawn to be answered, so that one is turned away in QueueAsync.
+        takenUp = JobSteps.TakenUpAgain(job!, File, await Jobs.ListAsync(NewerJobs, default));
+        if (takenUp && Input is null)
+        {
+            report = null;
+            Navigation.NavigateTo("/add");
+            return;
+        }
+
         Input ??= new Details { Force = !NeedsTitle };
     }
 
     private async Task QueueAsync()
     {
+        if (takenUp)
+        {
+            Navigation.NavigateTo("/add");
+            return;
+        }
+
         var title = Blank(Input!.Title);
         var slug = Blank(Input.Slug);
         var authors = (Input.Authors ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

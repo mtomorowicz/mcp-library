@@ -182,6 +182,12 @@ public sealed class UploadTests(WebFixture web) : IAsyncLifetime
         request.Headers.Remove(UploadEndpoint.TokenHeader);
         request.Headers.Add(UploadEndpoint.TokenHeader, "made-up");
         (await shelf.Browser.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // An empty token is no token: with it the body would be read whole as a form before it is refused.
+        using var empty = await RequestAsync(("a.pdf", new ByteArrayContent(Pdf)));
+        empty.Headers.Remove(UploadEndpoint.TokenHeader);
+        empty.Headers.TryAddWithoutValidation(UploadEndpoint.TokenHeader, "").ShouldBeTrue();
+        (await shelf.Browser.SendAsync(empty)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         Directory.Exists(Raw).ShouldBeFalse();
     }
 

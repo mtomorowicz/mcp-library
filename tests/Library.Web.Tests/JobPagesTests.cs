@@ -40,6 +40,14 @@ public sealed class JobPagesTests(WebFixture web) : IAsyncLifetime
         var html = await PageAsync("/add");
         html.ShouldNotContain("Fill in the details");
         html.ShouldContain("queued again");
+
+        // The form of a page that was still open, sent a second time, and the back button.
+        using var again = await WebFactory.PostFormAsync(shelf.Browser, "/add", fix, [("_handler", "fix"), ("Input.Title", "Another"), ("Input.Authors", ""), ("Input.Slug", "")]);
+        again.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        again.Headers.Location!.ToString().ShouldEndWith("/add");
+        using var opened = await shelf.Browser.GetAsync(fix);
+        opened.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await Jobs.ListAsync(10, CancellationToken.None)).Count(j => j.Status == IngestJobStatus.Queued).ShouldBe(1);
     }
 
     [Fact]
