@@ -159,6 +159,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IConverter, EpubConverter>();
         services.AddSingleton<IConverter, MarkerConverter>();
         services.AddSingleton<LibraryConverter>();
+        services.AddSingleton<PdfResplitter>();
         return services;
     }
 

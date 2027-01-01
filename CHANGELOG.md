@@ -14,6 +14,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 - Conversion notes: a conversion says what it dropped or guessed, one sentence each, such as a chapter number that is missing between two others, a first chapter that is not chapter 1, tables that could not be kept as text, a chapter with almost no text, or a language read from the text. `convert` and `add` print them under the book, the **Add books** page shows them in the job, and the book's page lists them; they are kept in `book.json`. A book already on the shelf shows on its page what its chapters alone tell. [What each note means](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#conversion-notes).
 
+- `resplit` cuts PDF books into chapters again from marker's output, which every conversion keeps beside the chapters, with the chapter rules of the installed version. It takes seconds and needs neither marker nor a GPU, where converting a PDF again takes minutes. `--dry-run` lists the books that would change; a book whose chapters come out the same is left alone. Run `index` after it. [Converting a book again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again).
+
 ### Fixed
 
 - A chapter whose title only begins like front or back matter ("References and Borrowing", "Index Funds", "Notes on the Synthesis of Form", "Acknowledging Uncertainty") is indexed. It used to be kept out of search as if it were the book's references or index. A book on the shelf gets such a chapter back when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again) and indexed.

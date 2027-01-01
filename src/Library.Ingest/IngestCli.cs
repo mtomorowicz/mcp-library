@@ -12,6 +12,7 @@ public static class IngestCli
         root.Add(GpusCommand.Create(services));
         root.Add(AddCommand.Create(services));
         root.Add(ConvertCommand.Create(services));
+        root.Add(ResplitCommand.Create(services));
         root.Add(IndexCommand.Create(services));
         root.Add(IndexCommand.CreateReindex(services));
         root.Add(StatusCommand.Create(services));

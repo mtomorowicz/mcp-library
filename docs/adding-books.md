@@ -81,6 +81,16 @@ docker compose run --rm library-ingest index
 
 `index` embeds only the passages that changed. If you typed in the title or the authors when you added the book, give them again with `--title`, `--author` and `--slug`, as below; the slug is the last part of the book's address in the web UI.
 
+A PDF does not need marker a second time when only its chapters are to be cut again, for instance after a release that improved how chapters are found. A conversion keeps marker's output beside the chapters as `_marker.md`, and `resplit` cuts the book from it in seconds, without a GPU:
+
+```bash
+docker compose run --rm library-ingest resplit --dry-run   # Planned: would change; Unchanged: comes out the same
+docker compose run --rm library-ingest resplit              # every PDF book, or --book <slug> for one
+docker compose run --rm library-ingest index
+```
+
+`resplit` keeps the book's details as they are in `book.json`, a corrected language included, and its pictures. A book whose chapters come out the same is not touched. The chapter files are written anew, so a chapter edited by hand is put back to what marker's output gives. An EPUB has no `resplit`: `convert --force` does the same for it in seconds. With summaries set up, run `generate-index` after `index`.
+
 ## Files that need metadata
 
 A PDF with no Info title and no ISBN is reported as `NeedsMetadata`, because a title guessed from the first page makes a stray slug. Push such a file through by hand:

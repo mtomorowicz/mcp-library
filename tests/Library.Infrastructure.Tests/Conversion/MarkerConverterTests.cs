@@ -29,6 +29,10 @@ public sealed partial class MarkerConverterTests : IDisposable
         result.Manifest.Chapters.Select(c => (c.Ordinal, c.SkipIndex)).ShouldBe([(1, false), (2, false), (3, true)]);
         result.Manifest.Chapters[0].SourcePages.ShouldBe("1-2");
         File.Exists(Path.Combine(result.Directory, "book.json")).ShouldBeTrue();
+
+        // resplit cuts the same way: a book just converted has nothing to change.
+        var resplit = await new PdfResplitter(new BgeM3TokenCounter(), NullLogger<PdfResplitter>.Instance).ResplitAsync(root, null, dryRun: false, CancellationToken.None);
+        resplit.Single().Outcome.ShouldBe(ResplitOutcome.Unchanged);
     }
 
     [ConverterFact("marker_single_threads")]
