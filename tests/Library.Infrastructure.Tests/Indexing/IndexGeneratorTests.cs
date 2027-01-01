@@ -226,13 +226,24 @@ public sealed class IndexGeneratorTests(PostgresFixture postgres) : IAsyncLifeti
             summarised.Add(id);
         }
 
-        (await Embedder().ReembedAsync(CancellationToken.None)).ShouldBe(70);
+        try
+        {
+            (await Embedder().ReembedAsync(CancellationToken.None)).ShouldBe(70);
 
-        embeddings.TextsEmbedded.ShouldBe(70);
-        embeddings.LargestRequest.ShouldBeLessThanOrEqualTo(BatchEmbedder.BatchSize);
-        var books = await store.ListBooksAsync(null, null, CancellationToken.None);
-        books.Where(b => summarised.Contains(b.Id)).ShouldAllBe(b => b.SummaryEmbedModel == new ModelsOptions().EmbedModel);
-        (await Embedder().ReembedAsync(CancellationToken.None)).ShouldBe(0);
+            embeddings.TextsEmbedded.ShouldBe(70);
+            embeddings.LargestRequest.ShouldBeLessThanOrEqualTo(BatchEmbedder.BatchSize);
+            var books = await store.ListBooksAsync(null, null, CancellationToken.None);
+            books.Where(b => summarised.Contains(b.Id)).ShouldAllBe(b => b.SummaryEmbedModel == new ModelsOptions().EmbedModel);
+            (await Embedder().ReembedAsync(CancellationToken.None)).ShouldBe(0);
+        }
+        finally
+        {
+            // The database is shared with the other test classes, which count the books on the shelf.
+            for (var i = 0; i < 70; i++)
+            {
+                await store.DeleteBookAsync($"shelf-book-{i}", CancellationToken.None);
+            }
+        }
     }
 
     private BookSummaryEmbedder Embedder() => new(store, embeddings, Options.Create(new ModelsOptions()), NullLogger<BookSummaryEmbedder>.Instance);

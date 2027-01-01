@@ -8,6 +8,11 @@ internal static class BookOutput
 {
     private const string StagingFolder = ".staging";
 
+    /// <summary>
+    /// The folder above the returned one is shared by every book being converted and is never removed: tidying it
+    /// away when one book finished took it from under the next, and on Windows a folder being deleted refuses a
+    /// new one inside it for a moment. Empty, it is ignored by everything that reads the shelf.
+    /// </summary>
     public static string Stage(string markdownRoot, string slug)
     {
         var staging = Path.Combine(markdownRoot, StagingFolder, slug);
@@ -16,27 +21,8 @@ internal static class BookOutput
             Directory.Delete(staging, recursive: true);
         }
 
-        // Books are converted side by side and share the folder above this one. A book that just finished removes
-        // it while it is empty, which can fall between the two folders being made here.
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                Directory.CreateDirectory(staging);
-                if (Directory.Exists(staging))
-                {
-                    return staging;
-                }
-            }
-            catch (DirectoryNotFoundException) when (attempt < 5)
-            {
-            }
-
-            if (attempt >= 5)
-            {
-                throw new IOException($"Could not create the staging folder {staging}");
-            }
-        }
+        Directory.CreateDirectory(staging);
+        return staging;
     }
 
     /// <summary>Replaces the final directory wholesale, so stale chapter files from an earlier conversion disappear too.</summary>
@@ -48,21 +34,16 @@ internal static class BookOutput
         }
 
         Directory.Move(staging, bookDirectory);
-        Discard(Path.GetDirectoryName(staging)!, onlyIfEmpty: true);
     }
 
-    public static void Discard(string path, bool onlyIfEmpty = false)
+    public static void Discard(string path)
     {
         try
         {
-            if (!Directory.Exists(path))
+            if (Directory.Exists(path))
             {
-                return;
+                Directory.Delete(path, recursive: true);
             }
-
-            // Not "look, then delete with everything in it": another book may put its folder there in between.
-            // Without recursion the delete itself refuses a folder that is no longer empty.
-            Directory.Delete(path, recursive: !onlyIfEmpty);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

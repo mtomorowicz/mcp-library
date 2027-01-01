@@ -24,6 +24,7 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - An EPUB whose table of contents points at an anchor with a space or a non-English letter in its name is cut into chapters there. The chapters used to run together under the title of the first.
 - An EPUB whose reading order names no file of the book fails with a message saying so, instead of becoming a book with no chapters.
 - The title of a PDF keeps its brackets: "Programming (2nd Edition) in C" was cut to "Programming (2nd Edition".
+- Books converted side by side no longer fail now and then on a busy machine. The folder they share under `md/` was removed whenever one of them finished; it now stays, empty.
 - `convert --slug` refuses a name that is not a slug and a slug that is another book's. `--slug ../raw` deleted the folder of uploaded books, and the slug of a book on the shelf replaced that book without a word.
 - `convert --force` converts a book back into the folder it is in. A book that lives under a slug given by hand, or an EPUB that took over the folder of a PDF, was converted into a second folder named after its title, and the old one stayed.
 - `reindex --reason model` works on a shelf of more than 64 books with summaries. It sent every summary to the embedding server in one request, which the server refuses above 64, so the command would have ended in an error with the summaries still on the old model.

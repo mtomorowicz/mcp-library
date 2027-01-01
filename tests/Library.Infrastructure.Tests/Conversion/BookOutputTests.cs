@@ -45,13 +45,13 @@ public sealed class BookOutputTests : IDisposable
         BookOutput.Commit(staging, final);
 
         Directory.GetFiles(final).Select(Path.GetFileName).ShouldBe(["01-new.md"]);
-        Directory.Exists(Path.Combine(root, ".staging")).ShouldBeFalse();
+        Directory.EnumerateFileSystemEntries(Path.Combine(root, ".staging")).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task Books_converted_side_by_side_do_not_lose_their_staging_folders_to_each_other()
     {
-        // One book finishes and tidies the shared .staging folder while the next has just made its own folder in it.
+        // One book finishes while the next has just made its own folder in the shared .staging folder.
         var failures = new System.Collections.Concurrent.ConcurrentBag<Exception>();
         await Parallel.ForEachAsync(Enumerable.Range(0, 16), new ParallelOptions { MaxDegreeOfParallelism = 16 }, async (worker, _) =>
         {
