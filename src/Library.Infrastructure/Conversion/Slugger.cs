@@ -69,10 +69,10 @@ public static partial class Slugger
             return true;
         }
 
-        // No readable manifest means an orphan of a failed run, not another book: the conversion replaces it.
+        // No manifest means an orphan of a failed run, not another book: the conversion replaces it. A manifest that
+        // cannot be read is a book all the same: the file is edited by hand, and one typo must not cost the folder.
         var manifestPath = Path.Combine(markdownRoot, candidate, "book.json");
-        var manifest = File.Exists(manifestPath) ? BookManifestFile.TryRead(manifestPath) : null;
-        return manifest is null || manifest.Book.SourceSha256 == sourceSha256;
+        return !File.Exists(manifestPath) || BookManifestFile.TryRead(manifestPath)?.Book.SourceSha256 == sourceSha256;
     }
 
     [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*\z")]

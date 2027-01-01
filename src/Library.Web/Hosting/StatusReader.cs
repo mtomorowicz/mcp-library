@@ -41,7 +41,8 @@ internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, 
         return new GpuStatus(report.Gpus, age, age > WorkerSilence);
     }
 
-    private (DateTime WrittenAt, IndexFile File)? counted;
+    // One object, replaced whole: two pages read it at the same time.
+    private Counted? counted;
 
     public bool IsUp(IngestWorkerStatus? worker) => worker is not null && clock.GetUtcNow() - worker.HeartbeatAt < WorkerSilence;
 
@@ -83,14 +84,25 @@ internal sealed class StatusReader(HealthCheckService health, IIngestJobs jobs, 
             return null;
         }
 
-        if (counted is { } known && known.WrittenAt == file.LastWriteTimeUtc)
+        var known = counted;
+        if (known is not null && known.WrittenAt == file.LastWriteTimeUtc)
         {
             return known.File;
         }
 
-        var text = await File.ReadAllTextAsync(file.FullName, cancellationToken);
-        var result = new IndexFile(tokens.Count(text), text.Count(c => c == '\n'));
-        counted = (file.LastWriteTimeUtc, result);
-        return result;
+        try
+        {
+            var text = await File.ReadAllTextAsync(file.FullName, cancellationToken);
+            var result = new IndexFile(tokens.Count(text), text.Count(c => c == '\n'));
+            counted = new Counted(file.LastWriteTimeUtc, result);
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // generate-index is replacing the file; the next refresh reads the new one.
+            return known?.File;
+        }
     }
+
+    private sealed record Counted(DateTime WrittenAt, IndexFile File);
 }

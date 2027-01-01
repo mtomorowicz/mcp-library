@@ -149,13 +149,13 @@ public static partial class ChapterPlanner
 
     public static bool IsContents(string title) => Contents().IsMatch(title.Trim());
 
-    [GeneratedRegex(@"^(?:(?:brief|detailed)\s+)?(?:table\s+of\s+)?contents\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:brief|detailed)\s+)?(?:table\s+of\s+)?contents\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Contents();
 
-    [GeneratedRegex(@"^(?:(?<kind>part|section|unit)\s+(?<rest>(?:\d{1,2}|[IVXLCivxlc]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten)\b.*)|appendi(?:x|ces|xes))$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?<kind>part|section|unit)\s+(?<rest>(?:\d{1,2}|[IVXLCivxlc]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten)\b.*)|appendi(?:x|ces|xes))$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Divider();
 
-    [GeneratedRegex(@"^[""\u201C\u00AB\u2018]")]
+    [GeneratedRegex(@"^[""\u201C\u00AB\u2018]", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Epigraph();
 
     private static int? RomanToInt(string roman)
@@ -176,9 +176,9 @@ public static partial class ChapterPlanner
         return total > 0 ? total : null;
     }
 
-    [GeneratedRegex(@"^\s*(?<chapter>chapter\s+)?(?<num>\d{1,3}|[IVXLCivxlc]{1,7})(?:(?<after>[.:\u2013\u2014-])|(?=\s|$))", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?<chapter>chapter\s+)?(?<num>\d{1,3}|[IVXLCivxlc]{1,7})(?:(?<after>[.:\u2013\u2014-])|(?=\s|$))", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex LeadingNumber();
 
-    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|(?:the\s+)?(?:full\s+)?project\s+gutenberg|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|(?:the\s+)?(?:full\s+)?project\s+gutenberg|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Skippable();
 }

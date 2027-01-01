@@ -110,4 +110,106 @@ public sealed class EpubPackageTests
     {
         NavEntry.From("Chapter 1\n      The  beginning", "c1.html#x", "OEBPS/").ShouldBe(new NavEntry("Chapter 1 The beginning", "OEBPS/c1.html", "x"));
     }
+
+    [Fact]
+    public void A_fragment_is_read_the_way_the_document_writes_the_id()
+    {
+        NavEntry.From("Two", "b.html#rozdzia%C5%82%202", "text/").ShouldBe(new NavEntry("Two", "text/b.html", "rozdzia\u0142 2"));
+    }
+
+    [Fact]
+    public void A_book_that_unpacks_to_more_than_the_limit_is_refused_while_it_is_unpacked()
+    {
+        var root = Directory.CreateTempSubdirectory("epub-package-").FullName;
+        try
+        {
+            var book = Book(root, "<nav/>", ("big.bin", new byte[3 * 1024 * 1024]));
+
+            Should.Throw<InvalidDataException>(() => EpubPackage.Open(book).ExtractTo(Path.Combine(root, "out"), 1024 * 1024)).Message.ShouldContain("more than 1 MB");
+            EpubPackage.Open(book).ExtractTo(Path.Combine(root, "fits"), 8 * 1024 * 1024);
+            new FileInfo(Path.Combine(root, "fits", "big.bin")).Length.ShouldBe(3 * 1024 * 1024);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_table_of_contents_that_is_not_xml_and_a_repeated_manifest_id_do_not_fail_the_book()
+    {
+        var root = Directory.CreateTempSubdirectory("epub-package-").FullName;
+        try
+        {
+            var package = EpubPackage.Open(Book(root, "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><nav><ol><li><a href=\"a.xhtml\">One&nbsp;</a></li></ol></nav></body></html>"));
+
+            package.Navigation.ShouldBeEmpty();
+            package.Spine.ShouldBe(["a.xhtml"]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Elements_nested_by_the_hundred_thousand_are_refused_before_they_are_loaded()
+    {
+        var root = Directory.CreateTempSubdirectory("epub-package-").FullName;
+        try
+        {
+            const int depth = 200_000;
+            var deepList = string.Concat(Enumerable.Repeat("<ol><li>", depth)) + string.Concat(Enumerable.Repeat("</li></ol>", depth));
+            var deepTitle = string.Concat(Enumerable.Repeat("<a>", depth)) + "T" + string.Concat(Enumerable.Repeat("</a>", depth));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+
+            // The table of contents is one the book can be read without; the package file is not.
+            var package = EpubPackage.Open(Book(root, $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><nav>{deepList}</nav></body></html>"));
+            package.Navigation.ShouldBeEmpty();
+            package.Spine.ShouldBe(["a.xhtml"]);
+            var second = Directory.CreateDirectory(Path.Combine(root, "second")).FullName;
+            Should.Throw<InvalidDataException>(() => EpubPackage.Open(Book(second, "<nav/>", deepTitle, []))).Message.ShouldContain("deep");
+
+            watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string Book(string root, string nav, params (string Name, byte[] Content)[] files) => Book(root, nav, "A Book", files);
+
+    private static string Book(string root, string nav, string title, (string Name, byte[] Content)[] files)
+    {
+        var path = Path.Combine(root, "book.epub");
+        using var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+        Write("META-INF/container.xml", """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""u8.ToArray());
+        Write("content.opf", System.Text.Encoding.UTF8.GetBytes($"""
+            <?xml version="1.0"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>{title}</dc:title></metadata>
+              <manifest>
+                <item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
+                <item id="a" href="other.xhtml" media-type="application/xhtml+xml"/>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+              </manifest>
+              <spine><itemref idref="a"/></spine>
+            </package>
+            """));
+        Write("nav.xhtml", System.Text.Encoding.UTF8.GetBytes(nav));
+        Write("a.xhtml", "<html><body><p>x</p></body></html>"u8.ToArray());
+        foreach (var file in files)
+        {
+            Write(file.Name, file.Content);
+        }
+
+        return path;
+
+        void Write(string name, byte[] content)
+        {
+            using var stream = zip.CreateEntry(name).Open();
+            stream.Write(content);
+        }
+    }
 }

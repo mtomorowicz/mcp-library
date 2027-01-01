@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 
 namespace Library.Web.Hosting;
@@ -24,8 +25,9 @@ internal static class UploadEndpoint
 
     private static async Task<Results<Ok<UploadResult>, ProblemHttpResult>> UploadAsync(HttpContext context, IAntiforgery antiforgery, UploadStore store, IIngestJobs jobs)
     {
-        // Without the header the antiforgery service would read the whole body as a form, which is what streaming avoids.
-        if (!context.Request.Headers.ContainsKey(TokenHeader) || !await antiforgery.IsRequestValidAsync(context))
+        // Without the header, or with an empty one, the antiforgery service would read the whole body as a form,
+        // which is what streaming avoids.
+        if (StringValues.IsNullOrEmpty(context.Request.Headers[TokenHeader]) || !await antiforgery.IsRequestValidAsync(context))
         {
             return TypedResults.Problem("This page is out of date. Reload it and try again.", statusCode: StatusCodes.Status400BadRequest);
         }

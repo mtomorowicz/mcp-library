@@ -148,6 +148,20 @@ public sealed partial class SearchAndReadTests(WebFixture web)
         files.FindAsset("", "images/fig 1.png").ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("/books/flatland/2?chunk=abc")]
+    [InlineData("/books/flatland/2?chunk=-1")]
+    [InlineData("/books/flatland/2?chunk=99999999999999999999")]
+    [InlineData("/books/flatland/2?chunk=1&chunk=2")]
+    public async Task A_chapter_opens_without_a_mark_when_the_passage_in_the_address_is_no_number(string address)
+    {
+        await using var shelf = await web.CreateShelfAsync();
+
+        using var response = await shelf.Browser.GetAsync(address);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task Searches_and_opened_chapters_are_logged_apart_from_the_agents()
     {

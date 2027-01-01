@@ -1,3 +1,5 @@
+using Library.Core.Chunking;
+using System.Text.RegularExpressions;
 using System.Security.Cryptography;
 using Library.Core.Abstractions;
 using Library.Core.Model;
@@ -41,15 +43,23 @@ internal sealed partial class EpubConverter(
         var scratch = Directory.CreateTempSubdirectory("mcp-library-epub-");
         try
         {
-            package.ExtractTo(scratch.FullName);
+            package.ExtractTo(scratch.FullName, options.Value.MaxUnpackedMb * 1024L * 1024L);
+            // pandoc writes the title of a link or a picture into the Markdown as it stands, quotes, brackets and
+            // line breaks included, so a title could hold a second picture of its own. The filter drops titles where
+            // pandoc itself has read them; the name of its file is one no book can have put there.
+            var filter = Path.Combine(scratch.FullName, $"mcp-library-{Guid.NewGuid():N}.lua");
+            await File.WriteAllTextAsync(filter, NoTitles, cancellationToken).ConfigureAwait(false);
+            var pictures = new BookPictures(output);
+            var deadline = new ConversionDeadline(TimeSpan.FromMinutes(options.Value.EpubTimeoutMinutes));
             var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
             foreach (var document in documents)
             {
                 var path = PathInside(scratch.FullName, document)!;
                 var html = HtmlDocument.Decode(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
                 var folder = Path.GetDirectoryName(document) ?? "";
-                html = HtmlDocument.LocalSourcesOnly(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is not null);
-                await File.WriteAllTextAsync(path, HtmlPrePass.Apply(html), cancellationToken).ConfigureAwait(false);
+                html = HtmlDocument.OwnSources(html, source => PictureFile(scratch.FullName, folder, source) is { } file ? pictures.Copy(file) : null);
+                await File.WriteAllTextAsync(path, HtmlTables.Flatten(HtmlPrePass.Apply(html)), cancellationToken).ConfigureAwait(false);
+                deadline.Check();
             }
 
             var navigation = package.Navigation;
@@ -75,7 +85,7 @@ internal sealed partial class EpubConverter(
             string? sample = null;
             foreach (var planned in plan)
             {
-                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, planned, cancellationToken).ConfigureAwait(false);
+                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, filter, output, pictures, planned, deadline, cancellationToken).ConfigureAwait(false);
                 sample ??= planned.SkipIndex ? null : markdown;
                 var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
                 var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
@@ -83,6 +93,15 @@ internal sealed partial class EpubConverter(
                 await File.WriteAllTextAsync(Path.Combine(output, fileName), content, cancellationToken).ConfigureAwait(false);
                 chapters.Add(chapter);
                 Log.ChapterWritten(logger, slug, chapter.Ordinal, chapter.Title, chapter.Tokens);
+                if (markdown.Split(HtmlTables.Lost).Length - 1 is > 0 and var lost)
+                {
+                    Log.TablesLost(logger, slug, chapter.Ordinal, lost);
+                }
+            }
+
+            if (chapters.Count == 0)
+            {
+                throw new InvalidDataException("The EPUB has nothing to read: its reading order names no document that is in the book");
             }
 
             var language = package.Metadata.Language;
@@ -123,7 +142,7 @@ internal sealed partial class EpubConverter(
         }
     }
 
-    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, PlannedChapter planned, CancellationToken cancellationToken)
+    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string filter, string bookDirectory, BookPictures pictures, PlannedChapter planned, ConversionDeadline deadline, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
         foreach (var document in planned.Documents)
@@ -134,22 +153,56 @@ internal sealed partial class EpubConverter(
                 continue;
             }
 
-            // cwd is the book directory so --extract-media writes assets/ with relative links; images resolve from the document's folder.
-            string[] arguments =
-            [
-                "--from", "html", "--to", "gfm-raw_html", "--wrap=none",
-                "--resource-path", Path.GetDirectoryName(path)!,
-                "--extract-media", "assets",
-                path,
-            ];
-            var result = await runner.RunAsync(pandoc, arguments, bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
+            var result = await runner.RunAsync(pandoc, PandocArguments(path, filter), bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
             result.EnsureSuccess();
-            parts.Add(result.StandardOutput);
+            parts.Add(pictures.Settle(NoTildeFences(result.StandardOutput)));
+            deadline.Check();
         }
 
         var markdown = MarkdownNormaliser.Normalise(string.Join("\n\n", parts));
         return MarkdownNormaliser.EnsureTitleHeading(markdown, planned.Title);
     }
+
+    // --sandbox: pandoc reads the page and nothing else, whatever the page names: no address, no other file.
+    internal static string[] PandocArguments(string path, string filter) =>
+        ["--sandbox", "--lua-filter", filter, "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
+
+    internal const string NoTitles = "function Image(el) el.title = \"\" return el end\nfunction Link(el) el.title = \"\" return el end\n";
+
+    // pandoc opens a code block with backticks and never with tildes, so a line of its output that starts with three
+    // tildes is struck-out text that begins with one ("~~~/old~~ is gone", "~~~~~ x"). Every reader of Markdown would
+    // take it for the start of a code block, and the rest of the chapter for code; the first tilde is escaped.
+    internal static string NoTildeFences(string markdown)
+    {
+        if (!markdown.Contains("~~~", StringComparison.Ordinal))
+        {
+            return markdown;
+        }
+
+        var lines = markdown.Split('\n');
+        var fence = default(MarkdownFence);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!fence.IsOpen && TildeStart().Match(lines[i]) is { Success: true } start)
+            {
+                lines[i] = lines[i].Insert(start.Length - 3, "\\");
+            }
+            else
+            {
+                fence.Read(lines[i]);
+            }
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    // Behind what a list or a quotation writes in front of a line, as MarkdownFence reads it.
+    [GeneratedRegex(@"^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)]) )*~~~", RegexOptions.None, BookText.MatchTimeout)]
+    private static partial Regex TildeStart();
+
+    // The file a page names as a picture, when it is a file of the unpacked book.
+    internal static string? PictureFile(string scratch, string folder, string source) =>
+        PathInside(scratch, Path.Combine(folder, source)) is { } file && File.Exists(file) ? file : null;
 
     /// <summary>
     /// The file for a spine entry, or null when the name leads out of the extracted book: a backslash or a drive
@@ -180,6 +233,9 @@ internal sealed partial class EpubConverter(
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: chapter {Ordinal} \"{Title}\" written ({Tokens} tokens)")]
         public static partial void ChapterWritten(ILogger logger, string slug, int ordinal, string title, int tokens);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: chapter {Ordinal} has {Count} table(s) that Markdown cannot hold; \"[TABLE]\" stands in their place")]
+        public static partial void TablesLost(ILogger logger, string slug, int ordinal, int count);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: the EPUB has no usable table of contents; chapters come from the first heading of each document ({Count} found)")]
         public static partial void NoTableOfContents(ILogger logger, string slug, int count);

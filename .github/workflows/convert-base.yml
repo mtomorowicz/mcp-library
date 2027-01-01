@@ -72,8 +72,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+          if answer=$(docker buildx imagetools inspect "$IMAGE:$VERSION" 2>&1); then
             echo "::error::$IMAGE:$VERSION is already published; use a new version"
+            exit 1
+          fi
+          # Only "no such tag" lets the publish go on. A registry or sign-in error says nothing about the tag.
+          if ! grep -qiE 'not found|manifest unknown' <<< "$answer"; then
+            echo "::error::Could not find out whether $IMAGE:$VERSION is published: $answer"
             exit 1
           fi
 

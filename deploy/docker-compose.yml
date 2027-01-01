@@ -1,7 +1,7 @@
 # Server-side stack. Override files (local workstation, metrics, development) are listed in COMPOSE_FILE in .env.
 # LIBRARY_VERSION picks the application images; a release archive carries its own version here instead of the variable.
 # Host-specific values come from .env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
-# BIND_ADDRESS (LAN interface the services listen on), TEI_BIND_ADDRESS (the model servers alone, which take no password)
+# BIND_ADDRESS (LAN interface the services listen on), TEI_BIND_ADDRESS (the model servers, which take no password: loopback in a new .env)
 # and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
 name: mcp-library
 
@@ -15,9 +15,18 @@ x-ingest: &ingest
     Models__RerankUrl: http://tei-rerank
     Library__DataRoot: /data/library
     INDRA_THREADS: ${INDRA_THREADS:-16}
+  # The folders of the shelf and nothing beside them: the database directory and the dumps are not this container's
+  # business, and it is the one that reads books anybody with the web password can upload.
   volumes:
-    - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library
+    - ${LIBRARY_DATA_ROOT:-/data/library}/raw:/data/library/raw
+    - ${LIBRARY_DATA_ROOT:-/data/library}/md:/data/library/md
+    - ${LIBRARY_DATA_ROOT:-/data/library}/index:/data/library/index
+    - ${LIBRARY_DATA_ROOT:-/data/library}/eval:/data/library/eval
     - marker-models:/models
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  # Root in the container writes into a data root that belongs to another user on the host, as library-web does.
+  cap_add: [DAC_OVERRIDE]
   # marker 2.x runs its ONNX models on the CPU (see tools/convert.Dockerfile).
   depends_on:
     postgres:

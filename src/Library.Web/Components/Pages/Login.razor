@@ -11,8 +11,8 @@
     @* Password managers ask for a user name before they store a password. *@
     <input type="text" name="username" value="library" autocomplete="username" hidden />
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="@(Wrong ? "wrong" : null)" />
-    @if (Wrong)
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="@(IsWrong ? "wrong" : null)" />
+    @if (IsWrong)
     {
         <p id="wrong" class="error" role="alert">That password is not right.</p>
     }
@@ -24,6 +24,10 @@
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
 
+    // Text, because a value the framework cannot read as the parameter's type is an error page, and this page is
+    // open to everybody.
     [SupplyParameterFromQuery]
-    private bool Wrong { get; set; }
+    private string? Wrong { get; set; }
+
+    private bool IsWrong => string.Equals(Wrong, "true", StringComparison.OrdinalIgnoreCase);
 }

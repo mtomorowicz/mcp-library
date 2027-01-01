@@ -424,4 +424,340 @@ public sealed class PdfChapterSplitterTests
         chapters.Select(c => c.Title).ShouldBe(["1 One", "2 Two"]);
         chapters[0].Markdown.ShouldContain("# 2 Not a chapter");
     }
+
+    [Fact]
+    public void A_chapter_number_set_above_its_title_is_one_chapter_heading()
+    {
+        const string markdown = """
+            ## Contents
+
+            Some Maths 1
+
+            ## Chapter 1
+
+            ## A Little Simple Maths
+
+            ## 1.1 Propositional Logic
+
+            Logic it is.
+
+            ## 2
+
+            ## Specifying a Clock
+
+            A clock, then.
+
+            ## 2.1 Behaviours
+
+            More of it.
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "Chapter 1 A Little Simple Maths"), (2, "2 Specifying a Clock")]);
+        chapters[1].Markdown.ShouldStartWith("# Chapter 1 A Little Simple Maths\n\n## 1.1 Propositional Logic");
+        chapters[2].Markdown.ShouldNotContain("## Specifying a Clock");
+    }
+
+    [Fact]
+    public void Numbers_and_titles_listed_in_turn_are_a_table_of_contents_not_chapters()
+    {
+        const string markdown = """
+            ## Contents
+
+            ## 1
+
+            ## A Little Simple Maths
+
+            ## 2
+
+            ## Specifying a Clock
+
+            ## 1 A Little Simple Maths
+
+            Logic it is.
+
+            ## 2 Specifying a Clock
+
+            A clock, then.
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "1 A Little Simple Maths"), (2, "2 Specifying a Clock")]);
+        chapters[1].Markdown.ShouldContain("Logic it is.");
+    }
+
+    [Fact]
+    public void Appendices_named_by_a_letter_under_an_appendix_heading_are_chapters_even_after_the_references()
+    {
+        const string markdown = """
+            ## 1 Introduction
+
+            Text of the first.
+
+            ## 2 The Language
+
+            Text of the second.
+
+            ## References
+
+            [1] A paper.
+
+            ## Appendix
+
+            ## A The Grammar
+
+            The grammar in full.
+
+            ## B The Translation
+
+            ## B.1 An Algorithm
+
+            Its translation.
+
+            ## C Translator Options
+
+            Every option.
+
+            ## Index
+
+            ## assert statement, 25
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+        [
+            (1, "1 Introduction", false), (2, "2 The Language", false), (3, "References", true),
+            (4, "Appendix A The Grammar", false), (5, "Appendix B The Translation", false), (6, "Appendix C Translator Options", false),
+            (7, "Index", true),
+        ]);
+        chapters[3].Markdown.ShouldContain("The grammar in full.");
+        chapters[5].Markdown.ShouldContain("Every option.");
+        chapters[6].Markdown.ShouldContain("assert statement, 25");
+    }
+
+    [Fact]
+    public void A_heading_that_starts_with_a_letter_is_an_appendix_only_under_an_appendix_heading()
+    {
+        var chapters = Split("## 1 Basics\n\nText.\n\n## A Closer Look\n\nStill the first chapter.\n\n## 2 More\n\nText.\n");
+
+        chapters.Select(c => c.Title).ShouldBe(["1 Basics", "2 More"]);
+        chapters[0].Markdown.ShouldContain("## A Closer Look");
+    }
+
+    [Fact]
+    public void A_line_of_a_specification_marker_took_for_a_heading_is_text_again()
+    {
+        const string markdown = """
+            ## 1 A Clock
+
+            It starts with
+
+            ## module HourClock
+
+            and then defines
+
+            ## HCini ∆= hr ∈ (1 . . 12)
+
+            ## (8.8) ✷✸(¬enabled hAiv ) ∨ ✷✸hAiv
+
+            ## INIT Init
+
+            ## 1.1 The Next Step:
+
+            HCnxt == hr' = hr + 1
+
+            ## NEXT STEPS
+
+            Done.
+            """;
+
+        var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines(markdown))).Single();
+
+        chapter.Markdown.Split('\n').Where(l => l.StartsWith('#')).ShouldBe(["# 1 A Clock", "## 1.1 The Next Step:", "## NEXT STEPS"]);
+        chapter.Markdown.ShouldContain("\nmodule HourClock\n");
+        chapter.Markdown.ShouldContain("\nHCini ≜ hr ∈ (1 . . 12)\n");
+        chapter.Markdown.ShouldContain("\n(8.8) □◇(¬enabled hAiv ) ∨ □◇hAiv\n");
+        chapter.Markdown.ShouldContain("\nINIT Init\n");
+    }
+
+    [Fact]
+    public void A_contents_list_of_numbers_and_titles_directly_in_front_of_the_first_chapter_does_not_take_it()
+    {
+        const string markdown = """
+            ## Contents
+
+            ## 1
+
+            ## A Little Simple Maths
+
+            ## 2
+
+            ## Specifying a Clock
+
+            ## 1
+
+            ## A Little Simple Maths
+
+            Logic it is.
+
+            ## 1.1 Propositional Logic
+
+            More logic.
+
+            ## 2
+
+            ## Specifying a Clock
+
+            A clock, then.
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "1 A Little Simple Maths"), (2, "2 Specifying a Clock")]);
+        chapters[1].Markdown.ShouldContain("Logic it is.");
+        chapters[0].Markdown.ShouldNotContain("Logic it is.");
+    }
+
+    [Theory]
+    [InlineData("## 1 Basics\n\nText.\n\n## Appendices\n\n## Appendix A Installation\n\nText.\n\n## A Note on Versions\n\nText.\n\n## Appendix B Tools\n\nText.\n\n## B Trees Revisited\n\nText.\n",
+        "1 Basics|Appendix A Installation|Appendix B Tools")]
+    [InlineData("## Contents\n\n## Preface\n\nText.\n\n## Appendix\n\n## 1 Basics\n\nText.\n\n## A Brief History\n\nText.\n\n## 2 More\n\nText.\n", "Front matter|1 Basics|2 More")]
+    [InlineData("## 1 Basics\n\nText.\n\n## Appendix\n\n## Installing the Tools\n\nText.\n\n## A Word on Licences\n\nText.\n", "1 Basics|Appendix")]
+    public void A_heading_that_starts_with_the_article_is_not_a_lettered_appendix(string markdown, string titles)
+    {
+        Split(markdown).Select(c => c.Title).ShouldBe(titles.Split('|'));
+    }
+
+    [Theory]
+    [InlineData("1.1 The == and != Operators")]
+    [InlineData("Choosing Between == and is")]
+    [InlineData("Short Variable Declarations with :=")]
+    [InlineData("Sending with <- on a Channel")]
+    [InlineData("Setting DEBUG = True")]
+    [InlineData("The □ Operator")]
+    [InlineData("The ≜ Symbol")]
+    [InlineData("1.1 Why x ∈ S Matters")]
+    [InlineData("2 Assignment: x = y")]
+    [InlineData("local variables")]
+    [InlineData("instance methods")]
+    [InlineData("module system")]
+    [InlineData("constant expressions")]
+    [InlineData("Extract → Transform → Load")]
+    [InlineData("NEXT STEPS")]
+    [InlineData("Always (□) and Eventually (◇)")]
+    [InlineData("The ∧ and ∨ Operators")]
+    [InlineData("Quantifiers: ∀ and ∃")]
+    [InlineData("Sets: ∈ and ∉")]
+    [InlineData("The /\\ and \\/ of TLA+")]
+    [InlineData("REST = Representational State Transfer")]
+    [InlineData("C++ = C with Classes")]
+    [InlineData("Key-Value = Map")]
+    [InlineData("No = Yes")]
+    [InlineData("Go := Short Declarations")]
+    [InlineData("□ Checklist for Reviews")]
+    [InlineData("Why semicolons matter;")]
+    [InlineData("variables in scope")]
+    [InlineData("constants of nature")]
+    [InlineData("assume no failures")]
+    [InlineData("theorem of Pythagoras")]
+    [InlineData("¬ Negation")]
+    [InlineData("Logic: ∧, ∨, ¬, ⇒")]
+    [InlineData("Operators ∧ ∨ ¬ ⇒ ≡")]
+    public void A_title_that_mentions_an_operator_stays_a_heading(string title)
+    {
+        var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {title}\n\nMore.\n\n## 3 Last\n\nEnd.\n")));
+
+        chapter.SelectMany(c => c.Markdown.Split('\n')).ShouldContain(line => line.StartsWith('#') && line.EndsWith(title, StringComparison.Ordinal));
+        chapter.Select(c => c.Ordinal).ShouldBe(title.StartsWith('2') ? [1, 2, 3] : [1, 3]);
+    }
+
+    [Theory]
+    [InlineData("module HourClock")]
+    [InlineData("extends Naturals, Sequences")]
+    [InlineData("variable hr")]
+    [InlineData("local instance Naturals")]
+    [InlineData("HCini ≜ hr ∈ (1 . . 12)")]
+    [InlineData("Mutex ≜")]
+    [InlineData("OneOf (s) ≜ {s[i] : i ∈ domain s}")]
+    [InlineData("TypeInvariant = The type-correctness invariant.")]
+    [InlineData("x[i] := 1 || x[j] := 2")]
+    [InlineData("G.def ::= ident tok(“==”) G.expr")]
+    [InlineData("WFvars ((QCond ∧ MemQWr ) ∨ MemQRd)")]
+    [InlineData("∧ x 0 ∈ 1 . . Len(y)")]
+    [InlineData("(8.8) □◇(¬enabled hAiv ) ∨ □◇hAiv")]
+    [InlineData("INIT Init")]
+    [InlineData("int x = 10;")]
+    [InlineData("Init == x = 0")]
+    [InlineData("Next == x' = x + 1")]
+    [InlineData("Spec == Init /\\ [][Next]_vars")]
+    [InlineData("/\\ x' = x + 1")]
+    [InlineData("UNCHANGED <<x, y>>")]
+    [InlineData("ok = TRUE")]
+    [InlineData("goto l1;")]
+    [InlineData("end while;")]
+    [InlineData("await ready;")]
+    [InlineData("∧ let n ≜ Len(q) in q′ = Tail(q)")]
+    [InlineData("in ∧ x′ = x + 1 ∧ y′ = y")]
+    public void A_line_with_the_shape_of_a_definition_or_a_formula_is_not_a_heading(string line)
+    {
+        var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {line}\n\nMore.\n"))).Single();
+
+        chapter.Markdown.ShouldContain("\n" + line + "\n");
+        chapter.Markdown.Split('\n').Count(l => l.StartsWith('#')).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData("HCnxt ∆= hr 0 = if hr 6= 12 then hr + 1 else 1", "HCnxt ≜ hr 0 = if hr ≠ 12 then hr + 1 else 1")]
+    [InlineData("NoVal ∆= choose v : v ∈/ Val", "NoVal ≜ choose v : v ∉ Val")]
+    [InlineData("[i ∈ 1.. N 7→ FALSE]", "[i ∈ 1.. N ↦ FALSE]")]
+    [InlineData("x6=y and 16= 2 and a 7→b", "x6=y and 16= 2 and a 7→b")]
+    [InlineData("HC ∆= HCini ∧ ✷[HCnxt]hr and ✷✸hAiv", "HC ≜ HCini ∧ □[HCnxt]hr and □◇hAiv")]
+    [InlineData("The rating was ✷ ✷ ✷ and ✸✸", "The rating was ✷ ✷ ✷ and ✸✸")]
+    [InlineData(@"the actual  $\mathrm { T L A ^ { + } }$  specification", @"the actual  $\mathrm { TLA ^ { + } }$  specification")]
+    [InlineData(@"such as  $[ h r = 1 ] \rightarrow [ h r = 1 2 ]$ , is a step", @"such as  $[ hr = 1 ] \rightarrow [ hr = 12 ]$ , is a step")]
+    [InlineData("it costs $5 a b or $6 here", "it costs $5 a b or $6 here")]
+    [InlineData("If you buy 3 at $5 each, 3 x 5 = $15 in total.", "If you buy 3 at $5 each, 3 x 5 = $15 in total.")]
+    [InlineData(@"a price of \$5 = x and \$6", @"a price of \$5 = x and \$6")]
+    [InlineData("Set `$a = 1 2 3` and then `$b = 4 5`.", "Set `$a = 1 2 3` and then `$b = 4 5`.")]
+    [InlineData("Run `kill -9 $$` to stop the shell; it costs $$$ a lot.", "Run `kill -9 $$` to stop the shell; it costs $$$ a lot.")]
+    public void Clean_puts_back_what_typesetting_took_out_of_a_formula(string line, string expected) =>
+        MarkerOutput.Clean([new PagedLine(line, 1)]).Single().Text.ShouldBe(expected);
+
+    [Fact]
+    public void Clean_gives_a_displayed_formula_its_delimiters_on_lines_of_their_own_and_leaves_code_alone()
+    {
+        var lines = MarkerOutput.ReadLines(
+            "$$( x \\in S ) \\equiv\n( h r = 1 2 )$$\n\nafter a b c\n\n$$\\forall x \\quad \\text { m e a n s } \\quad y$$\n\n```\nx 6= y a b\n$$ a b $$\n```\n");
+
+        var text = string.Join('\n', MarkerOutput.Clean(lines).Select(l => l.Text));
+
+        text.ShouldBe("$$\n( x \\in S ) \\equiv\n( hr = 12 )\n$$\n\nafter a b c\n\n$$\n\\forall x \\quad \\text { means } \\quad y\n$$\n\n```\nx 6= y a b\n$$ a b $$\n```\n");
+    }
+
+    [Fact]
+    public void A_displayed_formula_of_any_length_is_rewritten_and_one_in_a_list_item_keeps_its_indent()
+    {
+        var rows = Enumerable.Range(1, 70).Select(i => $"x_{{{i}}} &= a b + {i} \\\\").ToList();
+        var lines = MarkerOutput.ReadLines("$$\\begin{aligned}\n" + string.Join('\n', rows) + "\n\\end{aligned}$$\n\n1. Item one\n   $$q = r$$\n2. two\n\n$$x = 1\n$$\n");
+
+        var text = MarkerOutput.Clean(lines).Select(l => l.Text).ToList();
+
+        text.Take(3).ShouldBe(["$$", "\\begin{aligned}", "x_{1} &= ab + 1 \\\\"]);
+        text.Skip(71).Take(3).ShouldBe(["x_{70} &= ab + 70 \\\\", "\\end{aligned}", "$$"]);
+        text.Skip(75).ShouldBe(["1. Item one", "   $$", "   q = r", "   $$", "2. two", "", "$$", "x = 1", "$$", ""]);
+    }
+
+    [Fact]
+    public void Two_dollar_signs_that_open_no_formula_change_nothing_after_them()
+    {
+        var shell = MarkerOutput.ReadLines("$$ is the PID\n```sh\necho $$\n```\n");
+        MarkerOutput.Clean(shell).Select(l => l.Text).ShouldBe(shell.Select(l => l.Text));
+
+        var lines = MarkerOutput.ReadLines("Run `kill -9 $$` to stop the shell itself.\n\n$$$ is what it costs\nThe nodes A B C D form a ring and the bits 1 0 1 1 are sent.\n\nPlan B 2 is the x y plane.\n");
+
+        MarkerOutput.Clean(lines).Select(l => l.Text).ShouldBe(lines.Select(l => l.Text));
+    }
 }

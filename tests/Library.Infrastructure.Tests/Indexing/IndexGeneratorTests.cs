@@ -215,6 +215,37 @@ public sealed class IndexGeneratorTests(PostgresFixture postgres) : IAsyncLifeti
         ex.Message.ShouldContain("LITELLM_URL");
     }
 
+    [Fact]
+    public async Task After_a_model_change_the_summaries_of_a_large_shelf_are_embedded_again_in_batches()
+    {
+        var summarised = new List<int>();
+        for (var i = 0; i < 70; i++)
+        {
+            var id = await store.UpsertBookAsync(new Library.Core.Model.BookMetadata($"shelf-book-{i}", $"Shelf Book {i}", ["A. Writer"], null, "en", null, $"shelf-book-{i}.epub", $"sha-{i}"), CancellationToken.None);
+            await store.SetBookSummaryAsync(id, $"Summary {i}.", ["testing"], FakeEmbeddingClient.Embed("old"), "the-model-before", CancellationToken.None);
+            summarised.Add(id);
+        }
+
+        try
+        {
+            (await Embedder().ReembedAsync(CancellationToken.None)).ShouldBe(70);
+
+            embeddings.TextsEmbedded.ShouldBe(70);
+            embeddings.LargestRequest.ShouldBeLessThanOrEqualTo(BatchEmbedder.BatchSize);
+            var books = await store.ListBooksAsync(null, null, CancellationToken.None);
+            books.Where(b => summarised.Contains(b.Id)).ShouldAllBe(b => b.SummaryEmbedModel == new ModelsOptions().EmbedModel);
+            (await Embedder().ReembedAsync(CancellationToken.None)).ShouldBe(0);
+        }
+        finally
+        {
+            // The database is shared with the other test classes, which count the books on the shelf.
+            for (var i = 0; i < 70; i++)
+            {
+                await store.DeleteBookAsync($"shelf-book-{i}", CancellationToken.None);
+            }
+        }
+    }
+
     private BookSummaryEmbedder Embedder() => new(store, embeddings, Options.Create(new ModelsOptions()), NullLogger<BookSummaryEmbedder>.Instance);
 
     private IndexGenerator Generator(int maxInputTokens) => new(

@@ -117,9 +117,59 @@ public sealed class BookIdentityTests
         Isbn.FindAll("nothing here 2031 or 1000000").ShouldBeEmpty();
     }
 
+    [Theory]
+    // A shared beginning is not a shared title.
+    [InlineData("Programming Rust", "Programming Ruby", false)]
+    [InlineData("Learning SQL", "Learning MySQL", false)]
+    [InlineData("Head First Java", "Head First JavaScript", false)]
+    [InlineData("Thinking in Java", "Thinking in C++", false)]
+    [InlineData("C How to Program", "C++ How to Program", false)]
+    [InlineData("C# in Depth", "C++ in Depth", false)]
+    [InlineData("A PlusCal User's Manual: C-Syntax Version 1.8", "A PlusCal User's Manual: P-Syntax Version 1.8", false)]
+    [InlineData("Practical TLA+", "Practical TLC", false)]
+    // The same title written another way.
+    [InlineData("Practical TLA+: Planning Driven Development", "Practical TLA+ - Planning Driven Development", true)]
+    [InlineData("Specifying Systems", "SPECIFYING SYSTEMS", true)]
+    [InlineData("The Pragmatic Programer", "The Pragmatic Programmer", true)]
+    [InlineData("Designing for Developers", "Designing for Developer", true)]
+    [InlineData("Search and Retrieval in Practice", "Search & Retrieval in Practice", true)]
+    [InlineData("Principles of Colour", "Principles of Color", true)]
+    [InlineData("Pro Angular", "Pro AngularJS", false)]
+    [InlineData("Introduction to Algorithms", "Introduction to Algorithmics", false)]
+    [InlineData("Statistics for Machine Learning", "Statistical Machine Learning", false)]
+    [InlineData("C# in Depth, 4th Edition", "C# in Depth, Fourth Edition", true)]
+    [InlineData("Practical TLA+", "Practical TLA +", true)]
+    [InlineData("Practical TLA+", "Practical TLA", true)]
+    [InlineData("Specifying Systems: The TLA+ Language and Tools", "Specifying Systems: The TLA Language and Tools", true)]
+    // One copy carries more of the subtitle than the other.
+    [InlineData("Software Architecture: The Hard Parts", "Software Architecture: The Hard Parts: Modern Trade-Off Analyses for Distributed Architectures", true)]
+    [InlineData("Reinforcement Learning: An Introduction", "Reinforcement Learning: An Introduction (Adaptive Computation and Machine Learning)", true)]
+    [InlineData("Kubernetes: Up and Running", "Kubernetes: Up & Running: Dive into the Future of Infrastructure", true)]
+    [InlineData("Kubernetes: Up and Running", "Kubernetes: Patterns", false)]
+    [InlineData("The Art of Programming: Volume 1", "The Art of Programming: Volume 2", false)]
+    // An edition or a volume that only one of them names.
+    [InlineData("Model Checking", "Model Checking: Second Edition", false)]
+    [InlineData("Clean Code: A Handbook of Agile Software Craftsmanship", "Clean Code: A Handbook of Agile Software Craftsmanship, Second Edition", false)]
+    [InlineData("Structure and Interpretation of Computer Programs", "Structure and Interpretation of Computer Programs: JavaScript Edition", false)]
+    [InlineData("The Art of Programming", "The Art of Programming: Volume 2", false)]
+    [InlineData("Clean Code: A Handbook of Agile Software Craftsmanship", "Clean Code: A Handbook of Agile Software Craftsmanship, 2nd ed.", false)]
+    // Words that differ where they begin are other words; a slip further in is a slip.
+    [InlineData("The Reasoned Schemer", "The Seasoned Schemer", false)]
+    [InlineData("Learning Python Programming", "Learning Cython Programming", false)]
+    [InlineData("Learning React", "Learning Preact", false)]
+    [InlineData("Learning MySQL", "Learning MSSQL", false)]
+    [InlineData("Specifying Systems", "Specifying Sytsems", true)]
+    [InlineData("C\u266f in Depth", "C# in Depth", true)]
+    public void Two_titles_are_one_book_only_when_their_words_are(string first, string second, bool same)
+    {
+        BookIdentity.From(first, ["A. Writer"], null).IsSameBookAs(BookIdentity.From(second, ["A. Writer"], null)).ShouldBe(same);
+        BookIdentity.From(second, [], null).IsSameBookAs(BookIdentity.From(first, [], null)).ShouldBe(same);
+    }
+
     [Fact]
     public void Normalisation_drops_accents_punctuation_and_case()
     {
         BookIdentity.Normalise("  Déjà-Vu: The  Book! ").ShouldBe("deja vu the book");
+        BookIdentity.Normalise("C++ & C#: TLA+ + more #1").ShouldBe("c++ c# tla more 1");
     }
 }

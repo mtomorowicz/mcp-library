@@ -53,13 +53,78 @@ public sealed class MarkdownSyntaxTests
     [InlineData("```", true)]
     [InlineData("```python", true)]
     [InlineData("   ~~~~", true)]
-    [InlineData("    ```", false)]
+    [InlineData("    ```", true)]
+    [InlineData("1. ```code", true)]
+    [InlineData("10) ~~~", true)]
+    [InlineData("> ```", true)]
+    [InlineData("  - > ```tla", true)]
+    [InlineData("- text ```", false)]
+    [InlineData("1.```", false)]
+    [InlineData("--- ```", false)]
+    [InlineData("- ~~~/.config/old~~ is gone", false)]
+    [InlineData("> ~~~5 minutes~~ ten minutes", false)]
+    [InlineData("~~~ text", true)]
     [InlineData("``", false)]
     [InlineData("```inline``` code", false)]
     [InlineData("text ```", false)]
     public void Recognises_fence_lines(string line, bool expected)
     {
         MarkdownFence.IsFenceLine(line).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("```js\n/**\n * ```js\n * foo();\n * ```\n */\nfunction foo() {}\n```", 6)]
+    [InlineData("```python\ndef f():\n    \"\"\"\n    ```python\n    f()\n    ```\n    \"\"\"\n```", 6)]
+    [InlineData("```diff\n- ```\n+ ```\n context\n```", 3)]
+    [InlineData("```text\n> ```\n> quoted\n> ```\n```", 3)]
+    [InlineData("1. ```\n   code\n   > ```\n   more\n   ```", 3)]
+    public void A_fence_the_code_itself_shows_does_not_close_the_block(string markdown, int codeLines)
+    {
+        var fence = default(MarkdownFence);
+        var code = 0;
+        foreach (var line in markdown.Split('\n'))
+        {
+            code += !fence.Read(line) && fence.IsOpen ? 1 : 0;
+        }
+
+        code.ShouldBe(codeLines);
+        fence.IsOpen.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_block_in_a_quotation_that_nothing_closes_ends_with_the_quotation()
+    {
+        var fence = default(MarkdownFence);
+        var code = new List<string>();
+        foreach (var line in new[] { "> ```", "> code", ">", "> more", "", "Prose after the quotation.", "", "```", "next", "```" })
+        {
+            if (!fence.Read(line) && fence.IsOpen)
+            {
+                code.Add(line);
+            }
+        }
+
+        code.ShouldBe(["> code", ">", "> more", "", "next"]);
+        fence.IsOpen.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_block_inside_a_list_or_a_quotation_opens_and_closes_like_any_other()
+    {
+        // As pandoc writes them: the closing fence stands behind the indent of the item, not behind its marker.
+        string[] lines = ["1. ```", "   x = 1", "   ```", "", "2.  two", "", "    ``` tla", "    a == b", "    ```", "", "> ```", "> q", "> ```", "", "after"];
+        var fence = default(MarkdownFence);
+        var code = new List<string>();
+        foreach (var line in lines)
+        {
+            if (!fence.Read(line) && fence.IsOpen)
+            {
+                code.Add(line);
+            }
+        }
+
+        code.ShouldBe(["   x = 1", "    a == b", "> q"]);
+        fence.IsOpen.ShouldBeFalse();
     }
 
     [Fact]

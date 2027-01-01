@@ -159,6 +159,76 @@ public sealed class LibraryConverterTests : IDisposable
         await Should.ThrowAsync<ArgumentException>(() => converter.ConvertAsync(raw, md, force: false, dryRun: false, overrides, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("../raw", "is not a slug")]
+    [InlineData("Alice", "is not a slug")]
+    [InlineData("a/b", "is not a slug")]
+    [InlineData("flatland", "belongs to 'Flatland")]
+    public async Task A_slug_given_by_hand_must_be_a_slug_and_must_not_be_another_book(string slug, string problem)
+    {
+        var md = Path.Combine(root, "md");
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("alice-in-wonderland.epub"), Path.Combine(raw, "alice.epub"));
+        Directory.CreateDirectory(Path.Combine(md, "flatland"));
+        BookManifestFile.Write(Path.Combine(md, "flatland"), Manifest("flatland", "sha-of-flatland", "Flatland: A Romance of Many Dimensions"));
+        var converter = Converter();
+
+        foreach (var force in new[] { false, true })
+        {
+            var report = (await converter.ConvertAsync(Path.Combine(raw, "alice.epub"), md, force, dryRun: false, new BookOverrides(slug, null, null), CancellationToken.None)).Single();
+
+            report.Outcome.ShouldBe(ConversionOutcome.Failed);
+            report.Error!.ShouldContain(problem);
+        }
+
+        Directory.GetFiles(raw).ShouldHaveSingleItem();
+        BookManifestFile.Read(Path.Combine(md, "flatland", BookManifestFile.FileName)).Book.Title.ShouldStartWith("Flatland");
+    }
+
+    [Fact]
+    public async Task A_folder_whose_manifest_cannot_be_read_is_still_a_book_and_is_not_replaced()
+    {
+        var md = Path.Combine(root, "md");
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "flatland.epub"));
+        Directory.CreateDirectory(Path.Combine(md, "flatland"));
+        const string edited = "{ \"book\": { \"title\": \"Flatland\", }";
+        File.WriteAllText(Path.Combine(md, "flatland", BookManifestFile.FileName), edited);
+        Directory.CreateDirectory(Path.Combine(md, "emptied"));
+        File.WriteAllText(Path.Combine(md, "emptied", BookManifestFile.FileName), "{}");
+        var converter = Converter();
+
+        var named = (await converter.ConvertAsync(Path.Combine(raw, "flatland.epub"), md, force: true, dryRun: false, new BookOverrides("flatland", null, null), CancellationToken.None)).Single();
+        var unnamed = (await converter.ConvertAsync(Path.Combine(raw, "flatland.epub"), md, force: false, CancellationToken.None)).Single();
+
+        named.Outcome.ShouldBe(ConversionOutcome.Failed);
+        named.Error!.ShouldContain("cannot be read");
+        unnamed.Outcome.ShouldBe(ConversionOutcome.Converted);
+        unnamed.Slug.ShouldBe("flatland-2");
+        File.ReadAllText(Path.Combine(md, "flatland", BookManifestFile.FileName)).ShouldBe(edited);
+    }
+
+    [Fact]
+    public async Task A_forced_conversion_goes_back_to_the_folder_the_book_is_in()
+    {
+        var md = Path.Combine(root, "md");
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        var source = Path.Combine(raw, "flatland.epub");
+        File.Copy(Fixtures.Epub("flatland.epub"), source);
+        Directory.CreateDirectory(Path.Combine(md, "the-square-book"));
+        BookManifestFile.Write(Path.Combine(md, "the-square-book"), Manifest("the-square-book", await EpubConverterHash(source), "Flatland: A Romance of Many Dimensions"));
+        var converter = Converter();
+
+        var forced = (await converter.ConvertAsync(source, md, force: true, CancellationToken.None)).Single();
+
+        forced.Outcome.ShouldBe(ConversionOutcome.Converted);
+        forced.Slug.ShouldBe("the-square-book");
+        Directory.GetDirectories(md).Select(Path.GetFileName).ShouldBe(["the-square-book"]);
+    }
+
     [Fact]
     public async Task Epubs_convert_in_parallel_and_reports_keep_the_source_order()
     {

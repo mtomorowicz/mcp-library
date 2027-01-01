@@ -83,10 +83,73 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
         var phrase = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\"", seeded, SearchMode.Lexical, CancellationToken.None);
         (await backend.LoadChunksAsync(phrase.Lexical, CancellationToken.None)).Single().Content.ShouldContain("painted overnight");
         (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\" nothing", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
-        PostgresSearchBackend.UsesOperators("zebra -stripes").ShouldBeTrue();
-        PostgresSearchBackend.UsesOperators("zebra-striped horse").ShouldBeFalse();
+
+        // A minus that excludes nothing: arithmetic keeps both words, and a lone "-stripes" asks for the word.
+        var minus = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra - stripes", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(minus.Lexical, CancellationToken.None))[0].Content.ShouldContain("Zebra stripes");
+        var flag = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "-stripes", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(flag.Lexical, CancellationToken.None)).ShouldAllBe(c => c.Content.Contains("stripes", StringComparison.Ordinal));
+        flag.Lexical.ShouldNotBeEmpty();
+
+        // Operators and single letters are not words: nothing to look up, and no error. A pasted page is cut short.
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "[]<>P /\\ x' = y", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+        var pasted = string.Join(' ', Enumerable.Range(1, 400).Select(i => $"word{i}")) + " zebra";
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, pasted, seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
 
         (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "the", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Lexical_keeps_an_excluded_phrase_whole_and_reads_no_exclusion_into_code()
+    {
+        int[] seeded = [alphaId, betaId];
+
+        var without = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra -\"painted overnight\"", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(without.Lexical, CancellationToken.None)).Single().Content.ShouldContain("Zebra stripes");
+
+        // "(-stripes)" and "f(x)-stripes" ask about the word; read as exclusions they returned everything but it.
+        foreach (var query in new[] { "zebra (-stripes)", "zebra f(x)-stripes" })
+        {
+            var hits = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, query, seeded, SearchMode.Lexical, CancellationToken.None);
+            (await backend.LoadChunksAsync(hits.Lexical, CancellationToken.None))[0].Content.ShouldContain("Zebra stripes", customMessage: query);
+        }
+
+        // The digit of an expression is not looked up: every seeded heading path holds a 1.
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "x' = x - 1", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+
+        // Forty rows of a pasted table were thousands of terms: seconds in the database, or an error above its limit.
+        var row = string.Join(',', Enumerable.Range(1, 300).Select(i => $"cell{i}"));
+        var table = string.Join(' ', Enumerable.Repeat(row, 40));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, table, seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task Lexical_takes_a_word_with_a_sign_inside_it_as_that_word()
+    {
+        var gammaId = await Seed("search-gamma", "Gamma", ["The k-means algorithm groups points.", "This means that the learning rate falls.", "We ran an A/B test on disk I/O.", "Plan B is a test on disk."]);
+        try
+        {
+            int[] seeded = [gammaId];
+            (await Found("k-means")).ShouldBe(["The k-means algorithm groups points."]);
+            (await Found("\"k-means\" algorithm")).ShouldBe(["The k-means algorithm groups points."]);
+            (await Found("means -k-means")).ShouldBe(["This means that the learning rate falls."]);
+            // Passages with some of the words follow the one with all of them.
+            (await Found("A/B test"))[0].ShouldBe("We ran an A/B test on disk I/O.");
+            (await Found("disk I/O"))[0].ShouldBe("We ran an A/B test on disk I/O.");
+            (await Found("\"A/B\"")).ShouldBe(["We ran an A/B test on disk I/O."]);
+
+            async Task<string[]> Found(string query)
+            {
+                var hits = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, query, seeded, SearchMode.Lexical, CancellationToken.None);
+                return [.. (await backend.LoadChunksAsync(hits.Lexical, CancellationToken.None)).Select(chunk => chunk.Content)];
+            }
+        }
+        finally
+        {
+            await store.DeleteBookAsync("search-gamma", CancellationToken.None);
+        }
     }
 
     [Fact]

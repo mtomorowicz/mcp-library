@@ -123,4 +123,16 @@ public sealed class BookMarkdownTests
         BookMarkdown.ToHtml("flatland", [Chunk(0, "text")], hit, Here).ShouldNotContain("hit");
 
     private static ChunkRecord Chunk(int ordinal, string content) => new($"id{ordinal}", "flatland", "Flatland", 2, ordinal, "Flatland", content, 10);
+
+    [Fact]
+    public void A_formula_keeps_its_underscores_braces_and_backslashes()
+    {
+        var html = BookMarkdown.ToHtml("specifying-systems", "The spec $\\Box[Next]_{vars} \\land \\mathrm{WF}_{vars}(Next)$ and the set $\\{a, b\\}$ cost $5 and $10.\n\n$$\nx' = x + 1 \\\\ y' = y\n$$", Here);
+
+        html.ShouldContain("<span class=\"math\">\\(\\Box[Next]_{vars} \\land \\mathrm{WF}_{vars}(Next)\\)</span>");
+        html.ShouldContain("<span class=\"math\">\\(\\{a, b\\}\\)</span>");
+        html.ShouldContain("cost $5 and $10.");
+        html.ShouldContain("x' = x + 1 \\\\ y' = y");
+        html.ShouldNotContain("<em>");
+    }
 }

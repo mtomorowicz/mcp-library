@@ -34,7 +34,8 @@ public sealed partial class BookSummaryEmbedder(ILibraryStore store, IEmbeddingC
             return 0;
         }
 
-        var vectors = await embeddings.EmbedAsync(stale.Select(b => EmbeddingText(b.Title, b.Summary!)).ToList(), cancellationToken).ConfigureAwait(false);
+        // In batches: the embedding server refuses a request with more texts than its client batch limit (64 as deployed).
+        var vectors = await new BatchEmbedder(embeddings).EmbedAsync(stale.Select(b => EmbeddingText(b.Title, b.Summary!)).ToList(), cancellationToken).ConfigureAwait(false);
         for (var i = 0; i < stale.Count; i++)
         {
             await store.SetBookSummaryAsync(stale[i].Id, stale[i].Summary!, stale[i].Tags, vectors[i], EmbedModel, cancellationToken).ConfigureAwait(false);

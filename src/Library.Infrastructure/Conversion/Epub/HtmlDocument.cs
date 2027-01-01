@@ -55,57 +55,84 @@ public static partial class HtmlDocument
     }
 
     /// <summary>
-    /// Empties every <c>src</c> that is not a file of the book or an inline <c>data:</c> image. pandoc fetches what
-    /// an <c>img</c> or an <c>iframe</c> points at, so a book could make the converter call any address, and read
-    /// any file the converter can. With an empty source pandoc puts the image's description in its place.
+    /// Leaves in every <c>src</c> only what the book itself carries. A picture of the book gets the address
+    /// <paramref name="picture"/> gives it, an inline <c>data:</c> address stays, and every other source is emptied:
+    /// one outside the book, and one that is not the source of an <c>img</c>. pandoc is run so that it reads nothing
+    /// but the page; this is what makes the pictures it can no longer fetch appear in the text all the same, and
+    /// with an empty source it writes the picture's description. A <c>base</c> element goes as well: pandoc would
+    /// put its address in front of every link and every picture.
     /// </summary>
-    /// <param name="insideBook">Whether a path, relative to the document, is a file of the book.</param>
-    public static string LocalSourcesOnly(string html, Func<string, bool> insideBook) =>
-        Element().Replace(html, tag => Source().Replace(tag.Value, source =>
+    /// <param name="picture">The new address of a file of the book, given its path relative to the document; null when it is no picture of the book.</param>
+    public static string OwnSources(string html, Func<string, string?> picture) =>
+        Element().Replace(Base().Replace(html, ""), tag =>
         {
-            var value = source.Groups["value"];
-            return IsLocal(value.Value, insideBook) ? source.Value : string.Concat(source.Value.AsSpan(0, value.Index - source.Index), source.Value.AsSpan(value.Index - source.Index + value.Length));
-        }));
+            var image = ImageTag().IsMatch(tag.Value);
 
-    private static bool IsLocal(string value, Func<string, bool> insideBook)
+            // Attribute by attribute, so that src=" inside the value of another attribute is text and not a source.
+            return Attribute().Replace(tag.Value, attribute =>
+            {
+                var value = attribute.Groups["value"];
+                if (!value.Success || !attribute.Groups["name"].Value.Equals("src", StringComparison.OrdinalIgnoreCase))
+                {
+                    return attribute.Value;
+                }
+
+                var kept = Kept(value.Value, image ? picture : _ => null);
+                return kept == value.Value
+                    ? attribute.Value
+                    : string.Concat(attribute.Value.AsSpan(0, value.Index - attribute.Index), kept, attribute.Value.AsSpan(value.Index - attribute.Index + value.Length));
+            });
+        });
+
+    private static string Kept(string value, Func<string, string?> picture)
     {
         var source = WebUtility.HtmlDecode(value).Trim();
         if (source.Length == 0 || source.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            return value;
         }
 
         // A scheme, a host without one ("//host/x"), or a path from the root of the disk.
         if (source[0] is '/' or '\\' || Scheme().IsMatch(source))
         {
-            return false;
+            return "";
         }
 
         try
         {
-            return insideBook(Uri.UnescapeDataString(source.Split('#', '?')[0]));
+            return picture(Uri.UnescapeDataString(source.Split('#', '?')[0])) ?? "";
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException or UnauthorizedAccessException)
         {
-            return false;
+            return "";
         }
     }
 
-    [GeneratedRegex(@"<[A-Za-z][^\s<>]*(?:\s(?:""[^""]*""|'[^']*'|[^<>""'])*)?>")]
+    [GeneratedRegex(@"^<img[\s/>]", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    private static partial Regex ImageTag();
+
+    [GeneratedRegex(@"<base\b[^<>]*>", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    private static partial Regex Base();
+
+    [GeneratedRegex(@"<[A-Za-z][^\s<>]*(?:\s(?:""[^""]*""|'[^']*'|[^<>""'])*)?>", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Element();
 
-    [GeneratedRegex(@"(?<![\w:-])src\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s""'<>]+))", RegexOptions.IgnoreCase)]
-    private static partial Regex Source();
+    // A name, with its value when it has one, or a quoted string standing alone; each is taken whole. The value is
+    // optional so that a name without one is passed in one step: required, a tag of one long word was searched
+    // again from every letter of it.
+    [GeneratedRegex(@"(?<name>[^\s""'<>/=]+)(?:\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s""'<>]+)))?|""[^""]*""|'[^']*'", RegexOptions.None, BookText.MatchTimeout)]
+    private static partial Regex Attribute();
 
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:")]
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.-]*:", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Scheme();
 
-    [GeneratedRegex(@"(?:encoding\s*=\s*[""']|charset\s*=\s*[""']?)(?<name>[A-Za-z0-9._-]+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:encoding\s*=\s*[""']|charset\s*=\s*[""']?)(?<name>[A-Za-z0-9._-]+)", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Declared();
 
-    [GeneratedRegex(@"<h(?<level>[1-3])\b[^>]*>(?<inner>.*?)</h\k<level>\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    // Bounded: a heading that is never closed would otherwise be followed to the end of the document, once per heading.
+    [GeneratedRegex(@"<h(?<level>[1-3])\b[^<>]*>(?<inner>.{0,2000}?)</h\k<level>\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, BookText.MatchTimeout)]
     private static partial Regex Heading();
 
-    [GeneratedRegex(@"<[^>]+>")]
+    [GeneratedRegex(@"<[^>]+>", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Tag();
 }

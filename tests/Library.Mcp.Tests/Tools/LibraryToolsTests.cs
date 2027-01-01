@@ -107,6 +107,24 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         lexical.IsError.ShouldNotBe(true);
     }
 
+    [Fact]
+    public async Task Search_reads_code_in_a_query_as_code_and_says_when_exact_words_cannot_help()
+    {
+        // A minus between two words is arithmetic, not "without the next word".
+        var arithmetic = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "Alice - rabbit", ["mode"] = "lexical" });
+        arithmetic.IsError.ShouldNotBe(true);
+        arithmetic.StructuredContent!.Value.GetProperty("hits").GetArrayLength().ShouldBeGreaterThan(0);
+
+        // Operators only: found by meaning, with no words for the other half of the search.
+        var hybrid = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "[]<>P /\\ x' = y" });
+        hybrid.IsError.ShouldNotBe(true);
+
+        var lexical = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "[]<>P /\\ x' = y", ["mode"] = "lexical" });
+        lexical.IsError.ShouldBe(true);
+        Text(lexical).ShouldContain("no word to look up");
+        Text(lexical).ShouldContain("hybrid");
+    }
+
     [Theory]
     [InlineData("topK", 0)]
     [InlineData("topK", 21)]

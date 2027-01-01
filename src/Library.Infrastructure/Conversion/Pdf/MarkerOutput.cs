@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Library.Core.Chunking;
 
 namespace Library.Infrastructure.Conversion.Pdf;
 
@@ -29,23 +30,99 @@ public static partial class MarkerOutput
         return lines;
     }
 
-    /// <summary>Drops what the PDF carried but the book does not: link anchors and per-copy licence watermarks.</summary>
+    /// <summary>
+    /// Drops what the PDF carried but the book does not (link anchors, per-copy licence watermarks) and puts back
+    /// what typesetting took out of its formulas. Code blocks are left as they are. A displayed formula, which
+    /// marker opens with <c>$$</c> at the start of a line and closes with <c>$$</c> at the end of one, gets each of
+    /// the two on a line of its own: that is the form the reader and the chunker know as a formula.
+    /// </summary>
     public static List<PagedLine> Clean(IReadOnlyList<PagedLine> lines)
     {
         var result = new List<PagedLine>(lines.Count);
-        foreach (var line in lines)
+        var fence = default(MarkdownFence);
+        for (var i = 0; i < lines.Count; i++)
         {
-            var text = Anchor().Replace(line.Text, "");
+            var text = Anchor().Replace(lines[i].Text, "");
             if (Watermark().IsMatch(text))
             {
                 continue;
             }
 
-            result.Add(new PagedLine(text, line.Page));
+            if (fence.Read(text) || fence.IsOpen)
+            {
+                result.Add(new PagedLine(text, lines[i].Page));
+                continue;
+            }
+
+            var close = FormulaEnd(lines, i);
+            if (close < 0)
+            {
+                result.Add(new PagedLine(TypesetMaths.Repair(text), lines[i].Page));
+                continue;
+            }
+
+            // With the indent of the line it opened on: a formula inside a list item stays inside it.
+            var indent = text[..(text.Length - text.TrimStart().Length)];
+            result.Add(new PagedLine(indent + "$$", lines[i].Page));
+            for (var row = i; row <= close; row++)
+            {
+                var content = lines[row].Text.Trim();
+                content = row == i ? content[2..] : content;
+                content = row == close ? content[..^2] : content;
+                if (!string.IsNullOrWhiteSpace(content))
+                {
+                    result.Add(new PagedLine(indent + TypesetMaths.Tighten(content.Trim()), lines[row].Page));
+                }
+            }
+
+            result.Add(new PagedLine(indent + "$$", lines[close].Page));
+            i = close;
         }
 
         return result;
     }
+
+    /// <summary>
+    /// The line that closes the displayed formula opening at this line, or -1. Two dollar signs elsewhere in a line,
+    /// or at its start with no closing pair before the paragraph ends, are prices or a shell variable.
+    /// </summary>
+    private static int FormulaEnd(IReadOnlyList<PagedLine> lines, int open)
+    {
+        var first = lines[open].Text.AsSpan().Trim();
+        if (!first.StartsWith("$$"))
+        {
+            return -1;
+        }
+
+        if (first.Length > 4 && first.EndsWith("$$"))
+        {
+            return first[2..^2].Contains("$$", StringComparison.Ordinal) ? -1 : open;
+        }
+
+        for (var i = open + 1; i < lines.Count && i <= open + MaxFormulaLines; i++)
+        {
+            if (MarkdownFence.IsFenceLine(lines[i].Text))
+            {
+                return -1;
+            }
+
+            var line = lines[i].Text.AsSpan().Trim();
+            if (line.IsEmpty || line.StartsWith("$$"))
+            {
+                return line is "$$" && (i > open + 1 || first.Length > 2) ? i : -1;
+            }
+
+            if (line.EndsWith("$$"))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // A blank line ends the search long before this; the limit is for a file that has none.
+    private const int MaxFormulaLines = 2000;
 
     /// <summary>Image references marker writes next to the Markdown; relative names only.</summary>
     public static IReadOnlySet<string> ImageNames(string markdown) =>
@@ -82,15 +159,15 @@ public static partial class MarkerOutput
         }
     }
 
-    [GeneratedRegex(@"^\{(?<page>\d+)\}-{3,}\s*$")]
+    [GeneratedRegex(@"^\{(?<page>\d+)\}-{3,}\s*$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex PageSeparator();
 
-    [GeneratedRegex(@"<span\s+id=""[^""]*""\s*>\s*</span>")]
+    [GeneratedRegex(@"<span\s+id=""[^""]*""\s*>\s*</span>", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Anchor();
 
-    [GeneratedRegex(@"^\s*Licensed to\s", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*Licensed to\s", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Watermark();
 
-    [GeneratedRegex(@"!\[(?<alt>[^\]]*)\]\((?<name>[^/)\s]+\.(?:png|jpe?g|gif|webp))\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"!\[(?<alt>[^\]]*)\]\((?<name>[^/)\s]+\.(?:png|jpe?g|gif|webp))\)", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Image();
 }

@@ -14,6 +14,11 @@ public sealed class EpubPackage
     private static readonly XNamespace Xhtml = "http://www.w3.org/1999/xhtml";
     private static readonly XNamespace EpubNs = "http://www.idpf.org/2007/ops";
 
+    private const int MaxEntries = 100_000;
+    private const int MaxXmlBytes = 32 * 1024 * 1024;
+
+    private const int MaxXmlDepth = 200;
+
     private EpubPackage(string path, EpubMetadata metadata, IReadOnlyList<string> spine, IReadOnlyList<NavEntry> navigation)
     {
         Path = path;
@@ -40,11 +45,13 @@ public sealed class EpubPackage
         var opf = LoadXml(zip, opfPath);
 
         var metadata = ReadMetadata(opf);
+        // Two items with one id: the first is the one a reading system keeps.
         var manifest = opf.Descendants(Opf + "item")
             .Where(i => i.Attribute("id") is not null && i.Attribute("href") is not null)
+            .GroupBy(i => i.Attribute("id")!.Value)
             .ToDictionary(
-                i => i.Attribute("id")!.Value,
-                i => (Href: Resolve(opfDirectory, i.Attribute("href")!.Value), MediaType: i.Attribute("media-type")?.Value ?? "", Properties: i.Attribute("properties")?.Value ?? ""));
+                g => g.Key,
+                g => (Href: Resolve(opfDirectory, g.First().Attribute("href")!.Value), MediaType: g.First().Attribute("media-type")?.Value ?? "", Properties: g.First().Attribute("properties")?.Value ?? ""));
 
         var spine = opf.Descendants(Opf + "itemref")
             .Select(r => r.Attribute("idref")?.Value)
@@ -56,9 +63,50 @@ public sealed class EpubPackage
         return new EpubPackage(path, metadata, spine, navigation);
     }
 
-    public void ExtractTo(string directory)
+    /// <summary>
+    /// Unpacks the book, and stops at <paramref name="maxBytes"/>: a few kilobytes of zip can declare gigabytes, and
+    /// the size an entry declares is not to be believed either, so the bytes are counted as they are written.
+    /// </summary>
+    public void ExtractTo(string directory, long maxBytes)
     {
-        ZipFile.ExtractToDirectory(Path, directory, overwriteFiles: true);
+        using var zip = ZipFile.OpenRead(Path);
+        if (zip.Entries.Count > MaxEntries)
+        {
+            throw new InvalidDataException($"The EPUB holds {zip.Entries.Count} files; more than {MaxEntries} is not a book");
+        }
+
+        var root = System.IO.Path.GetFullPath(directory) + System.IO.Path.DirectorySeparatorChar;
+        var buffer = new byte[81920];
+        var total = 0L;
+        foreach (var entry in zip.Entries)
+        {
+            var target = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, entry.FullName));
+            if (!target.StartsWith(root, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"The EPUB entry {entry.FullName} leads out of the book");
+            }
+
+            if (entry.Name.Length == 0)
+            {
+                Directory.CreateDirectory(target);
+                continue;
+            }
+
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+            using var input = entry.Open();
+            using var output = File.Create(target);
+            int read;
+            while ((read = input.Read(buffer)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    throw new InvalidDataException($"The EPUB unpacks to more than {maxBytes / (1024 * 1024)} MB (Conversion:MaxUnpackedMb)");
+                }
+
+                output.Write(buffer, 0, read);
+            }
+        }
     }
 
     internal static string ReadOpfPath(ZipArchive zip)
@@ -99,7 +147,7 @@ public sealed class EpubPackage
         var navItem = manifest.Values.FirstOrDefault(m => m.Properties.Split(' ').Contains("nav"));
         if (navItem.Href is not null && zip.GetEntry(navItem.Href) is not null)
         {
-            var entries = ReadNavXhtml(LoadXml(zip, navItem.Href), DirectoryOf(navItem.Href));
+            var entries = TryLoadXml(zip, navItem.Href) is { } nav ? ReadNavXhtml(nav, DirectoryOf(navItem.Href)) : [];
             if (entries.Count > 0)
             {
                 return entries;
@@ -112,7 +160,7 @@ public sealed class EpubPackage
             : manifest.Values.FirstOrDefault(m => m.MediaType == "application/x-dtbncx+xml").Href;
         if (ncxHref is not null && zip.GetEntry(ncxHref) is not null)
         {
-            return ReadNcx(LoadXml(zip, ncxHref), DirectoryOf(ncxHref));
+            return TryLoadXml(zip, ncxHref) is { } ncx ? ReadNcx(ncx, DirectoryOf(ncxHref)) : [];
         }
 
         _ = opfDirectory;
@@ -222,7 +270,49 @@ public sealed class EpubPackage
     {
         var entry = zip.GetEntry(entryName) ?? throw new InvalidDataException($"EPUB entry {entryName} is missing");
         using var stream = entry.Open();
-        return XDocument.Load(stream, LoadOptions.None);
+        using var text = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = stream.Read(buffer)) > 0)
+        {
+            if (text.Length + read > MaxXmlBytes)
+            {
+                throw new InvalidDataException($"EPUB entry {entryName} is larger than {MaxXmlBytes / (1024 * 1024)} MB");
+            }
+
+            text.Write(buffer, 0, read);
+        }
+
+        // Elements nested by the hundred thousand take minutes to load and end the process when their text is read:
+        // that reading calls itself once per level, and a stack that runs out cannot be caught.
+        // The reader is set up as XDocument.Load sets up its own, so both accept and refuse the same documents.
+        text.Position = 0;
+        using (var reader = System.Xml.XmlReader.Create(text, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Parse, MaxCharactersFromEntities = 10_000_000, XmlResolver = null }))
+        {
+            while (reader.Read())
+            {
+                if (reader.Depth > MaxXmlDepth)
+                {
+                    throw new InvalidDataException($"EPUB entry {entryName} nests its elements more than {MaxXmlDepth} deep");
+                }
+            }
+        }
+
+        text.Position = 0;
+        return XDocument.Load(text, LoadOptions.None);
+    }
+
+    /// <returns>Null for a table of contents that is not well-formed XML ("&amp;nbsp;" without a DTD is common) or too large: the book is then read without it.</returns>
+    private static XDocument? TryLoadXml(ZipArchive zip, string entryName)
+    {
+        try
+        {
+            return LoadXml(zip, entryName);
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or InvalidDataException)
+        {
+            return null;
+        }
     }
 
     internal static string DirectoryOf(string entryName)
@@ -316,7 +406,8 @@ public sealed record NavEntry(string Title, string Href, string? Fragment)
     {
         var hash = rawHref.IndexOf('#', StringComparison.Ordinal);
         var path = hash < 0 ? rawHref : rawHref[..hash];
-        var fragment = hash < 0 || hash == rawHref.Length - 1 ? null : rawHref[(hash + 1)..];
+        // The id it names is written in the document as it is, in the link percent-encoded: "#rozdzia%C5%82-2".
+        var fragment = hash < 0 || hash == rawHref.Length - 1 ? null : Uri.UnescapeDataString(rawHref[(hash + 1)..]);
         var oneLine = string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return new NavEntry(oneLine, EpubPackage.Resolve(baseDirectory, path), fragment);
     }

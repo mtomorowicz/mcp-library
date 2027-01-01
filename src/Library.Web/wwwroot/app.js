@@ -5,6 +5,25 @@ document.getElementById("components-reconnect-modal")?.addEventListener("compone
     }
 });
 
+// Every address on a page is read from the root (base href), so a link that names only a place on the page, or
+// nothing at all, leads to the Shelf. These mean this page. On the way down (capture), because Blazor's own click
+// listener on the document was registered first and would have navigated by the time this one ran.
+document.addEventListener("click", event => {
+    const link = event.target instanceof Element ? event.target.closest("a.skip, #components-reconnect-modal a, #blazor-error-ui a.reload") : null;
+    if (!link) {
+        return;
+    }
+
+    event.preventDefault();
+    if (link.classList.contains("skip")) {
+        const content = document.getElementById("content");
+        content?.focus();
+        content?.scrollIntoView();
+    } else {
+        location.reload();
+    }
+}, true);
+
 // Uploads. The listeners sit on the document because Blazor replaces the page content without loading this file again.
 const dropZone = event => event.target instanceof Element ? event.target.closest("form[data-upload]") : null;
 let uploading = false;
@@ -37,10 +56,14 @@ window.addEventListener("beforeunload", event => {
 });
 
 function upload(form, files) {
+    const result = form.querySelector("[data-upload-result]");
     if (uploading) {
+        // Also the form of a page that was left and opened again while the files of the first one are on their way.
+        if (!form.querySelector("progress:not([hidden])")) {
+            result.textContent = "An upload is still on its way. Add these files when it has finished.";
+        }
         return;
     }
-    const result = form.querySelector("[data-upload-result]");
     const progress = form.querySelector("progress");
     const input = form.querySelector("input[type=file]");
     const body = new FormData();
@@ -80,6 +103,9 @@ function upload(form, files) {
             location.reload();
         } else if (request.status !== 200) {
             failed(request.response?.detail ?? "The server could not store the files. Nothing was added.");
+        } else if (!Array.isArray(request.response?.files)) {
+            // A proxy or a sign-in page in front of the library answered, not the library.
+            failed("The answer did not come from the library. Reload the page to see what was added.");
         } else {
             done(request.response.files.map(file => file.error
                 ? { text: `${file.name}: ${file.error}`, error: true }

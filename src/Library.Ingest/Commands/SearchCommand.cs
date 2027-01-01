@@ -11,7 +11,7 @@ internal static class SearchCommand
 {
     public static Command Create(IServiceProvider services)
     {
-        var query = new Argument<string>("query") { Description = "Natural-language question or keywords; websearch syntax (quotes, -term, OR) works for the lexical channel." };
+        var query = new Argument<string>("query") { Description = "Natural-language question or keywords; websearch syntax (quotes, -term, OR) works for the lexical channel; quote a flag that is to be found, \"-deadlock\"." };
         var books = new Option<string[]>("--book", "-b") { Description = "Restrict to these book slugs (repeatable).", AllowMultipleArgumentsPerToken = true };
         var mode = new Option<string>("--mode", "-m") { Description = "hybrid, dense or lexical.", DefaultValueFactory = _ => "hybrid" };
         mode.AcceptOnlyFromAmong("hybrid", "dense", "lexical");

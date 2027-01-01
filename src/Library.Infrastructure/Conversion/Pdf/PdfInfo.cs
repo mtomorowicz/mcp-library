@@ -69,7 +69,7 @@ public static partial class PdfInfo
         return null;
     }
 
-    [GeneratedRegex(@"/Info\s+(?<number>\d{1,10})\s+(?<generation>\d{1,5})\s+R\b", RegexOptions.RightToLeft)]
+    [GeneratedRegex(@"/Info\s+(?<number>\d{1,10})\s+(?<generation>\d{1,5})\s+R\b", RegexOptions.RightToLeft, BookText.MatchTimeout)]
     private static partial Regex InfoReference();
 
     /// <summary>Publishers leave their build marker in the Info title ("C# in Depth / v2", "Book Title - MEAP v10"); it is not part of the title.</summary>
@@ -84,7 +84,7 @@ public static partial class PdfInfo
         return cleaned.Length == 0 ? title : cleaned;
     }
 
-    [GeneratedRegex(@"\s*(?:/|-|–|—)?\s*(?:MEAP\s*)?v\d+(?:\.\d+)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*(?:/|-|–|—)?\s*(?:MEAP\s*)?v\d+(?:\.\d+)?\s*$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex BuildMarker();
 
     private static string? Find(string key, string text)
@@ -96,13 +96,67 @@ public static partial class PdfInfo
                 continue;
             }
 
-            var value = match.Groups["literal"].Success
-                ? DecodeLiteral(match.Groups["literal"].Value)
-                : DecodeHex(match.Groups["hex"].Value);
+            var start = match.Index + match.Length;
+            var literal = text[start - 1] == '(';
+            if ((literal ? Literal(text, start) : Hex(text, start)) is not { } raw)
+            {
+                continue;
+            }
+
+            var value = literal ? DecodeLiteral(raw) : DecodeHex(raw);
             value = value.Trim();
             if (value.Length > 0 && value.Length <= 300)
             {
                 return value;
+            }
+        }
+
+        return null;
+    }
+
+    // No value is followed further than this: a bracket that is never closed would otherwise be followed to the end
+    // of the window, once for every such bracket, and a file made of them took minutes. A title is far shorter.
+    private const int MaxRawLength = 4000;
+
+    /// <returns>The text up to the bracket that closes the string. Brackets in pairs belong to the text: "(Programming (2nd Edition) in C)".</returns>
+    private static string? Literal(string text, int start)
+    {
+        var depth = 0;
+        var end = Math.Min(text.Length, start + MaxRawLength);
+        for (var i = start; i < end; i++)
+        {
+            switch (text[i])
+            {
+                case '\\':
+                    i++;
+                    break;
+                case '(':
+                    depth++;
+                    break;
+                case ')' when depth == 0:
+                    return text[start..i];
+                case ')':
+                    depth--;
+                    break;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? Hex(string text, int start)
+    {
+        var end = Math.Min(text.Length, start + MaxRawLength);
+        for (var i = start; i < end; i++)
+        {
+            if (text[i] == '>')
+            {
+                return text[start..i];
+            }
+
+            if (!char.IsAsciiHexDigit(text[i]) && !char.IsWhiteSpace(text[i]))
+            {
+                return null;
             }
         }
 
@@ -172,6 +226,6 @@ public static partial class PdfInfo
         return Encoding.Latin1.GetString(bytes);
     }
 
-    [GeneratedRegex(@"/(?<key>Title|Author)\s*(?:\((?<literal>(?:\\.|[^\\)])*)\)|<(?<hex>[0-9A-Fa-f\s]*)>)")]
+    [GeneratedRegex(@"/(?<key>Title|Author)\s{0,64}[(<]", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Entry();
 }

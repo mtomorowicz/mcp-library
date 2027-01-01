@@ -56,12 +56,18 @@ services:
 
   library-ingest:
     volumes: !override
-      - ${LIBRARY_DATA_ROOT:-./data}:/data/library
+      - ${LIBRARY_DATA_ROOT:-./data}/raw:/data/library/raw
+      - ${LIBRARY_DATA_ROOT:-./data}/md:/data/library/md
+      - ${LIBRARY_DATA_ROOT:-./data}/index:/data/library/index
+      - ${LIBRARY_DATA_ROOT:-./data}/eval:/data/library/eval
       - marker-models:/models
 
   library-worker:
     volumes: !override
-      - ${LIBRARY_DATA_ROOT:-./data}:/data/library
+      - ${LIBRARY_DATA_ROOT:-./data}/raw:/data/library/raw
+      - ${LIBRARY_DATA_ROOT:-./data}/md:/data/library/md
+      - ${LIBRARY_DATA_ROOT:-./data}/index:/data/library/index
+      - ${LIBRARY_DATA_ROOT:-./data}/eval:/data/library/eval
       - marker-models:/models
 
 volumes:

@@ -27,6 +27,10 @@ public sealed class UsageRecordingTests(McpServerFixture server)
         search.IsError.ShouldNotBe(true);
         await client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = "flatland", ["chapter"] = 2 });
 
+        // A request of megabytes is answered, and recorded by its beginning only.
+        var longQuery = "Recorded long query " + Guid.NewGuid().ToString("N")[..6] + " " + string.Concat(Enumerable.Repeat("word ", 400_000));
+        (await client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = longQuery, ["mode"] = "lexical" })).IsError.ShouldNotBe(true);
+
         // An older client names its revision in a header on every call after initialize.
         using var headerCall = new HttpRequestMessage(HttpMethod.Post, new Uri("/mcp", UriKind.Relative))
         {
@@ -40,6 +44,8 @@ public sealed class UsageRecordingTests(McpServerFixture server)
 
         report.Sessions.ShouldBeGreaterThanOrEqualTo(1);
         report.TopQueries.ShouldContain(q => string.Equals(q.Query, query, StringComparison.OrdinalIgnoreCase) && q.Calls == 1);
+        var beginning = longQuery.Substring(0, 26);
+        report.TopQueries.ShouldContain(q => q.Query.StartsWith(beginning, StringComparison.OrdinalIgnoreCase) && q.Query.Length <= 2001);
         report.SearchesFollowedByRead.ShouldBeGreaterThanOrEqualTo(1);
         report.PerDay.ShouldContain(r => r.Tool == "read_section" && r.Calls >= 1);
         report.PerDay.ShouldContain(r => r.Tool == "initialize" && r.Calls >= 1);

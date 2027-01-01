@@ -62,9 +62,12 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
 
         Directory.CreateDirectory(markdownRoot);
 
-        var shelf = force ? [] : BookManifestFile.Enumerate(markdownRoot).Select(e => e.Manifest).ToList();
+        // With force nothing on the shelf makes a file unchanged or a duplicate, but a file that is on the shelf
+        // still goes back to its own folder: that is looked up by hash whether forced or not.
+        var manifests = BookManifestFile.Enumerate(markdownRoot).Select(e => e.Manifest).ToList();
+        IReadOnlyList<BookManifest> shelf = force ? [] : manifests;
         var bySha = new Dictionary<string, BookManifest>(StringComparer.OrdinalIgnoreCase);
-        foreach (var manifest in shelf)
+        foreach (var manifest in manifests)
         {
             // Two directories can carry the same source hash after a forced reconvert under a new slug or a copied folder.
             if (!bySha.TryAdd(manifest.Book.SourceSha256, manifest))
@@ -77,7 +80,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
         var planned = new List<Plan>();
         for (var i = 0; i < sources.Count; i++)
         {
-            var (report, plan) = await PlanAsync(i, sources[i], markdownRoot, bySha, shelf, planned, overrides, cancellationToken).ConfigureAwait(false);
+            var (report, plan) = await PlanAsync(i, sources[i], markdownRoot, force, bySha, shelf, planned, overrides, cancellationToken).ConfigureAwait(false);
             if (plan is not null)
             {
                 planned.Add(plan);
@@ -111,7 +114,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
     }
 
     private async Task<(ConversionReport? Report, Plan? Plan)> PlanAsync(
-        int index, string source, string markdownRoot, Dictionary<string, BookManifest> bySha, IReadOnlyList<BookManifest> shelf, List<Plan> planned, BookOverrides? overrides, CancellationToken cancellationToken)
+        int index, string source, string markdownRoot, bool force, Dictionary<string, BookManifest> bySha, IReadOnlyList<BookManifest> shelf, List<Plan> planned, BookOverrides? overrides, CancellationToken cancellationToken)
     {
         // Sniffing, hashing and probing open the file: a locked or half-copied source must be a Failed row, not a crash.
         try
@@ -125,7 +128,13 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             }
 
             var sha256 = await EpubConverter.HashAsync(source, cancellationToken).ConfigureAwait(false);
-            if (bySha.TryGetValue(sha256, out var existing))
+            if (overrides?.Slug is { } given && SlugProblem(markdownRoot, given, sha256) is { } problem)
+            {
+                Log.SlugRefused(logger, source, problem);
+                return (new ConversionReport(source, ConversionOutcome.Failed, null, 0, problem), null);
+            }
+
+            if (!force && bySha.TryGetValue(sha256, out var existing))
             {
                 Log.Unchanged(logger, source, existing.Book.Slug);
                 return (new ConversionReport(source, ConversionOutcome.Unchanged, existing.Book.Slug, existing.Chapters.Count, null), null);
@@ -160,7 +169,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             // directory. The next free one is looked for on the disk and among this run's books together: a number
             // free in the run can belong to a third book on the shelf, whose folder the conversion would replace.
             var taken = planned.Select(p => p.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var slug = overrides?.Slug ?? same?.Book.Slug ?? Slugger.Unique(markdownRoot, title, sha256, taken);
+            var slug = overrides?.Slug ?? same?.Book.Slug ?? (bySha.TryGetValue(sha256, out var held) ? held.Book.Slug : Slugger.Unique(markdownRoot, title, sha256, taken));
 
             return (null, new Plan(index, source, converter, sha256, identity, slug, same is null ? null : $"replaces the PDF {same.Book.Slug}", new BookOverrides(slug, overrides?.Title, overrides?.Authors)));
         }
@@ -169,6 +178,34 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             Log.Failed(logger, ex, source);
             return (new ConversionReport(source, ConversionOutcome.Failed, null, 0, $"{ex.GetType().Name}: {ex.Message}"), null);
         }
+    }
+
+    /// <summary>
+    /// A slug given by hand becomes a folder name that is replaced whole, so it must be a slug ("../raw" is a folder
+    /// too) and must not be the folder of another book.
+    /// </summary>
+    private static string? SlugProblem(string markdownRoot, string slug, string sha256)
+    {
+        if (!Slugger.IsSlug(slug))
+        {
+            return $"'{slug}' is not a slug: use lower-case letters, digits and single dashes";
+        }
+
+        var manifest = Path.Combine(markdownRoot, slug, BookManifestFile.FileName);
+        if (!File.Exists(manifest))
+        {
+            return null;
+        }
+
+        var holder = BookManifestFile.TryRead(manifest);
+        if (holder is null)
+        {
+            return $"The folder '{slug}' holds a book whose book.json cannot be read; repair or remove it first, or give another slug";
+        }
+
+        return string.Equals(holder.Book.SourceSha256, sha256, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"The slug '{slug}' belongs to '{holder.Book.Title}'; remove that book first or give another slug";
     }
 
     private async Task<ConversionReport> RunAsync(Plan plan, string markdownRoot, Action<string, ConversionReport?>? progress, CancellationToken cancellationToken)
@@ -210,6 +247,9 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: no ISBN and no title in the file; skipped until --title, --author and --slug are given for it")]
         public static partial void NeedsMetadata(ILogger logger, string source);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: not converted. {Problem}")]
+        public static partial void SlugRefused(ILogger logger, string source, string problem);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Source}: unsupported format {Format}")]
         public static partial void Unsupported(ILogger logger, string source, BookFormat format);

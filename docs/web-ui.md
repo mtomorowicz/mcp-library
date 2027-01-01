@@ -33,7 +33,7 @@ The page runs the same search as your agent's `search_library` and shows up to e
 - **The heading** opens the chapter at the passage.
 - **The chip** beside a passage is its book, with the chapter it comes from lit up.
 - **The score** is the ranking model's, from 0 to 1. While one of the two models is down, the scores are on another scale and much smaller.
-- **Quotes, `-word` and `OR`** work for the half of the search that looks for exact words.
+- **Quotes, `-word` and `OR`** work for the half of the search that looks for exact words. `-word` leaves out passages with that word, so put a command-line flag you are looking for in quotes: `TLC "-deadlock"`. Operators and single letters (`[]<>P`, `x'`) are not words; they are found by meaning only.
 
 When the search model is down, the page says so and looks for the exact words only.
 

@@ -36,7 +36,10 @@ public static class BookManifestFile
 
         try
         {
-            return JsonSerializer.Deserialize<BookManifest>(File.ReadAllText(path), Options);
+            // "{}" is JSON and no manifest, and neither is a book without the fields every reader of it relies on.
+            return JsonSerializer.Deserialize<BookManifest>(File.ReadAllText(path), Options) is { Book: { Slug: not null, Title: not null, SourceSha256: not null, Authors: not null }, Chapters: not null } manifest
+                ? manifest
+                : null;
         }
         catch (JsonException)
         {

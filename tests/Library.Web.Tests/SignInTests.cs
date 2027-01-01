@@ -94,6 +94,21 @@ public sealed partial class SignInTests(WebFixture web)
         response.Headers.Location!.ToString().ShouldBe("/");
     }
 
+    [Theory]
+    [InlineData("/login?wrong=x")]
+    [InlineData("/login?wrong=")]
+    [InlineData("/login?wrong=true&wrong=false")]
+    public async Task A_value_in_the_address_that_makes_no_sense_is_still_the_sign_in_page(string address)
+    {
+        await using var factory = new WebFactory(web.ConnectionString, web.DataRoot);
+        using var browser = factory.CreateBrowser();
+
+        using var response = await browser.GetAsync(address);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).ShouldContain("name=\"password\"");
+    }
+
     [Fact]
     public async Task Wrong_passwords_are_refused_and_then_slowed_down()
     {

@@ -13,10 +13,17 @@ public sealed class FakeEmbeddingClient : IEmbeddingClient
 
     public int TextsEmbedded { get; private set; }
 
+    public int LargestRequest { get; private set; }
+
     public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
-        Calls++;
-        TextsEmbedded += texts.Count;
+        lock (this)
+        {
+            Calls++;
+            TextsEmbedded += texts.Count;
+            LargestRequest = Math.Max(LargestRequest, texts.Count);
+        }
+
         return Task.FromResult<IReadOnlyList<ReadOnlyMemory<float>>>(texts.Select(Embed).ToList());
     }
 

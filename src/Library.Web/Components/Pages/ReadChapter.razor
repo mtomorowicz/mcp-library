@@ -64,8 +64,11 @@ else
     public int Ordinal { get; set; }
 
     /// <summary>The chunk of the search hit that led here.</summary>
-    [SupplyParameterFromQuery]
-    private int? Chunk { get; set; }
+    [SupplyParameterFromQuery(Name = "chunk")]
+    private string? ChunkText { get; set; }
+
+    // Read here: a value the framework cannot read as a number is an error page, not a chapter without a mark.
+    private int? Chunk => int.TryParse(ChunkText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var chunk) ? chunk : null;
 
     protected override async Task OnInitializedAsync()
     {

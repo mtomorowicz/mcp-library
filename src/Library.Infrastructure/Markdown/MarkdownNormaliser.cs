@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Library.Infrastructure.Conversion;
 using Library.Core.Chunking;
 
 namespace Library.Infrastructure.Markdown;
@@ -88,18 +89,6 @@ public static partial class MarkdownNormaliser
 
     private static string Squash(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    // pandoc turns the source's CSS class ("programlisting", "code-area") into the fence info string; a reader takes
-    // that for a language, so only real language ids are kept.
-    private static readonly HashSet<string> Languages = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "bash", "sh", "shell", "zsh", "console", "powershell", "ps1", "cmd", "bat", "dockerfile", "makefile",
-        "python", "py", "javascript", "js", "typescript", "ts", "jsx", "tsx", "json", "jsonc", "yaml", "yml", "toml", "ini",
-        "csharp", "cs", "fsharp", "vb", "java", "kotlin", "scala", "groovy", "go", "rust", "c", "cpp", "h", "swift", "objc",
-        "ruby", "rb", "php", "perl", "r", "julia", "lua", "dart", "elixir", "erlang", "haskell", "clojure", "lisp", "scheme",
-        "sql", "plsql", "graphql", "html", "xml", "css", "scss", "less", "markdown", "md", "latex", "tex", "text", "txt",
-        "diff", "http", "nginx", "terraform", "hcl", "protobuf", "proto", "cuda", "asm", "mermaid", "csv", "env", "properties",
-    };
-
     private static string CleanFenceOpener(string line)
     {
         var match = FenceOpener().Match(line);
@@ -108,17 +97,18 @@ public static partial class MarkdownNormaliser
             return line;
         }
 
-        var info = match.Groups["info"].Value.Trim();
-        var language = info.Split(' ', 2)[0].Trim('{', '}', '.');
-        return Languages.Contains(language) ? match.Groups["fence"].Value + language.ToLowerInvariant() : match.Groups["fence"].Value;
+        // pandoc writes the classes of the block after the fence: "``` tla", or "``` {#id .tla .numberLines}".
+        var language = CodeLanguages.Find(match.Groups["info"].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return match.Groups["fence"].Value + language;
     }
 
-    [GeneratedRegex(@"^(?<fence>\s{0,3}(?:`{3,}|~{3,}))(?<info>.*)$")]
+    // With what a list or a quotation writes in front of the fence, as MarkdownFence reads it.
+    [GeneratedRegex(@"^(?<fence>(?:[ \t>]|(?:[-*+]|\d{1,9}[.)]) )*(?:`{3,}|~{3,}))(?<info>.*)$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex FenceOpener();
 
-    [GeneratedRegex(@"^#{1,6}\s*$")]
+    [GeneratedRegex(@"^#{1,6}\s*$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex EmptyHeading();
 
-    [GeneratedRegex(@"^# \S", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^# \S", RegexOptions.Multiline, BookText.MatchTimeout)]
     private static partial Regex Heading1();
 }
