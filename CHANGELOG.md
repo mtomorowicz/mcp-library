@@ -7,6 +7,12 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 ### Fixed
 
 - An EPUB can no longer make the converter copy a file from outside the book into the book's pictures, or call an address. v0.3.1 emptied the links it recognised, but a `<base>` element in the page turned an innocent-looking picture name into any file the worker could read or any address, and a deliberately malformed tag was not recognised at all. pandoc now reads the page it is given and nothing else; the book's pictures are copied by the library itself.
+- A small EPUB can no longer fill the worker's disk: a book that unpacks to more than 2 GB is refused while it is being unpacked (`Conversion__MaxUnpackedMb` changes the limit). The upload limit only bounded the file itself.
+- A PDF or an EPUB made of thousands of titles or headings that are never closed no longer holds the whole queue for minutes or hours while the converter reads it; both are now read in well under a second.
+- An EPUB whose table of contents is not well-formed XML (an `&nbsp;` is enough) or whose manifest names one id twice is converted; its chapters come from the other table of contents or from its headings. It used to fail.
+- An EPUB whose table of contents points at an anchor with a space or a non-English letter in its name is cut into chapters there. The chapters used to run together under the title of the first.
+- An EPUB whose reading order names no file of the book fails with a message saying so, instead of becoming a book with no chapters.
+- The title of a PDF keeps its brackets: "Programming (2nd Edition) in C" was cut to "Programming (2nd Edition".
 - An EPUB table whose cells hold a line break, a list, a code block or more than one paragraph keeps its content. Such a table was replaced by the word `[TABLE]` and everything in it was lost, to search and to the reader; on a shelf of four books that was 96 tables of 121. A table inside another table still cannot be written, and the conversion log now names the chapter it is in.
 - Every code block of an EPUB is a fenced block. A block the book marks up as `<pre><code>` without a class came out indented, and an indented block could be cut in the middle when the chapter was split into passages. The language of a block is kept when the book names it on the inner element (`<code class="language-python">`) or after another class (`class="sourceCode zig"`), and TLA+, PlusCal, Alloy, Promela, Coq, Lean, Isabelle, OCaml, Prolog, Zig and Nim are languages the converter knows.
 

@@ -39,6 +39,10 @@ public sealed class PdfInfoTests
     // Saved twice: the later trailer and the later copy of the object count.
     [InlineData("5 0 obj << /Title (Draft) >> endobj\ntrailer << /Info 5 0 R >>\n15 0 obj << /Title (Not this one) >> endobj\n7 0 obj << /Title (Final) >> endobj\ntrailer << /Info 7 0 R >>", "Final", null)]
     [InlineData("5 0 obj << /Title (Old) >> endobj\ntrailer << /Info 5 0 R >>\n5 0 obj << /Title (New) >> endobj\ntrailer << /Info 5 0 R >>", "New", null)]
+    // Brackets in pairs are part of the text; an escaped one is too.
+    [InlineData("5 0 obj << /Title (Programming (2nd Edition) in C) /Author (A \\) B) >> endobj\ntrailer << /Info 5 0 R >>", "Programming (2nd Edition) in C", "A ) B")]
+    // A dictionary where a string belongs is no title.
+    [InlineData("5 0 obj << /Title << /Nested (x) >> /Author <41 2E 20 57> >> endobj\ntrailer << /Info 5 0 R >>", null, "A. W")]
     // The dictionary is packed away where a byte scan cannot see it: the first title in the file, as before.
     [InlineData("3 0 obj << /Title (Only Visible Title) >> endobj\ntrailer << /Info 9 0 R >>", "Only Visible Title", null)]
     public void The_title_comes_from_the_information_dictionary_not_from_a_bookmark(string body, string? title, string? author)
@@ -72,5 +76,23 @@ public sealed class PdfInfoTests
     public void The_publisher_build_marker_is_cut_from_the_info_title(string raw, string expected)
     {
         PdfInfo.CleanTitle(raw).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_file_of_titles_that_are_never_closed_is_read_in_little_time()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pdfinfo-{Guid.NewGuid():N}.pdf");
+        File.WriteAllText(path, "%PDF-1.7\n" + string.Concat(Enumerable.Repeat("/Title(never closed ", 40_000)));
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            PdfInfo.Read(path).Title.ShouldBeNull();
+
+            watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

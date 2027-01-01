@@ -113,7 +113,8 @@ public static partial class HtmlDocument
     [GeneratedRegex(@"(?:encoding\s*=\s*[""']|charset\s*=\s*[""']?)(?<name>[A-Za-z0-9._-]+)", RegexOptions.IgnoreCase)]
     private static partial Regex Declared();
 
-    [GeneratedRegex(@"<h(?<level>[1-3])\b[^>]*>(?<inner>.*?)</h\k<level>\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    // Bounded: a heading that is never closed would otherwise be followed to the end of the document, once per heading.
+    [GeneratedRegex(@"<h(?<level>[1-3])\b[^<>]*>(?<inner>.{0,2000}?)</h\k<level>\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex Heading();
 
     [GeneratedRegex(@"<[^>]+>")]

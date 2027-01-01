@@ -228,7 +228,17 @@ public sealed class EpubConverterTests : IDisposable
         (await File.ReadAllTextAsync(Path.Combine(result.Directory, result.Manifest.Chapters.Single().RelativePath))).ShouldContain("One first two");
     }
 
-    private string OnePageEpub(string name, string title, string page, params (string Name, byte[] Content)[] files)
+    [ConverterFact("pandoc")]
+    public async Task A_book_with_nothing_to_read_fails_instead_of_becoming_an_empty_book()
+    {
+        var source = OnePageEpub("empty.epub", "Empty", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>x</p></body></html>", spine: "no-such-item");
+
+        (await Should.ThrowAsync<InvalidDataException>(() => Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None))).Message.ShouldContain("nothing to read");
+
+        Directory.Exists(Path.Combine(root, "md", "empty")).ShouldBeFalse();
+    }
+
+    private string OnePageEpub(string name, string title, string page, string spine = "a", params (string Name, byte[] Content)[] files)
     {
         var source = Path.Combine(root, name);
         using var zip = ZipFile.Open(source, ZipArchiveMode.Create);
@@ -239,7 +249,7 @@ public sealed class EpubConverterTests : IDisposable
             <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata>
               <manifest><item id="a" href="text/a.xhtml" media-type="application/xhtml+xml"/></manifest>
-              <spine><itemref idref="a"/></spine>
+              <spine><itemref idref="{spine}"/></spine>
             </package>
             """));
         Write("text/a.xhtml", System.Text.Encoding.UTF8.GetBytes(page));

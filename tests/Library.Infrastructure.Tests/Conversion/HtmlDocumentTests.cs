@@ -100,4 +100,15 @@ public sealed class HtmlDocumentTests
     {
         HtmlDocument.FirstHeading(html).ShouldBe(expected);
     }
+
+    [Fact]
+    public void A_page_of_headings_that_are_never_closed_is_read_in_little_time()
+    {
+        var html = string.Concat(Enumerable.Repeat("<h1>never closed ", 20_000));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        HtmlDocument.FirstHeading(html).ShouldBeNull();
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
 }

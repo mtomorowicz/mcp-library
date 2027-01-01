@@ -41,7 +41,7 @@ internal sealed partial class EpubConverter(
         var scratch = Directory.CreateTempSubdirectory("mcp-library-epub-");
         try
         {
-            package.ExtractTo(scratch.FullName);
+            package.ExtractTo(scratch.FullName, options.Value.MaxUnpackedMb * 1024L * 1024L);
             var pictures = new BookPictures(output);
             var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
             foreach (var document in documents)
@@ -88,6 +88,11 @@ internal sealed partial class EpubConverter(
                 {
                     Log.TablesLost(logger, slug, chapter.Ordinal, lost);
                 }
+            }
+
+            if (chapters.Count == 0)
+            {
+                throw new InvalidDataException("The EPUB has nothing to read: its reading order names no document that is in the book");
             }
 
             var language = package.Metadata.Language;
