@@ -210,6 +210,13 @@ public static partial class HtmlTables
             text = text[(text.IndexOf('>') + 1)..];
             var close = text.IndexOf("</pre", StringComparison.OrdinalIgnoreCase);
             text = (close < 0 ? text : text[..close]).TrimEnd();
+
+            // The pre-pass has wrapped the text in <code>: the line break that ends the last line stands before its end tag.
+            while (text.EndsWith(">") && text.LastIndexOf('<') is >= 0 and var tag)
+            {
+                text = text[..tag].TrimEnd();
+            }
+
             return text.Count('\n') + 1;
         }
 

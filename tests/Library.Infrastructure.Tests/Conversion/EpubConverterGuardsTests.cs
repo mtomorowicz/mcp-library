@@ -43,6 +43,26 @@ public sealed class EpubConverterGuardsTests : IDisposable
         EpubConverter.PictureFile(scratch, "text", Path.Combine(root, "outside", "secret.png")).ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("- ~~~/.config/old~~ is gone", "- \\~~~/.config/old~~ is gone")]
+    [InlineData("- ~~~~~ x\n\nAfter.", "- \\~~~~~ x\n\nAfter.")]
+    [InlineData("> 1. ~~~5 minutes~~ ten", "> 1. \\~~~5 minutes~~ ten")]
+    [InlineData("```text\n~~~\nshown as code\n~~~\n```\n~~~ after", "```text\n~~~\nshown as code\n~~~\n```\n\\~~~ after")]
+    [InlineData("a ~~struck~~ word and ~~~ inside a line", "a ~~struck~~ word and ~~~ inside a line")]
+    public void A_line_of_pandoc_that_starts_with_tildes_is_text_and_not_a_code_block(string markdown, string expected)
+    {
+        var text = EpubConverter.NoTildeFences(markdown);
+
+        text.ShouldBe(expected);
+        var fence = default(Library.Core.Chunking.MarkdownFence);
+        foreach (var line in text.Split('\n'))
+        {
+            fence.Read(line);
+        }
+
+        fence.IsOpen.ShouldBeFalse();
+    }
+
     [Fact]
     public void A_book_that_takes_longer_than_its_time_is_given_up()
     {

@@ -98,5 +98,7 @@ public sealed class HtmlTablesTests
     public void Line_numbers_without_a_class_are_known_by_counting_the_lines_of_the_listing()
     {
         HtmlTables.Flatten("<table><tr><td><pre>7\n8\n9</pre></td><td><pre>a\nb\nc\n</pre></td></tr></table>").ShouldBe("<pre>a\nb\nc\n</pre>");
+        HtmlTables.Flatten("<table><tr><td><pre>1\n2\n3</pre></td><td><pre class=\"code\"><code>a = 1\nb = 2\nc = 3\n</code></pre></td></tr></table>")
+            .ShouldBe("<pre class=\"code\"><code>a = 1\nb = 2\nc = 3\n</code></pre>");
     }
 }

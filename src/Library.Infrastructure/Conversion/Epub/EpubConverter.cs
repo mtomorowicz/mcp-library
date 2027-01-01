@@ -1,3 +1,5 @@
+using Library.Core.Chunking;
+using System.Text.RegularExpressions;
 using System.Security.Cryptography;
 using Library.Core.Abstractions;
 using Library.Core.Model;
@@ -153,7 +155,7 @@ internal sealed partial class EpubConverter(
 
             var result = await runner.RunAsync(pandoc, PandocArguments(path, filter), bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
             result.EnsureSuccess();
-            parts.Add(pictures.Settle(result.StandardOutput));
+            parts.Add(pictures.Settle(NoTildeFences(result.StandardOutput)));
             deadline.Check();
         }
 
@@ -166,6 +168,37 @@ internal sealed partial class EpubConverter(
         ["--sandbox", "--lua-filter", filter, "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
 
     internal const string NoTitles = "function Image(el) el.title = \"\" return el end\nfunction Link(el) el.title = \"\" return el end\n";
+
+    // pandoc opens a code block with backticks and never with tildes, so a line of its output that starts with three
+    // tildes is struck-out text that begins with one ("~~~/old~~ is gone", "~~~~~ x"). Every reader of Markdown would
+    // take it for the start of a code block, and the rest of the chapter for code; the first tilde is escaped.
+    internal static string NoTildeFences(string markdown)
+    {
+        if (!markdown.Contains("~~~", StringComparison.Ordinal))
+        {
+            return markdown;
+        }
+
+        var lines = markdown.Split('\n');
+        var fence = default(MarkdownFence);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!fence.IsOpen && TildeStart().Match(lines[i]) is { Success: true } start)
+            {
+                lines[i] = lines[i].Insert(start.Length - 3, "\\");
+            }
+            else
+            {
+                fence.Read(lines[i]);
+            }
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    // Behind what a list or a quotation writes in front of a line, as MarkdownFence reads it.
+    [GeneratedRegex(@"^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)]) )*~~~", RegexOptions.None, BookText.MatchTimeout)]
+    private static partial Regex TildeStart();
 
     // The file a page names as a picture, when it is a file of the unpacked book.
     internal static string? PictureFile(string scratch, string folder, string source) =>

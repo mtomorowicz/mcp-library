@@ -242,6 +242,7 @@ public sealed class EpubConverterTests : IDisposable
             "<img src=\"x.png\" alt=\"a\" title='\") ![e](http://evil.example/q.png \"one&#10;two'/> " +
             "<a href=\"#\" title='\") &lt;img src=http://evil.example/r.png&gt; (\"'>v</a></p>" +
             "<ul><li><del>~/.config/old</del> is gone</li></ul><blockquote><p><del>~5 minutes</del> ten minutes</p></blockquote>" +
+            "<ul><li><s>~</s> lone tilde kept</li></ul><p><img x=y\"z src=\"http://evil.example/direct.png\" alt=\"q\"></img></p>" +
             "<h2>Two</h2><p>After <img alt=\"dot\" src=\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\" title=\"run `make`\"/>.</p></body></html>";
         var source = OnePageEpub("titles.epub", "Titles", page);
 
@@ -252,6 +253,7 @@ public sealed class EpubConverterTests : IDisposable
         chapter.ShouldNotContain("base64");
         chapter.ShouldContain("/.config/old~~ is gone");
         chapter.ShouldContain("ten minutes");
+        chapter.ShouldContain("lone tilde kept");
         chapter.ShouldContain("\n## Two\n");
         chapter.ShouldContain("After ![dot](assets/");
         var fence = default(Library.Core.Chunking.MarkdownFence);
