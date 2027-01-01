@@ -25,4 +25,5 @@ services:
 
   library-worker: *ingest
 
-  library-mdns: *ingest
+  # library-mdns (docker-compose.mdns.yml) is not built here: it runs the image the two services above build. Named
+  # in this file it became a service of its own in a checkout without the mDNS file, started with no command.
