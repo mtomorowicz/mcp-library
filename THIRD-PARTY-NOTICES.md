@@ -17,11 +17,13 @@ Inside each image this file is under `/licenses`, and `/licenses/nuget` holds th
 | [dbup-postgresql](https://www.nuget.org/packages/dbup-postgresql/7.0.1) | 7.0.1 | MIT | Copyright © DbUp Contributors 2015 |
 | [Markdig](https://www.nuget.org/packages/Markdig/1.6.0) | 1.6.0 | BSD-2-Clause | Alexandre Mutel |
 | [Microsoft.AspNetCore.App.Internal.Assets](https://www.nuget.org/packages/Microsoft.AspNetCore.App.Internal.Assets/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
-| [Microsoft.Extensions.AI.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.AI.Abstractions/10.11.0) | 10.11.0 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.AI.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.AI.Abstractions/11.1.0) | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.AmbientMetadata.Application](https://www.nuget.org/packages/Microsoft.Extensions.AmbientMetadata.Application/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Caching.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Caching.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Compliance.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Compliance.Abstractions/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Configuration](https://www.nuget.org/packages/Microsoft.Extensions.Configuration/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Configuration.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Configuration.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Configuration.Binder](https://www.nuget.org/packages/Microsoft.Extensions.Configuration.Binder/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Configuration.CommandLine](https://www.nuget.org/packages/Microsoft.Extensions.Configuration.CommandLine/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Configuration.EnvironmentVariables](https://www.nuget.org/packages/Microsoft.Extensions.Configuration.EnvironmentVariables/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
@@ -30,22 +32,27 @@ Inside each image this file is under `/licenses`, and `/licenses/nuget` holds th
 | [Microsoft.Extensions.Configuration.UserSecrets](https://www.nuget.org/packages/Microsoft.Extensions.Configuration.UserSecrets/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.DependencyInjection](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.DependencyInjection.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/11.0.0) | 11.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.DependencyInjection.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.DependencyInjection.AutoActivation](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection.AutoActivation/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Diagnostics.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics.ExceptionSummarization](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.ExceptionSummarization/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics.HealthChecks](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.HealthChecks/8.0.11) | 8.0.11 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions/8.0.11) | 8.0.11 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.FileProviders.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.FileProviders.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.FileProviders.Physical](https://www.nuget.org/packages/Microsoft.Extensions.FileProviders.Physical/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Hosting](https://www.nuget.org/packages/Microsoft.Extensions.Hosting/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Hosting.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Hosting.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Hosting.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Http](https://www.nuget.org/packages/Microsoft.Extensions.Http/10.0.13) | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Http.Diagnostics](https://www.nuget.org/packages/Microsoft.Extensions.Http.Diagnostics/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Http.Resilience](https://www.nuget.org/packages/Microsoft.Extensions.Http.Resilience/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Logging](https://www.nuget.org/packages/Microsoft.Extensions.Logging/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Logging.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/11.0.0) | 11.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Logging.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Logging.Configuration](https://www.nuget.org/packages/Microsoft.Extensions.Logging.Configuration/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Logging.Console](https://www.nuget.org/packages/Microsoft.Extensions.Logging.Console/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Logging.Debug](https://www.nuget.org/packages/Microsoft.Extensions.Logging.Debug/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
@@ -53,16 +60,18 @@ Inside each image this file is under `/licenses`, and `/licenses/nuget` holds th
 | [Microsoft.Extensions.Logging.EventSource](https://www.nuget.org/packages/Microsoft.Extensions.Logging.EventSource/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.ObjectPool](https://www.nuget.org/packages/Microsoft.Extensions.ObjectPool/10.0.13) | 10.0.13 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Options](https://www.nuget.org/packages/Microsoft.Extensions.Options/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Options](https://www.nuget.org/packages/Microsoft.Extensions.Options/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Options.ConfigurationExtensions](https://www.nuget.org/packages/Microsoft.Extensions.Options.ConfigurationExtensions/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Options.DataAnnotations](https://www.nuget.org/packages/Microsoft.Extensions.Options.DataAnnotations/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Primitives](https://www.nuget.org/packages/Microsoft.Extensions.Primitives/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
+| [Microsoft.Extensions.Primitives](https://www.nuget.org/packages/Microsoft.Extensions.Primitives/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Resilience](https://www.nuget.org/packages/Microsoft.Extensions.Resilience/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Telemetry](https://www.nuget.org/packages/Microsoft.Extensions.Telemetry/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.Extensions.Telemetry.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Telemetry.Abstractions/10.11.1) | 10.11.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [Microsoft.ML.Tokenizers](https://www.nuget.org/packages/Microsoft.ML.Tokenizers/3.0.0) | 3.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
-| [ModelContextProtocol](https://www.nuget.org/packages/ModelContextProtocol/2.4.1) | 2.4.1 | Apache-2.0 | © Model Context Protocol a Series of LF Projects, LLC. |
-| [ModelContextProtocol.AspNetCore](https://www.nuget.org/packages/ModelContextProtocol.AspNetCore/2.4.1) | 2.4.1 | Apache-2.0 | © Model Context Protocol a Series of LF Projects, LLC. |
-| [ModelContextProtocol.Core](https://www.nuget.org/packages/ModelContextProtocol.Core/2.4.1) | 2.4.1 | Apache-2.0 | © Model Context Protocol a Series of LF Projects, LLC. |
+| [ModelContextProtocol](https://www.nuget.org/packages/ModelContextProtocol/2.5.0) | 2.5.0 | Apache-2.0 | © Model Context Protocol a Series of LF Projects, LLC. |
+| [ModelContextProtocol.AspNetCore](https://www.nuget.org/packages/ModelContextProtocol.AspNetCore/2.5.0) | 2.5.0 | Apache-2.0 | © Model Context Protocol a Series of LF Projects, LLC. |
+| [ModelContextProtocol.Core](https://www.nuget.org/packages/ModelContextProtocol.Core/2.5.0) | 2.5.0 | Apache-2.0 | © Model Context Protocol a Series of LF Projects, LLC. |
 | [Npgsql](https://www.nuget.org/packages/Npgsql/11.0.0) | 11.0.0 | PostgreSQL | Copyright 2026 © The Npgsql Development Team |
 | [Npgsql.OpenTelemetry](https://www.nuget.org/packages/Npgsql.OpenTelemetry/11.0.0) | 11.0.0 | PostgreSQL | Copyright 2026 © The Npgsql Development Team |
 | [OpenTelemetry](https://www.nuget.org/packages/OpenTelemetry/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
@@ -71,8 +80,8 @@ Inside each image this file is under `/licenses`, and `/licenses/nuget` holds th
 | [OpenTelemetry.Api.ProviderBuilderExtensions](https://www.nuget.org/packages/OpenTelemetry.Api.ProviderBuilderExtensions/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Exporter.OpenTelemetryProtocol](https://www.nuget.org/packages/OpenTelemetry.Exporter.OpenTelemetryProtocol/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
 | [OpenTelemetry.Extensions.Hosting](https://www.nuget.org/packages/OpenTelemetry.Extensions.Hosting/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
-| [OpenTelemetry.Instrumentation.AspNetCore](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.AspNetCore/1.21.0) | 1.21.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
-| [OpenTelemetry.Instrumentation.Http](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.Http/1.21.0) | 1.21.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
+| [OpenTelemetry.Instrumentation.AspNetCore](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.AspNetCore/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
+| [OpenTelemetry.Instrumentation.Http](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.Http/1.22.0) | 1.22.0 | Apache-2.0 | Copyright The OpenTelemetry Authors |
 | [Pgvector](https://www.nuget.org/packages/Pgvector/0.3.2) | 0.3.2 | MIT | ankane |
 | [Pgvector.Dapper](https://www.nuget.org/packages/Pgvector.Dapper/0.3.1) | 0.3.1 | MIT | ankane |
 | [Polly.Core](https://www.nuget.org/packages/Polly.Core/8.4.2) | 8.4.2 | BSD-3-Clause | Copyright (c) 2024, App vNext |
@@ -85,6 +94,7 @@ Inside each image this file is under `/licenses`, and `/licenses/nuget` holds th
 | [System.CommandLine](https://www.nuget.org/packages/System.CommandLine/3.0.1) | 3.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [System.Data.SqlClient](https://www.nuget.org/packages/System.Data.SqlClient/4.8.6) | 4.8.6 | MIT | © Microsoft Corporation. All rights reserved. |
 | [System.Diagnostics.DiagnosticSource](https://www.nuget.org/packages/System.Diagnostics.DiagnosticSource/11.0.0) | 11.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
+| [System.Diagnostics.DiagnosticSource](https://www.nuget.org/packages/System.Diagnostics.DiagnosticSource/11.0.1) | 11.0.1 | MIT | © Microsoft Corporation. All rights reserved. |
 | [System.Diagnostics.EventLog](https://www.nuget.org/packages/System.Diagnostics.EventLog/10.0.16) | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. |
 | [System.Threading.RateLimiting](https://www.nuget.org/packages/System.Threading.RateLimiting/8.0.0) | 8.0.0 | MIT | © Microsoft Corporation. All rights reserved. |
 | [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.2) | 18.1.2 | MIT | Copyright (c) Antoine Aubry and contributors |
