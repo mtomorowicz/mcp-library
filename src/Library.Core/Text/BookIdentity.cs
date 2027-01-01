@@ -57,14 +57,16 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
 
         // One copy carries the subtitle and the other does not, or carries more of it ("The Hard Parts" and "The Hard
         // Parts: Modern Trade-Off Analyses"). Two subtitles that each say something the other does not are two books:
-        // "A PlusCal User's Manual: C-Syntax" and "…: P-Syntax".
-        if (subtitle is null || otherSubtitle is null)
+        // "A PlusCal User's Manual: C-Syntax" and "…: P-Syntax". So are two of which one names an edition or a
+        // volume the other does not: "Model Checking" and "Model Checking: Second Edition".
+        var (words, otherWords) = (SubtitleWords(subtitle ?? ""), SubtitleWords(otherSubtitle ?? ""));
+        if (!words.IsSubsetOf(otherWords) && !otherWords.IsSubsetOf(words))
         {
-            return true;
+            return false;
         }
 
-        var (words, otherWords) = (SubtitleWords(subtitle), SubtitleWords(otherSubtitle));
-        return words.IsSubsetOf(otherWords) || otherWords.IsSubsetOf(words);
+        words.SymmetricExceptWith(otherWords);
+        return !words.Any(word => word is "edition" or "volume" or "vol" or "part");
     }
 
     private static (string Main, string? Subtitle) Parts(string title)
@@ -124,9 +126,19 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
             start++;
         }
 
-        // Past the first difference the rest must agree: one letter more in the longer word, or one letter changed.
+        // A slip of the hand falls anywhere; a word that differs where it begins is another word: "Reasoned" and
+        // "Seasoned", "Python" and "Cython", "React" and "Preact", "MySQL" and "MSSQL".
+        if (start < 2)
+        {
+            return false;
+        }
+
+        // Past the first difference the rest must agree: one letter more in the longer word, one letter changed, or
+        // two letters that changed places.
         var skip = longer.Length > shorter.Length ? 0 : 1;
-        return start == shorter.Length || shorter.AsSpan(start + skip).SequenceEqual(longer.AsSpan(start + 1));
+        return start == shorter.Length
+            || shorter.AsSpan(start + skip).SequenceEqual(longer.AsSpan(start + 1))
+            || (skip == 1 && start + 1 < shorter.Length && shorter[start] == longer[start + 1] && shorter[start + 1] == longer[start] && shorter.AsSpan(start + 2).SequenceEqual(longer.AsSpan(start + 2)));
     }
 
     /// <summary>A number reads the same however it is written: "4th", "Fourth" and "4" are "4".</summary>
@@ -184,7 +196,8 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
     /// </summary>
     public static string Normalise(string text)
     {
-        var folded = AsciiFold.Fold(text);
+        // The sharp of music is how some title pages print "C#".
+        var folded = AsciiFold.Fold(text.Replace('\u266f', '#'));
         var sb = new StringBuilder(folded.Length);
         var word = 0;
         var sign = false;

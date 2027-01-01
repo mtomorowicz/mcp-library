@@ -147,6 +147,18 @@ public sealed class BookIdentityTests
     [InlineData("Kubernetes: Up and Running", "Kubernetes: Up & Running: Dive into the Future of Infrastructure", true)]
     [InlineData("Kubernetes: Up and Running", "Kubernetes: Patterns", false)]
     [InlineData("The Art of Programming: Volume 1", "The Art of Programming: Volume 2", false)]
+    // An edition or a volume that only one of them names.
+    [InlineData("Model Checking", "Model Checking: Second Edition", false)]
+    [InlineData("Clean Code: A Handbook of Agile Software Craftsmanship", "Clean Code: A Handbook of Agile Software Craftsmanship, Second Edition", false)]
+    [InlineData("Structure and Interpretation of Computer Programs", "Structure and Interpretation of Computer Programs: JavaScript Edition", false)]
+    [InlineData("The Art of Programming", "The Art of Programming: Volume 2", false)]
+    // Words that differ where they begin are other words; a slip further in is a slip.
+    [InlineData("The Reasoned Schemer", "The Seasoned Schemer", false)]
+    [InlineData("Learning Python Programming", "Learning Cython Programming", false)]
+    [InlineData("Learning React", "Learning Preact", false)]
+    [InlineData("Learning MySQL", "Learning MSSQL", false)]
+    [InlineData("Specifying Systems", "Specifying Sytsems", true)]
+    [InlineData("C\u266f in Depth", "C# in Depth", true)]
     public void Two_titles_are_one_book_only_when_their_words_are(string first, string second, bool same)
     {
         BookIdentity.From(first, ["A. Writer"], null).IsSameBookAs(BookIdentity.From(second, ["A. Writer"], null)).ShouldBe(same);

@@ -255,4 +255,18 @@ public sealed class HeadingChunkerTests
         cChunks.Select(chunk => chunk.Content.Split('\n')[1]).ShouldAllBe(first => first == "static int");
         cChunks.Select(chunk => chunk.Content.Split('\n')[^2]).ShouldAllBe(last => last == "}");
     }
+
+    [Fact]
+    public void Two_dollar_signs_on_a_line_that_nothing_closes_are_text_and_the_code_after_them_stays_code()
+    {
+        var listing = string.Join('\n', Enumerable.Range(1, 12).Select(i => $"def f{i}():\n    return {i}\n"));
+        var markdown = $"The shell variable\n\n$$\n\nholds the process id.\n\n```python\n{listing}```\n\nAfter the listing.\n\n$$\na = b\n\n+ c\n$$\n";
+
+        var blocks = MarkdownSections.Blocks(markdown);
+
+        blocks.ShouldContain("$$");
+        blocks.ShouldContain("holds the process id.");
+        blocks.ShouldContain(block => block.StartsWith("```python", StringComparison.Ordinal) && block.EndsWith("```", StringComparison.Ordinal));
+        blocks.ShouldContain("$$\na = b\n\n+ c\n$$");
+    }
 }

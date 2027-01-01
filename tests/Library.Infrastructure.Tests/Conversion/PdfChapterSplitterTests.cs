@@ -647,6 +647,22 @@ public sealed class PdfChapterSplitterTests
     [InlineData("constant expressions")]
     [InlineData("Extract → Transform → Load")]
     [InlineData("NEXT STEPS")]
+    [InlineData("Always (□) and Eventually (◇)")]
+    [InlineData("The ∧ and ∨ Operators")]
+    [InlineData("Quantifiers: ∀ and ∃")]
+    [InlineData("Sets: ∈ and ∉")]
+    [InlineData("The /\\ and \\/ of TLA+")]
+    [InlineData("REST = Representational State Transfer")]
+    [InlineData("C++ = C with Classes")]
+    [InlineData("Key-Value = Map")]
+    [InlineData("No = Yes")]
+    [InlineData("Go := Short Declarations")]
+    [InlineData("□ Checklist for Reviews")]
+    [InlineData("Why semicolons matter;")]
+    [InlineData("variables in scope")]
+    [InlineData("constants of nature")]
+    [InlineData("assume no failures")]
+    [InlineData("theorem of Pythagoras")]
     public void A_title_that_mentions_an_operator_stays_a_heading(string title)
     {
         var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {title}\n\nMore.\n\n## 3 Last\n\nEnd.\n")));
@@ -671,6 +687,13 @@ public sealed class PdfChapterSplitterTests
     [InlineData("(8.8) □◇(¬enabled hAiv ) ∨ □◇hAiv")]
     [InlineData("INIT Init")]
     [InlineData("int x = 10;")]
+    [InlineData("Init == x = 0")]
+    [InlineData("Next == x' = x + 1")]
+    [InlineData("Spec == Init /\\ [][Next]_vars")]
+    [InlineData("/\\ x' = x + 1")]
+    [InlineData("UNCHANGED <<x, y>>")]
+    [InlineData("ok = TRUE")]
+    [InlineData("goto l1;")]
     public void A_line_with_the_shape_of_a_definition_or_a_formula_is_not_a_heading(string line)
     {
         var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {line}\n\nMore.\n"))).Single();
@@ -705,6 +728,19 @@ public sealed class PdfChapterSplitterTests
         var text = string.Join('\n', MarkerOutput.Clean(lines).Select(l => l.Text));
 
         text.ShouldBe("$$\n( x \\in S ) \\equiv\n( hr = 12 )\n$$\n\nafter a b c\n\n$$\n\\forall x \\quad \\text { means } \\quad y\n$$\n\n```\nx 6= y a b\n$$ a b $$\n```\n");
+    }
+
+    [Fact]
+    public void A_displayed_formula_of_any_length_is_rewritten_and_one_in_a_list_item_keeps_its_indent()
+    {
+        var rows = Enumerable.Range(1, 70).Select(i => $"x_{{{i}}} &= a b + {i} \\\\").ToList();
+        var lines = MarkerOutput.ReadLines("$$\\begin{aligned}\n" + string.Join('\n', rows) + "\n\\end{aligned}$$\n\n1. Item one\n   $$q = r$$\n2. two\n\n$$x = 1\n$$\n");
+
+        var text = MarkerOutput.Clean(lines).Select(l => l.Text).ToList();
+
+        text.Take(3).ShouldBe(["$$", "\\begin{aligned}", "x_{1} &= ab + 1 \\\\"]);
+        text.Skip(71).Take(3).ShouldBe(["x_{70} &= ab + 70 \\\\", "\\end{aligned}", "$$"]);
+        text.Skip(75).ShouldBe(["1. Item one", "   $$", "   q = r", "   $$", "2. two", "", "$$", "x = 1", "$$", ""]);
     }
 
     [Fact]

@@ -61,7 +61,9 @@ public static partial class MarkerOutput
                 continue;
             }
 
-            result.Add(new PagedLine("$$", lines[i].Page));
+            // With the indent of the line it opened on: a formula inside a list item stays inside it.
+            var indent = text[..(text.Length - text.TrimStart().Length)];
+            result.Add(new PagedLine(indent + "$$", lines[i].Page));
             for (var row = i; row <= close; row++)
             {
                 var content = lines[row].Text.Trim();
@@ -69,11 +71,11 @@ public static partial class MarkerOutput
                 content = row == close ? content[..^2] : content;
                 if (!string.IsNullOrWhiteSpace(content))
                 {
-                    result.Add(new PagedLine(TypesetMaths.Tighten(content.Trim()), lines[row].Page));
+                    result.Add(new PagedLine(indent + TypesetMaths.Tighten(content.Trim()), lines[row].Page));
                 }
             }
 
-            result.Add(new PagedLine("$$", lines[close].Page));
+            result.Add(new PagedLine(indent + "$$", lines[close].Page));
             i = close;
         }
 
@@ -102,7 +104,7 @@ public static partial class MarkerOutput
             var line = lines[i].Text.AsSpan().Trim();
             if (line.IsEmpty || line.StartsWith("$$"))
             {
-                return line is "$$" && i > open + 1 ? i : -1;
+                return line is "$$" && (i > open + 1 || first.Length > 2) ? i : -1;
             }
 
             if (line.EndsWith("$$"))
@@ -114,7 +116,8 @@ public static partial class MarkerOutput
         return -1;
     }
 
-    private const int MaxFormulaLines = 60;
+    // A blank line ends the search long before this; the limit is for a file that has none.
+    private const int MaxFormulaLines = 2000;
 
     /// <summary>Image references marker writes next to the Markdown; relative names only.</summary>
     public static IReadOnlySet<string> ImageNames(string markdown) =>

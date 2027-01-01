@@ -6,9 +6,10 @@ namespace Library.Core.Search;
 /// What of a query goes to full-text search. The websearch syntax reads every minus in front of a word as "without
 /// this word", which suits a sentence and not what people ask about code: <c>x - 1</c> would exclude every passage
 /// with a 1, <c>Len(s)-1</c> likewise, and <c>-deadlock</c> alone would match the whole shelf except the passages
-/// about the flag. A letter that stands alone inside punctuation (<c>x'</c>, <c>[]&lt;&gt;P</c>, <c>&lt;&lt;a,b&gt;&gt;</c>)
-/// is left out: the punctuation is not indexed, and the lone letter matches wherever a variable has that name.
-/// The order of the query is kept, because <c>OR</c> binds what stands beside it.
+/// about the flag. A letter that stands alone inside notation (<c>x'</c>, <c>[]&lt;&gt;P</c>, <c>&lt;&lt;a,b&gt;&gt;</c>,
+/// <c>f(x)</c>) is left out: the signs are not indexed, and the lone letter matches wherever a variable has that
+/// name. A word that is written with a sign inside it (<c>k-means</c>, <c>A/B</c>, <c>I/O</c>, <c>v1.2.3</c>) is one
+/// word and goes as it is. The order of the query is kept, because <c>OR</c> binds what stands beside it.
 /// </summary>
 public static class LexicalQuery
 {
@@ -19,6 +20,14 @@ public static class LexicalQuery
     private const int MaxWordLength = 200;
 
     private static readonly char[] SentenceEnd = ['?', '.', ',', ':', ';', '!'];
+
+    // Signs a word may hold inside it: "k-means", "A/B", "don't", "C++17", "a_b", "x@y.z".
+    private static readonly char[] Joiners = ['-', '/', '.', '\'', '\u2019', '+', '&', '_', '#', '@'];
+
+    // Signs of ordinary writing, which say nothing about the word beside them being code.
+    private const string Writing = ",;:!?%$\u20ac\u00a3\u00b0\"\u201c\u201d\u2018\u00ab\u00bb\u2026";
+
+    private const string Brackets = "()[]{}";
 
     /// <returns>The text to parse with the websearch syntax, or null when the query has no word to look up.</returns>
     public static string? Prepare(string query)
@@ -46,10 +55,13 @@ public static class LexicalQuery
                     continue;
                 }
 
-                var phrase = string.Join(' ', query[(open + 1)..close]
-                    .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(word => Clean(word, code: false))
-                    .Where(word => word.Length > 0));
+                // A phrase of several words goes as it is written: inside quotes nothing is an operator, and the
+                // words are matched in their order, so a lone letter does no harm there. One word in quotes is a
+                // word like any other: "[]<>P" would be every P on the shelf.
+                var quoted = query[(open + 1)..close].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                var phrase = quoted.Length == 1
+                    ? Clean(quoted[0], code: false)
+                    : string.Join(' ', quoted.Select(word => WithoutLongRuns(word.TrimStart('-'))).Where(word => word.Any(char.IsLetterOrDigit)));
                 if (phrase.Length > 0)
                 {
                     items.Add(('"' + phrase + '"', excluded));
@@ -105,18 +117,30 @@ public static class LexicalQuery
     public static bool UsesOperators(string prepared) =>
         prepared.Contains('"') || prepared.StartsWith('-') || prepared.Contains(" -", StringComparison.Ordinal) || prepared.Contains(" OR ", StringComparison.Ordinal);
 
-    /// <summary>A token of signs alone, other than the dash and the bullet of ordinary writing: "=", "->", "/\", "[]".</summary>
+    /// <summary>
+    /// A token of signs alone, other than the dash and the bullet of ordinary writing: "=", "->", "/\", "[]". Or a
+    /// minus between two single letters or digits: "x - 1", "n - 1".
+    /// </summary>
     private static bool LooksLikeCode(string query)
     {
-        foreach (var token in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        var tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < tokens.Length; i++)
         {
+            var token = tokens[i];
             if (!token.Any(char.IsLetterOrDigit) && token.Any(c => c is not ('-' or '–' or '—' or ':' or '&' or '|' or '•' or '·' or ',' or '.' or ';' or '!' or '?' or '"')))
+            {
+                return true;
+            }
+
+            if (token == "-" && i > 0 && i + 1 < tokens.Length && IsOneLetter(tokens[i - 1]) && IsOneLetter(tokens[i + 1]))
             {
                 return true;
             }
         }
 
         return false;
+
+        static bool IsOneLetter(string token) => token.Length == 1 && char.IsLetterOrDigit(token[0]) && !IsCaseless(token[0]);
     }
 
     /// <summary>The part of a token that full-text search should see; empty when there is none.</summary>
@@ -134,44 +158,164 @@ public static class LexicalQuery
 
         if (IsNumber(name))
         {
-            return name;
+            return name.Length <= MaxWordLength ? name : "";
         }
 
-        // First the letters that stand alone, then the minus signs: "e-mail" without its "e" must not become "-mail".
-        var text = new StringBuilder(token);
-        for (var start = 0; start < token.Length; start++)
+        // The token is read as the words in it: what stands between signs that no word holds. "(k-means)" is one
+        // word, "Len(s)-1" is three, and "<<a,b>>" two. A minus in front of such a word is dropped with the other
+        // signs: after a bracket the websearch syntax would read it as "without the next word".
+        code = code || HasNotation(token);
+        var words = new List<string>();
+        var start = 0;
+        while (start < token.Length)
         {
-            if (!char.IsLetterOrDigit(token[start]))
+            if (!IsWordCharacter(token[start]))
             {
+                start++;
                 continue;
             }
 
             var end = start;
-            while (end + 1 < token.Length && char.IsLetterOrDigit(token[end + 1]))
+            while (end < token.Length && IsWordCharacter(token[end]))
             {
                 end++;
             }
 
-            var length = end - start + 1;
-            if ((length == 1 && !IsCaseless(token[start])) || length > MaxWordLength)
+            AddWords(token[start..end], code, words);
+            start = end;
+        }
+
+        return string.Join(' ', words);
+    }
+
+    private static void AddWords(string segment, bool code, List<string> words)
+    {
+        // What stands in front of the word stays (".NET") unless a minus is part of it ("--rm", "(-deadlock)").
+        var lead = segment[..(segment.Length - segment.TrimStart(Joiners).Length)];
+        var flag = lead.Contains('-');
+        segment = segment[lead.Length..];
+        var word = segment.TrimEnd(Joiners);
+        if (word.Length == 0)
+        {
+            return;
+        }
+
+        if (word.Length == 1)
+        {
+            if (segment.StartsWith(word + "#", StringComparison.Ordinal) || segment.StartsWith(word + "++", StringComparison.Ordinal))
             {
-                text.Replace(token.Substring(start, length), new string(' ', length), start, length);
+                words.Add(word + (segment[1] == '#' ? "#" : "++"));
+            }
+            else if (!flag && Stands(word, code))
+            {
+                words.Add(word);
+            }
+
+            return;
+        }
+
+        lead = flag ? "" : lead;
+
+        // One word when single signs join its parts ("k-means", "v1.2.3", "C++17"). Beside notation, parts of one
+        // letter each are arithmetic and not a word: "i+1", "x-1".
+        var parts = new List<string>();
+        var whole = true;
+        var letters = true;
+        for (var i = 0; i < word.Length;)
+        {
+            var end = i;
+            var isPart = char.IsLetterOrDigit(word[i]);
+            while (end < word.Length && char.IsLetterOrDigit(word[end]) == isPart)
+            {
+                end++;
+            }
+
+            var run = word[i..end];
+            if (!isPart)
+            {
+                whole &= run.Length == 1 || run == "++";
+            }
+            else if (run.Length > MaxWordLength)
+            {
+                whole = false;
+            }
+            else
+            {
+                parts.Add(run);
+                letters &= run.Length == 1 && !IsCaseless(run[0]);
+            }
+
+            i = end;
+        }
+
+        if (!whole)
+        {
+            words.AddRange(parts.Where(part => part.Length > 1 || Stands(part, code)));
+        }
+        else if (!(code && letters))
+        {
+            words.Add(lead + word);
+        }
+    }
+
+    // A letter or digit alone: a capital or a digit outside notation ("Figure 3", "Vitamin C"), a script without case.
+    private static bool Stands(string letter, bool code) => IsCaseless(letter[0]) || (!code && !char.IsLower(letter[0]));
+
+    private static bool IsWordCharacter(char c) => char.IsLetterOrDigit(c) || Array.IndexOf(Joiners, c) >= 0;
+
+    /// <summary>A sign that neither a word nor ordinary writing holds, or a bracket inside the token: "f(x)", "x'=1", "[]&lt;&gt;P".</summary>
+    private static bool HasNotation(string token)
+    {
+        var first = token.AsSpan().IndexOfAnyExcept(token.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray());
+        var last = -1;
+        for (var i = token.Length - 1; i >= 0 && last < 0; i--)
+        {
+            last = char.IsLetterOrDigit(token[i]) ? i : -1;
+        }
+
+        for (var i = 0; i < token.Length; i++)
+        {
+            var c = token[i];
+            if (IsWordCharacter(c) || Writing.Contains(c))
+            {
+                continue;
+            }
+
+            if (!Brackets.Contains(c) || (i > first && i < last))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string WithoutLongRuns(string word)
+    {
+        if (word.Length <= MaxWordLength)
+        {
+            return word;
+        }
+
+        var text = new StringBuilder(word);
+        for (var start = 0; start < word.Length; start++)
+        {
+            var end = start;
+            while (end < word.Length && char.IsLetterOrDigit(word[end]))
+            {
+                end++;
+            }
+
+            if (end - start > MaxWordLength)
+            {
+                text.Replace(word.Substring(start, end - start), " ", start, end - start);
+                return WithoutLongRuns(text.ToString());
             }
 
             start = end;
         }
 
-        for (var i = 0; i < text.Length; i++)
-        {
-            // After a bracket or another sign the websearch syntax would read "without the next word".
-            if (text[i] == '-' && (i == 0 || !char.IsLetterOrDigit(text[i - 1])))
-            {
-                text[i] = ' ';
-            }
-        }
-
-        var cleaned = string.Join(' ', text.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        return cleaned.Any(char.IsLetterOrDigit) ? cleaned : "";
+        return word;
     }
 
     private static bool IsCaseless(char c) => char.IsLetter(c) && !char.IsUpper(c) && !char.IsLower(c);

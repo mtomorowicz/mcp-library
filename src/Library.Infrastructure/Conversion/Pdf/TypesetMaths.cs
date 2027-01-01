@@ -74,7 +74,13 @@ internal static partial class TypesetMaths
             return false;
         }
 
-        if (title.EndsWith(';') || Declaration().IsMatch(title))
+        // A conjunct or a disjunct of a specification typed in ASCII.
+        if (title.StartsWith("/\\ ", StringComparison.Ordinal) || title.StartsWith("\\/ ", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (IsStatement(title) || Declaration().IsMatch(title))
         {
             return true;
         }
@@ -82,16 +88,73 @@ internal static partial class TypesetMaths
         var definition = Definition().Match(title);
         if (definition.Success && !Articles.Contains(definition.Groups["name"].Value, StringComparer.Ordinal))
         {
-            // "≜" and "::=" define whatever stands before them; "=" and "==" also stand in prose, where the word
-            // before them is a word and not "HCini", "x[i]" or "p".
-            if (definition.Groups["op"].Value is "≜" or "::=" || IsIdentifier(definition.Groups["name"].Value))
+            // "≜" and "::=" define whatever stands before them, and so does any sign behind a name no title starts
+            // with: "HCini", "x[i]". "=", "==" and ":=" also stand in titles ("REST = Representational State
+            // Transfer", "No = Yes"): there words follow, and in a specification an expression does.
+            var op = definition.Groups["op"].Value;
+            var name = definition.Groups["name"].Value;
+            if (op is "≜" or "::=" || IsSpecificationName(name))
+            {
+                return true;
+            }
+
+            if (!IsProse(title[definition.Length..]) && (op == "==" || IsIdentifier(name)))
             {
                 return true;
             }
         }
 
+        // Operators that a title names ("The ∧ and ∨ Operators", "Always (□) and Eventually (◇)") stand among
+        // words of a sentence; a formula has none, and the keywords of TLA+ are capitals.
+        if (title.Split(' ').Any(word => SentenceWords.Contains(word.Trim(',', ':', '(', ')'), StringComparer.Ordinal)))
+        {
+            return false;
+        }
+
         var operators = Operators.Sum(o => Count(title, o));
         return operators >= 2 || (operators == 1 && title[0] is '∧' or '∨' or '¬' or '∀' or '∃' or '□' or '◇');
+    }
+
+    private static readonly string[] SentenceWords =
+        ["and", "or", "the", "The", "of", "for", "For", "to", "an", "An", "in", "In", "with", "With", "vs", "is", "are", "on", "On", "by", "from", "From", "as"];
+
+    // A PlusCal statement, as the books print them: "x := x + 1;", "goto l1;", "skip;". Not a sentence that ends
+    // with a semicolon.
+    private static bool IsStatement(string title) =>
+        title.EndsWith(';') && (!title.Contains(' ', StringComparison.Ordinal) || title.AsSpan().ContainsAny(StatementSigns));
+
+    private static readonly System.Buffers.SearchValues<char> StatementSigns = System.Buffers.SearchValues.Create("=:()[]<>+*/\\'\"0123456789");
+
+    // Words and the punctuation of a sentence, with at least one word of three letters that is not all capitals
+    // ("TRUE" and "BOOLEAN" are values).
+    private static bool IsProse(string text)
+    {
+        var word = false;
+        foreach (var part in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!part.All(c => char.IsLetter(c) || c is '-' or '\'' or '\u2019' or '?' or '!' or '.' or ',' or ':'))
+            {
+                return false;
+            }
+
+            word |= part.Count(char.IsLetter) >= 3 && part.Any(char.IsLower);
+        }
+
+        return word;
+    }
+
+    // A capital inside a word ("HCini", "TypeInvariant"), or an index, a prime, an underscore or a digit.
+    private static bool IsSpecificationName(string name)
+    {
+        for (var i = 1; i < name.Length; i++)
+        {
+            if ((char.IsUpper(name[i]) && char.IsLower(name[i - 1])) || (char.IsUpper(name[i]) && char.IsLetter(name[i - 1]) && name.Any(char.IsLower)) || name[i] is '[' or '(' or '\'' or '_' || char.IsDigit(name[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsIdentifier(string name) =>
@@ -156,6 +219,6 @@ internal static partial class TypesetMaths
 
     // The statements that open a TLA+ module, followed by a name and not by a word ("module HourClock", "variable hr",
     // not "module system"), and the lines of a TLC configuration, as the books print them.
-    [GeneratedRegex(@"^(?:(?:module|extends|instance|local\s+instance|assume|theorem|constants?|variables?)\s+(?:[A-Z(]|\S{1,2}(?:\s|$)|[a-z]+[A-Z]|\S+[,;])|(?:SPECIFICATION|INVARIANT|PROPERTY|SYMMETRY|CONSTRAINT|INIT|NEXT|VIEW)\s+[A-Z]\w*[a-z]\w*$)", RegexOptions.None, BookText.MatchTimeout)]
+    [GeneratedRegex(@"^(?:(?:module|extends|instance|local\s+instance|assume|theorem|constants?|variables?)\s+(?:[A-Z(]|(?!(?:in|of|no|is|as|at|to|on|or|an|by|if|it|we|be|do|so|up|my|a)(?:\s|$))\S{1,2}(?:\s|$)|[a-z]+[A-Z]|\S+[,;])|(?:SPECIFICATION|INVARIANT|PROPERTY|SYMMETRY|CONSTRAINT|INIT|NEXT|VIEW)\s+[A-Z]\w*[a-z]\w*$|UNCHANGED\s+\S)", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Declaration();
 }

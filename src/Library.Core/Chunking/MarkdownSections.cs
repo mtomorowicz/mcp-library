@@ -86,9 +86,13 @@ public static partial class MarkdownSections
         var block = new List<string>();
         var fence = default(MarkdownFence);
         var formula = false;
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Length; index++)
         {
-            if (!fence.IsOpen && IsFormulaDelimiter(line))
+            var line = lines[index];
+
+            // A "$$" that nothing closes before the next code block is text: taken for the start of a formula it
+            // made one block of the rest of the section, code and all.
+            if (!fence.IsOpen && IsFormulaDelimiter(line) && (formula || ClosesBeforeCode(lines, index + 1)))
             {
                 // A row of a formula may start with "+" or "-" and is not a list item; it may be empty, too.
                 if (!formula)
@@ -157,6 +161,19 @@ public static partial class MarkdownSections
     }
 
     public static bool IsFormulaDelimiter(string line) => line.AsSpan().Trim() is "$$";
+
+    private static bool ClosesBeforeCode(string[] lines, int from)
+    {
+        for (var i = from; i < lines.Length && !MarkdownFence.IsFenceLine(lines[i]); i++)
+        {
+            if (IsFormulaDelimiter(lines[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Whether the line, or the first line of a block, is a code fence.</summary>
     public static bool IsFence(string text)

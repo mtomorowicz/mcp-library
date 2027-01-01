@@ -22,7 +22,7 @@ public sealed class LexicalQueryTests
     [InlineData("\"TLC -deadlock\" option", "\"TLC deadlock\" option")]
     // One letter inside punctuation, or in lower case, is a variable; a capital or a digit is a name.
     [InlineData("what does []<>P mean", "what does mean")]
-    [InlineData("WF_vars(Next) and <<a, b>>", "WF_vars(Next) and")]
+    [InlineData("WF_vars(Next) and <<a, b>>", "WF_vars Next and")]
     [InlineData("C programming", "C programming")]
     [InlineData("is C# like F#?", "is C# like F#")]
     [InlineData("c# generics and c++ templates", "c# generics and c++ templates")]
@@ -34,16 +34,28 @@ public sealed class LexicalQueryTests
     [InlineData("tuple <<a,b>> syntax", "tuple syntax")]
     [InlineData("the \"[]<>P\" formula", "the formula")]
     // A minus behind a bracket or another sign would be read as an exclusion too.
-    [InlineData("TLC option (-deadlock)", "TLC option ( deadlock)")]
-    [InlineData("Len(s)-1 queue", "Len( ) queue")]
-    [InlineData("count(items)-offset pagination", "count(items) offset pagination")]
-    [InlineData("abs(-x) magnitude", "abs( ) magnitude")]
-    [InlineData("e-mail and x-ray", "mail and ray")]
+    [InlineData("TLC option (-deadlock)", "TLC option deadlock")]
+    [InlineData("Len(s)-1 queue", "Len queue")]
+    [InlineData("count(items)-offset pagination", "count items offset pagination")]
+    [InlineData("abs(-x) magnitude", "abs magnitude")]
+    [InlineData("e-mail and x-ray", "e-mail and x-ray")]
+    [InlineData("k-means clustering", "k-means clustering")]
+    [InlineData("A/B testing and I/O", "A/B testing and I/O")]
+    [InlineData("Figure 3-1", "Figure 3-1")]
+    [InlineData("2-SAT vs 3-SAT", "2-SAT vs 3-SAT")]
+    [InlineData("\u03bb-calculus and \u03c0-calculus", "\u03bb-calculus and \u03c0-calculus")]
+    [InlineData("C++17 features in v1.2.3", "C++17 features in v1.2.3")]
+    [InlineData("top 5% of results", "top 5 of results")]
+    [InlineData("(k-means) or \"k-means\" and \"I/O\"", "k-means or \"k-means\" and \"I/O\"")]
+    [InlineData("the \"x' = x + 1\" action", "the \"x' x 1\" action")]
+    [InlineData("zebra -k-means", "zebra -k-means")]
+    [InlineData("n - 1 processes", "processes")]
+    [InlineData("s[i+1] index of file(s)", "index of file")]
     // The order stays, and an excluded phrase stays one.
     [InlineData("zebra -\"painted overnight\"", "zebra -\"painted overnight\"")]
     [InlineData("zebra -stripes OR horse", "zebra -stripes OR horse")]
     [InlineData("-stripes zebra", "-stripes zebra")]
-    [InlineData("print(\"hello world\") call", "print( \"hello world\" call")]
+    [InlineData("print(\"hello world\") call", "print \"hello world\" call")]
     [InlineData("an \"unclosed quote", "an unclosed quote")]
     public void Keeps_the_words_and_drops_what_would_be_misread(string query, string expected)
     {
@@ -57,6 +69,8 @@ public sealed class LexicalQueryTests
     [InlineData("<<a, b>>")]
     [InlineData("<<a,b>>")]
     [InlineData("P(x)")]
+    [InlineData("x - 1")]
+    [InlineData("f(x)-g(y)")]
     [InlineData("\"[]<>P\"")]
     [InlineData("- -- ->")]
     [InlineData("   ")]
@@ -80,7 +94,10 @@ public sealed class LexicalQueryTests
         var row = string.Join(',', Enumerable.Range(1, 100).Select(i => $"w{i}"));
         var prepared = LexicalQuery.Prepare(string.Join(' ', Enumerable.Repeat(row, 40)))!;
 
-        prepared.ShouldBe(string.Join(',', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")));
+        prepared.ShouldBe(string.Join(' ', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")));
+
+        // A number is a word as well, however long.
+        LexicalQuery.Prepare(string.Join(' ', Enumerable.Repeat(new string('7', 1500), 40)) + " digits").ShouldBe("digits");
         LexicalQuery.Prepare("\"" + string.Join(' ', Enumerable.Range(1, 60).Select(i => $"w{i}")) + "\" tail")
             .ShouldBe("\"" + string.Join(' ', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")) + "\"");
         LexicalQuery.Prepare(new string('a', 5000) + " word").ShouldBe("word");

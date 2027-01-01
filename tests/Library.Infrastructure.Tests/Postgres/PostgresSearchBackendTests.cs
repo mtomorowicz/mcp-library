@@ -126,6 +126,33 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
     }
 
     [Fact]
+    public async Task Lexical_takes_a_word_with_a_sign_inside_it_as_that_word()
+    {
+        var gammaId = await Seed("search-gamma", "Gamma", ["The k-means algorithm groups points.", "This means that the learning rate falls.", "We ran an A/B test on disk I/O.", "Plan B is a test on disk."]);
+        try
+        {
+            int[] seeded = [gammaId];
+            (await Found("k-means")).ShouldBe(["The k-means algorithm groups points."]);
+            (await Found("\"k-means\" algorithm")).ShouldBe(["The k-means algorithm groups points."]);
+            (await Found("means -k-means")).ShouldBe(["This means that the learning rate falls."]);
+            // Passages with some of the words follow the one with all of them.
+            (await Found("A/B test"))[0].ShouldBe("We ran an A/B test on disk I/O.");
+            (await Found("disk I/O"))[0].ShouldBe("We ran an A/B test on disk I/O.");
+            (await Found("\"A/B\"")).ShouldBe(["We ran an A/B test on disk I/O."]);
+
+            async Task<string[]> Found(string query)
+            {
+                var hits = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, query, seeded, SearchMode.Lexical, CancellationToken.None);
+                return [.. (await backend.LoadChunksAsync(hits.Lexical, CancellationToken.None)).Select(chunk => chunk.Content)];
+            }
+        }
+        finally
+        {
+            await store.DeleteBookAsync("search-gamma", CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task Hybrid_returns_both_lists_from_one_call_and_loads_chunks_in_the_requested_order()
     {
         var target = Embed("search-beta", 1, 0, "Zebra stripes confuse predators.");
