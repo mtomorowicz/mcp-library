@@ -92,8 +92,21 @@ internal sealed partial class MarkerConverter(
             }
 
             // A PDF carries no language field; the text decides, and the manifest can be corrected by hand.
-            var language = LanguageGuess.Guess(markdown) ?? "en";
+            var guess = LanguageGuess.Guess(markdown);
+            var language = guess ?? "en";
             Log.LanguageGuessed(logger, slug, language);
+            var warnings = new List<string>();
+            if (guess is null)
+            {
+                warnings.Add(ConversionWarnings.LanguageUndecided(language));
+            }
+
+            if (chapters.Count(c => !c.SkipIndex) > 1 && ChapterNumbers.Of(chapters.Select(c => c.Title).ToList()).All(n => n is null))
+            {
+                warnings.Add(ConversionWarnings.NoChapterNumbers);
+            }
+
+            warnings.AddRange(ConversionWarnings.ForChapters(chapters));
             var metadata = new BookMetadata(
                 slug,
                 title,
@@ -103,7 +116,7 @@ internal sealed partial class MarkerConverter(
                 Isbn: probe.Isbns.Count > 0 ? probe.Isbns[0] : null,
                 Path.GetFileName(sourcePath),
                 sha256);
-            var manifest = new BookManifest(metadata, BookFormat.Pdf, $"marker {options.Value.MarkerVersion}", DateTimeOffset.UtcNow, chapters);
+            var manifest = new BookManifest(metadata, BookFormat.Pdf, $"marker {options.Value.MarkerVersion}", DateTimeOffset.UtcNow, chapters, warnings);
             BookManifestFile.Write(output, manifest);
             BookOutput.Commit(output, bookDirectory);
             return new ConversionResult(manifest, bookDirectory);

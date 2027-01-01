@@ -1,6 +1,6 @@
-using Library.Infrastructure.Indexing;
+using Library.Infrastructure.Conversion;
 
-namespace Library.Infrastructure.Tests.Indexing;
+namespace Library.Infrastructure.Tests.Conversion;
 
 public class ChapterNumbersTests
 {

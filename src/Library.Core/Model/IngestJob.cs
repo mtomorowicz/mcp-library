@@ -74,7 +74,8 @@ public enum IngestOutcome
 /// <param name="File">Name in <c>raw/</c>; null when a removed book had no source file there.</param>
 /// <param name="Slug">The book on the shelf: the one added, or the one a duplicate repeats.</param>
 /// <param name="SummariesIncomplete">The book is searchable, but the summary model failed for part of it.</param>
-public sealed record IngestBookReport(string? File, IngestOutcome Outcome, string? Slug = null, string? Detail = null, bool SummariesIncomplete = false);
+/// <param name="Warnings">What the conversion dropped or guessed, for a book this job converted.</param>
+public sealed record IngestBookReport(string? File, IngestOutcome Outcome, string? Slug = null, string? Detail = null, bool SummariesIncomplete = false, IReadOnlyList<string>? Warnings = null);
 
 /// <param name="Error">Why the whole job stopped; null when it ran to its end, whatever happened to single books.</param>
 public sealed record IngestReport(IReadOnlyList<IngestBookReport> Books, string? Error = null)

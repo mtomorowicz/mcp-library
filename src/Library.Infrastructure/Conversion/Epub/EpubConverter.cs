@@ -52,6 +52,12 @@ internal sealed partial class EpubConverter(
             var pictures = new BookPictures(output);
             var deadline = new ConversionDeadline(TimeSpan.FromMinutes(options.Value.EpubTimeoutMinutes));
             var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
+            var warnings = new List<string>();
+            if (documents.Count is > 0 and var found && found < package.Spine.Count)
+            {
+                warnings.Add(ConversionWarnings.MissingDocuments(package.Spine.Count - found));
+            }
+
             foreach (var document in documents)
             {
                 var path = PathInside(scratch.FullName, document)!;
@@ -72,6 +78,7 @@ internal sealed partial class EpubConverter(
                     .Select(d => new NavEntry(d.Heading!, d.Document, null))
                     .ToList();
                 Log.NoTableOfContents(logger, slug, navigation.Count);
+                warnings.Add(ConversionWarnings.NoTableOfContents);
             }
 
             var split = AnchorSplitter.Apply(documents, navigation, d => File.ReadAllText(PathInside(scratch.FullName, d)!));
@@ -82,6 +89,7 @@ internal sealed partial class EpubConverter(
 
             var plan = ChapterPlanner.Plan(split.Spine, split.Navigation, title);
             var chapters = new List<ConvertedChapter>(plan.Count);
+            var tablesLost = new List<(int Ordinal, int Count)>();
             string? sample = null;
             foreach (var planned in plan)
             {
@@ -96,6 +104,7 @@ internal sealed partial class EpubConverter(
                 if (markdown.Split(HtmlTables.Lost).Length - 1 is > 0 and var lost)
                 {
                     Log.TablesLost(logger, slug, chapter.Ordinal, lost);
+                    tablesLost.Add((chapter.Ordinal, lost));
                 }
             }
 
@@ -107,9 +116,18 @@ internal sealed partial class EpubConverter(
             var language = package.Metadata.Language;
             if (language.Length == 0)
             {
-                language = LanguageGuess.Guess(sample ?? "") ?? "en";
+                var guess = LanguageGuess.Guess(sample ?? "");
+                language = guess ?? "en";
                 Log.LanguageGuessed(logger, slug, language);
+                warnings.Add(guess is null ? ConversionWarnings.LanguageUndecided(language) : ConversionWarnings.LanguageFromText(language));
             }
+
+            if (tablesLost.Count > 0)
+            {
+                warnings.Add(ConversionWarnings.TablesLost(tablesLost));
+            }
+
+            warnings.AddRange(ConversionWarnings.ForChapters(chapters));
 
             var metadata = new BookMetadata(
                 slug,
@@ -123,7 +141,7 @@ internal sealed partial class EpubConverter(
             {
                 Description = package.Metadata.Description,
             };
-            var manifest = new BookManifest(metadata, BookFormat.Epub, $"pandoc {await PandocVersionAsync(pandoc, cancellationToken).ConfigureAwait(false)}", DateTimeOffset.UtcNow, chapters);
+            var manifest = new BookManifest(metadata, BookFormat.Epub, $"pandoc {await PandocVersionAsync(pandoc, cancellationToken).ConfigureAwait(false)}", DateTimeOffset.UtcNow, chapters, warnings);
             BookManifestFile.Write(output, manifest);
             BookOutput.Commit(output, bookDirectory);
             return new ConversionResult(manifest, bookDirectory);

@@ -405,4 +405,19 @@ public sealed class WorkerTests(IngestCliFixture cli) : IAsyncLifetime
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
     }
+
+    [Fact]
+    public async Task A_job_reports_what_the_conversion_dropped_or_guessed_and_still_succeeds()
+    {
+        FakeBooks.Write(Raw, "guessed.epub", "Guessed Book");
+        FakeBooks.Write(Raw, "plain.epub", "Plain Book");
+        await Jobs.EnqueueAsync(IngestJobKind.Add, new IngestJobPayload { Files = ["guessed.epub", "plain.epub"] }, CancellationToken.None);
+
+        (await Worker.RunNextAsync(CancellationToken.None)).ShouldBeTrue();
+
+        var job = (await Jobs.ListAsync(10, CancellationToken.None)).Single();
+        job.Status.ShouldBe(IngestJobStatus.Succeeded);
+        job.Report!.Books.Single(b => b.File == "guessed.epub").Warnings.ShouldBe([FakeBooks.Warning]);
+        job.Report.Books.Single(b => b.File == "plain.epub").Warnings.ShouldBeNull();
+    }
 }

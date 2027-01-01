@@ -10,6 +10,10 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 - A citation names the chapter the way the book does. "ch. 7" used to be the chapter's place in the converted book, which is the book's chapter 6 when an unnumbered chapter comes before it, and every appendix was cited with the number after the last chapter. Search hits now carry a ready `citation` ("Title, ch. 6 › heading", or "Title, Appendix A Setup › heading" where the book gives no number), agents are told to cite with it, and the web UI shows the same. `chapter` in a hit is unchanged: it is what `read_section` takes. `get_toc` lists each chapter's `number` beside its `ordinal`.
 
+### Added
+
+- Conversion notes: a conversion says what it dropped or guessed, one sentence each, such as a chapter number that is missing between two others, a first chapter that is not chapter 1, tables that could not be kept as text, a chapter with almost no text, or a language read from the text. `convert` and `add` print them under the book, the **Add books** page shows them in the job, and the book's page lists them; they are kept in `book.json`. A book already on the shelf shows on its page what its chapters alone tell. [What each note means](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#conversion-notes).
+
 ### Fixed
 
 - A chapter whose title only begins like front or back matter ("References and Borrowing", "Index Funds", "Notes on the Synthesis of Form", "Acknowledging Uncertainty") is indexed. It used to be kept out of search as if it were the book's references or index. A book on the shelf gets such a chapter back when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again) and indexed.

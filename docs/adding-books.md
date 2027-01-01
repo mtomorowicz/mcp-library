@@ -100,6 +100,25 @@ The overrides are refused for a directory.
 - The language comes from the EPUB's `dc:language`. When it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so; `en` when undecided. It is written to `book.json`, where it can be corrected, and `index` uses it to pick the PostgreSQL text-search configuration (`english`, `german`, ... or `simple` for languages without a stemmer), so each book's chunks are stemmed in their own language. A query is parsed once for each language on the shelf and matched against each book in that book's language. `status` shows the language per book.
 - The year of a PDF is the latest four-digit year on a copyright line of the page that carries the ISBN; other pages are ignored. EPUBs use their metadata date.
 
+## Conversion notes
+
+A conversion that dropped or guessed something says so, one sentence each: under the book in the output of `convert` and `add` (lines that start with `!`), under the book in the job on the **Add books** page, and on the book's own page. They are kept in the book's `book.json` as `warnings`. A note is a reason to look at the book, not a failure: the book is on the shelf and searchable.
+
+| Note | What to check |
+|---|---|
+| The first numbered chapter is not chapter 1 | The earlier chapters are probably in the front matter, which is not searched. |
+| A chapter number is missing between two others | Its text is probably at the end of the chapter before it. Common in a PDF whose chapter heading was drawn as a picture. |
+| The front matter is more than a fifth of the book | A chapter without a number, such as an introduction, may be inside it. |
+| No chapters were found, or nothing is searched | The book is one chapter, or every chapter title reads as front or back matter. |
+| A chapter has almost no text | Under 100 tokens: a page of pictures, or text that did not come through. |
+| Tables could not be kept as text | `[TABLE]` stands where they were; the chapters are named. |
+| Files of the reading order are not in the book | The EPUB names files it does not contain; that text is missing. |
+| No table of contents | The EPUB's chapters are cut at the first heading of each file. |
+| No chapter numbers (PDF) | The PDF is cut at its top-level headings. |
+| The language was read from the text, or could not be told | Correct `language` in `book.json` if it is wrong, then run `index`. |
+
+A book converted before v0.4.0 has no list; its page shows what its chapters alone tell, the first five rows. A note about the language is settled in `book.json`. The others describe the file the book came from: a better copy, such as an EPUB in place of a PDF, is what changes them.
+
 ## Removing a book
 
 **In the browser,** "Remove this book…" on the book's page takes it off the shelf and moves its source file to `raw/.removed/`. Nothing deletes it there, so you can still bring the book back.

@@ -176,4 +176,24 @@ public sealed class AddCommandTests(IngestCliFixture cli) : IAsyncLifetime
     private async Task<IReadOnlyList<string>> IndexedAsync() =>
         (await services.GetRequiredService<ILibraryStore>().GetIndexStatusAsync(CancellationToken.None))
             .Where(s => s.IndexedAt is not null).Select(s => s.Slug).Order(StringComparer.Ordinal).ToList();
+
+    [Fact]
+    public async Task What_a_conversion_dropped_or_guessed_is_printed_under_the_book_once()
+    {
+        FakeBooks.Write(Raw, "plain.epub", "Plain Book");
+        FakeBooks.Write(Raw, "guessed.epub", "Guessed Book");
+
+        var (exit, output) = await RunAsync("add");
+
+        exit.ShouldBe(0, output);
+        var lines = output.ReplaceLineEndings("\n").Split('\n').ToList();
+        var book = lines.FindIndex(l => l.StartsWith("Converted", StringComparison.Ordinal) && l.Contains("guessed.epub", StringComparison.Ordinal));
+        lines[book + 1].Trim().ShouldBe("! " + FakeBooks.Warning);
+        lines.Count(l => l.TrimStart().StartsWith('!')).ShouldBe(1);
+
+        // The book is on the shelf as it is; the next run has nothing to say about it.
+        (exit, output) = await RunAsync("add");
+        exit.ShouldBe(0, output);
+        output.ShouldNotContain("!");
+    }
 }

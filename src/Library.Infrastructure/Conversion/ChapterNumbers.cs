@@ -1,6 +1,6 @@
 using Library.Infrastructure.Conversion.Epub;
 
-namespace Library.Infrastructure.Indexing;
+namespace Library.Infrastructure.Conversion;
 
 internal static class ChapterNumbers
 {
