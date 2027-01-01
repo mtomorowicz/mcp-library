@@ -76,14 +76,61 @@ public static partial class PdfChapterSplitter
             blocks.RemoveRange(0, firstNumbered);
         }
 
-        foreach (var (title, number, from, to, headingLine) in blocks)
+        var named = RestoreNumerals(blocks.Select(b => (b.Title, b.Number)).ToList(), next);
+        for (var i = 0; i < blocks.Count; i++)
         {
+            var (title, number) = named[i];
             var ordinal = number is not null && number >= next ? number.Value : next;
-            result.Add(Build(ordinal, title, lines, from, to, ChapterPlanner.IsSkippable(title), headingLine));
+            result.Add(Build(ordinal, title, lines, blocks[i].From, blocks[i].To, ChapterPlanner.IsSkippable(title), blocks[i].HeadingLine));
             next = ordinal + 1;
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A chapter numeral set large beside a two-line heading is read by marker into the heading: glued to the first
+    /// word ("1Starting"), without its tens digit ("0Unification" for chapter 10), with its digits apart ("1 4Third")
+    /// or once more on the second line ("6 Combinatorial 6 algorithms"). The chapter's place says which number it
+    /// is. Such damage is the style of a whole book, so fewer than three damaged titles are left as they are: one
+    /// "3D Graphics" in third place is a title.
+    /// </summary>
+    internal static List<(string Title, int? Number)> RestoreNumerals(List<(string Title, int? Number)> chapters, int first)
+    {
+        var restored = new List<(string Title, int? Number)>(chapters.Count);
+        var damaged = 0;
+        var next = first;
+        foreach (var (title, number) in chapters)
+        {
+            var expected = number is not null && number >= next ? number.Value : next;
+            var (repaired, changed) = RestoreNumeral(title, expected);
+            restored.Add(changed ? (repaired, expected) : (title, number));
+            damaged += changed ? 1 : 0;
+            next = expected + 1;
+        }
+
+        return damaged >= 3 ? restored : chapters;
+    }
+
+    private static (string Title, bool Changed) RestoreNumeral(string title, int expected)
+    {
+        var match = DrawnNumeral().Match(title);
+        var want = expected.ToString(CultureInfo.InvariantCulture);
+        var digits = match.Groups["lead"].Value.Replace(" ", "", StringComparison.Ordinal);
+        if (!match.Success || !want.EndsWith(digits, StringComparison.Ordinal))
+        {
+            return (title, false);
+        }
+
+        // The whole numeral again, or the digit that is missing in front, stands alone inside the title.
+        var stray = digits == want ? want : want[..^digits.Length];
+        var rest = match.Groups["rest"].Value;
+        var at = (" " + rest + " ").IndexOf(" " + stray + " ", StringComparison.Ordinal);
+        var cleaned = at <= 0 ? rest : (rest[..(at - 1)] + rest[Math.Min(rest.Length, at + stray.Length)..]).Trim();
+
+        // "3 Title" in thirteenth place is what a book does that numbers its chapters anew in every part.
+        var wellFormed = match.Groups["gap"].Length == 1 && digits.Length == match.Groups["lead"].Length;
+        return wellFormed && cleaned == rest ? (title, false) : ($"{want} {cleaned}", true);
     }
 
     /// <summary>The chapter title as the book numbers it, without the numeral or letter marker typeset beside it.</summary>
@@ -648,6 +695,9 @@ public static partial class PdfChapterSplitter
 
     [GeneratedRegex(@"^(?<chapter>\d{1,3}|[A-Z])\.\d", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Subsection();
+
+    [GeneratedRegex(@"^(?<lead>\d(?: ?\d)?)(?<gap> ?)(?<rest>\p{Lu}.*)$", RegexOptions.None, BookText.MatchTimeout)]
+    private static partial Regex DrawnNumeral();
 
     [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3})+\.?$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex NumberOnly();

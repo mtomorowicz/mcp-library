@@ -29,21 +29,28 @@ public static class ConversionWarnings
             warnings.Add("No chapters were found: the text of the book is one chapter.");
         }
 
-        var numbers = ChapterNumbers.Of(inOrder.Select(c => c.Title).ToList()).OfType<int>().ToList();
-        if (numbers.Count > 0 && numbers[0] > 1)
+        // Where a searched chapter without a number stands in the place of a missing one, that chapter is the likely
+        // answer (its numeral was lost), not the front matter or the end of the chapter before.
+        var numbers = ChapterNumbers.Of(inOrder.Select(c => c.Title).ToList());
+        var numbered = Enumerable.Range(0, inOrder.Count).Where(i => numbers[i] is not null).Select(i => (At: i, Number: numbers[i]!.Value)).ToList();
+        if (numbered.Count > 0 && numbered[0].Number > 1 && inOrder.Take(numbered[0].At).All(c => c.SkipIndex))
         {
-            warnings.Add(numbers[0] == 2
+            var first = numbered[0].Number;
+            warnings.Add(first == 2
                 ? "The first numbered chapter is chapter 2. If the book has a chapter 1, it is in the front matter, which is not searched."
-                : string.Create(CultureInfo.InvariantCulture, $"The first numbered chapter is chapter {numbers[0]}. If the book has chapters 1 to {numbers[0] - 1}, they are in the front matter, which is not searched."));
+                : string.Create(CultureInfo.InvariantCulture, $"The first numbered chapter is chapter {first}. If the book has chapters 1 to {first - 1}, they are in the front matter, which is not searched."));
         }
 
-        var gaps = numbers.Zip(numbers.Skip(1)).Where(pair => pair.Second > pair.First + 1).ToList();
+        var gaps = numbered.Zip(numbered.Skip(1)).Where(pair => pair.Second.Number > pair.First.Number + 1).ToList();
         foreach (var (before, after) in gaps.Take(Named))
         {
-            var missing = after - before == 2
-                ? string.Create(CultureInfo.InvariantCulture, $"Chapter {before + 1} was")
-                : string.Create(CultureInfo.InvariantCulture, $"Chapters {before + 1} to {after - 1} were");
-            warnings.Add(string.Create(CultureInfo.InvariantCulture, $"{missing} not found between chapters {before} and {after}; the text is probably at the end of chapter {before}."));
+            var missing = after.Number - before.Number == 2
+                ? string.Create(CultureInfo.InvariantCulture, $"Chapter {before.Number + 1} was")
+                : string.Create(CultureInfo.InvariantCulture, $"Chapters {before.Number + 1} to {after.Number - 1} were");
+            var unnumbered = inOrder.Skip(before.At + 1).Take(after.At - before.At - 1).Any(c => !c.SkipIndex);
+            warnings.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{missing} not found between chapters {before.Number} and {after.Number}; {(unnumbered ? "a chapter without a number stands between them and may be it" : $"the text is probably at the end of chapter {before.Number}")}."));
         }
 
         if (gaps.Count > Named)

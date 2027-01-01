@@ -116,8 +116,8 @@ A conversion that dropped or guessed something says so, one sentence each: under
 
 | Note | What to check |
 |---|---|
-| The first numbered chapter is not chapter 1 | The earlier chapters are probably in the front matter, which is not searched. |
-| A chapter number is missing between two others | Its text is probably at the end of the chapter before it. Common in a PDF whose chapter heading was drawn as a picture. |
+| The first numbered chapter is not chapter 1 | The earlier chapters are probably in the front matter, which is not searched. Not said when searched chapters without a number come before it: those are the earlier chapters. |
+| A chapter number is missing between two others | Its text is probably at the end of the chapter before it. Common in a PDF whose chapter heading was drawn as a picture. When a chapter without a number stands between the two, the note says that this chapter may be the missing one. |
 | The front matter is more than a fifth of the book | A chapter without a number, such as an introduction, may be inside it. |
 | No chapters were found, or nothing is searched | The book is one chapter, or every chapter title reads as front or back matter. |
 | A chapter has almost no text | Under 100 tokens: a page of pictures, or text that did not come through. |

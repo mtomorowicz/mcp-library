@@ -1,3 +1,4 @@
+using Library.Infrastructure.Conversion.Epub;
 using Library.Infrastructure.Conversion.Pdf;
 
 namespace Library.Infrastructure.Tests.Conversion;
@@ -383,6 +384,42 @@ public sealed class PdfChapterSplitterTests
         var chapters = Split("## 1 AI mastery:\n\nEssential techniques\n\nText of the chapter.\n\n## 2 Next\n\nMore.\n");
 
         chapters.Select(c => c.Title).ShouldBe(["1 AI mastery: Essential techniques", "2 Next"]);
+    }
+
+    [Fact]
+    public void A_chapter_numeral_that_was_read_into_the_heading_is_put_back_by_the_chapter_s_place()
+    {
+        // The numeral glued to the first word, once more on the second line, without its tens digit, and with its digits apart.
+        string[] headings = [
+            "1Setting out", "2A map and a compass", "3 Reading 3 the ground", "4 Weather", "5Finding water", "6 Fire", "7 Shelter", "8 Knots", "9 Signals",
+            "0Crossing rivers", "1Night 1 marches", "2A word 1 on boots", "3 Food for 1 the road", "1 4Going home",
+        ];
+        // As in the book this comes from: the sections are numbered, which is how a chapter without a readable number gets one.
+        var markdown = string.Concat(headings.Select((h, i) =>
+            $"## {h}\n\n## This chapter covers\n\n- one thing\n\nThe text of chapter {i + 1}. {string.Join(' ', Enumerable.Repeat("A walker learns this on the first day out.", 6))}\n\n## {i + 1}.1 A section\n\nMore of it.\n\n## {i + 1}.2 Another\n\nAnd more.\n\n"));
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([
+            (1, "1 Setting out"), (2, "2 A map and a compass"), (3, "3 Reading the ground"), (4, "4 Weather"), (5, "5 Finding water"), (6, "6 Fire"), (7, "7 Shelter"),
+            (8, "8 Knots"), (9, "9 Signals"), (10, "10 Crossing rivers"), (11, "11 Night marches"), (12, "12 A word on boots"), (13, "13 Food for the road"), (14, "14 Going home"),
+        ]);
+        chapters[9].Markdown.ShouldContain("The text of chapter 10.");
+    }
+
+    [Theory]
+    // One title that begins with a digit and a capital is a title: the damage is the style of a whole book.
+    [InlineData("Plain geometry|Curves|3D Graphics|Light", "Plain geometry|Curves|3D Graphics|Light")]
+    [InlineData("1Setting out|2 Maps|3D Graphics|4 Light", "1Setting out|2 Maps|3D Graphics|4 Light")]
+    // A book that numbers its chapters anew in every part: "1 Again" in eleventh place has lost nothing.
+    [InlineData("1 A|2 B|3 C|4 D|5 E|6 F|7 G|8 H|9 I|10 J|1 Again|2 Once more|3 And again", "1 A|2 B|3 C|4 D|5 E|6 F|7 G|8 H|9 I|10 J|1 Again|2 Once more|3 And again")]
+    // A number inside the title that is not the chapter's own stays.
+    [InlineData("1Setting out|2The 7 seas|3Top 10 knots|4 Weather", "1 Setting out|2 The 7 seas|3 Top 10 knots|4 Weather")]
+    public void Titles_that_only_look_damaged_are_left_as_they_are(string before, string after)
+    {
+        var restored = PdfChapterSplitter.RestoreNumerals(before.Split('|').Select(t => (t, ChapterPlanner.ChapterNumber(t))).ToList(), 1);
+
+        restored.Select(r => r.Title).ShouldBe(after.Split('|'));
     }
 
     [Fact]

@@ -18,6 +18,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ### Fixed
 
+- A PDF whose chapter numbers are printed large beside the heading keeps its chapter titles and numbers. Such titles used to come out as "1Starting a Journey", "0Crossing Rivers" for chapter 10 or "6 Reading 6 the Ground", and the chapters had no number to cite. For a book already on the shelf, run `resplit` and then `index`.
+
 - A chapter whose title only begins like front or back matter ("References and Borrowing", "Index Funds", "Notes on the Synthesis of Form", "Acknowledging Uncertainty") is indexed. It used to be kept out of search as if it were the book's references or index. A book on the shelf gets such a chapter back when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again) and indexed.
 
 ## v0.3.2 (2027-01-01)

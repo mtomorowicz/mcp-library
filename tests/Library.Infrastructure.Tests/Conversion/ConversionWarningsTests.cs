@@ -24,6 +24,9 @@ public class ConversionWarningsTests
         ConversionWarnings.ForChapters([Front, Chapter(4, "4 Graphs", 9_000), Chapter(5, "5 Heaps", 9_000)])
             .ShouldBe(["The first numbered chapter is chapter 4. If the book has chapters 1 to 3, they are in the front matter, which is not searched."]);
         ConversionWarnings.ForChapters([Front, Chapter(2, "2 Graphs", 9_000), Chapter(3, "3 Heaps", 9_000)]).Single().ShouldStartWith("The first numbered chapter is chapter 2. If the book has a chapter 1,");
+
+        // Chapters that lost their numeral stand before it: they are there, and nothing is said about the front matter.
+        ConversionWarnings.ForChapters([Front, Chapter(1, "Starting", 9_000), Chapter(2, "Going On", 9_000), Chapter(3, "3 Heaps", 9_000)]).ShouldBeEmpty();
     }
 
     [Fact]
@@ -32,6 +35,11 @@ public class ConversionWarningsTests
         ConversionWarnings.ForChapters([Front, Chapter(1, "1 A", 9_000), Chapter(2, "2 B", 9_000), Chapter(4, "4 D", 9_000), Chapter(8, "8 H", 9_000)]).ShouldBe([
             "Chapter 3 was not found between chapters 2 and 4; the text is probably at the end of chapter 2.",
             "Chapters 5 to 7 were not found between chapters 4 and 8; the text is probably at the end of chapter 4.",
+        ]);
+
+        ConversionWarnings.ForChapters([Front, Chapter(1, "1 A", 9_000), Chapter(2, "An Interlude", 9_000), Chapter(3, "3 C", 9_000), Chapter(4, "Notes", 500, skip: true), Chapter(5, "5 E", 9_000)]).ShouldBe([
+            "Chapter 2 was not found between chapters 1 and 3; a chapter without a number stands between them and may be it.",
+            "Chapter 4 was not found between chapters 3 and 5; the text is probably at the end of chapter 3.",
         ]);
 
         var many = Enumerable.Range(0, 6).Select(i => Chapter(1 + 2 * i, $"{1 + 2 * i} Odd", 9_000)).ToList();
