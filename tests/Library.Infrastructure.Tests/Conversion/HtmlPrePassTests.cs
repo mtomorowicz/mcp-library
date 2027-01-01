@@ -58,18 +58,24 @@ public sealed class HtmlPrePassTests
     [Fact]
     public void A_page_of_blocks_that_are_never_closed_is_read_in_little_time()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-
-        foreach (var html in new[]
+        Func<int, string>[] pages =
+        [
+            size => "</pre>" + string.Concat(Enumerable.Repeat("<pre>x ", size)),
+            size => string.Concat(Enumerable.Repeat("<pre x ", size)),
+        ];
+        foreach (var written in pages)
         {
-            "</pre>" + string.Concat(Enumerable.Repeat("<pre>x ", 400_000)),
-            string.Concat(Enumerable.Repeat("<pre x ", 400_000)),
-        })
-        {
-            HtmlPrePass.Apply(html).ShouldBe(html);
+            Growth.ShouldBeLinear(20_000, size =>
+            {
+                var html = written(size);
+                return () => HtmlPrePass.Apply(html).ShouldBe(html);
+            });
         }
 
-        HtmlPrePass.Apply("<pre>" + string.Concat(Enumerable.Repeat("< ", 200_000)) + "</pre>").ShouldStartWith("<pre class=\"code\"><code>< < ");
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        Growth.ShouldBeLinear(20_000, size =>
+        {
+            var html = "<pre>" + string.Concat(Enumerable.Repeat("< ", size)) + "</pre>";
+            return () => HtmlPrePass.Apply(html).ShouldStartWith("<pre class=\"code\"><code>< < ");
+        });
     }
 }

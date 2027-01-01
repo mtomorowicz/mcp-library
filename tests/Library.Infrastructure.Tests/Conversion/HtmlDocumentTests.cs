@@ -115,23 +115,26 @@ public sealed class HtmlDocumentTests
     [Fact]
     public void A_page_of_headings_that_are_never_closed_is_read_in_little_time()
     {
-        var html = string.Concat(Enumerable.Repeat("<h1>never closed ", 20_000));
-
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        HtmlDocument.FirstHeading(html).ShouldBeNull();
-
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        Growth.ShouldBeLinear(400, size =>
+        {
+            var html = string.Concat(Enumerable.Repeat("<h1>never closed ", size));
+            return () => HtmlDocument.FirstHeading(html).ShouldBeNull();
+        });
     }
 
     [Fact]
     public void A_tag_of_long_words_without_values_is_read_in_little_time()
     {
-        var html = "<p>x</p>" + string.Concat(Enumerable.Repeat("<a " + new string('x', 40_000) + ">", 12))
-            + "<a " + string.Concat(Enumerable.Repeat(new string('y', 2_000) + " ", 2_000)) + ">";
+        Growth.ShouldBeLinear(4_000, size =>
+        {
+            var html = "<p>x</p><a " + new string('x', size * 10) + "><a " + string.Concat(Enumerable.Repeat(new string('y', size / 4) + " ", 40)) + ">";
+            return () => HtmlDocument.OwnSources(html, _ => null).ShouldBe(html);
+        });
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        HtmlDocument.OwnSources(html, _ => null).ShouldBe(html);
-
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        Growth.ShouldBeLinear(250, size =>
+        {
+            var html = "<a " + string.Concat(Enumerable.Repeat(new string('y', 400) + " ", size)) + ">";
+            return () => HtmlDocument.OwnSources(html, _ => null).ShouldBe(html);
+        });
     }
 }

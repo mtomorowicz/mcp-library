@@ -123,21 +123,36 @@ public sealed class BookPicturesTests : IDisposable
     [Fact]
     public void A_line_of_nothing_but_picture_openings_is_read_in_little_time()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-
-        var runs = new StringBuilder("![");
-        for (var length = 1; length <= 1500; length++)
+        // Code spans of every length up to a number: the line grows with the square of that number.
+        static string Runs(int size)
         {
-            runs.Append(' ').Append('`', length);
+            var runs = new StringBuilder("![");
+            for (var length = 1; length <= (int)(Math.Sqrt(size) * 4); length++)
+            {
+                runs.Append(' ').Append('`', length);
+            }
+
+            return runs.ToString();
         }
 
-        foreach (var line in new[] { string.Concat(Enumerable.Repeat("![", 1_000_000)), runs.ToString(), string.Concat(Enumerable.Repeat("![a] ", 400_000)), "`" + string.Concat(Enumerable.Repeat("![", 40_000)) + "`", string.Concat(Enumerable.Repeat("![a](", 40_000)),
-                     string.Concat(Enumerable.Repeat("![a](x \"", 40_000)), string.Concat(Enumerable.Repeat("![a](", 40_000)) + " x)" })
+        Func<int, string>[] lines =
+        [
+            size => string.Concat(Enumerable.Repeat("![", size * 25)),
+            Runs,
+            size => string.Concat(Enumerable.Repeat("![a] ", size * 10)),
+            size => "`" + string.Concat(Enumerable.Repeat("![", size * 50)) + "`",
+            size => string.Concat(Enumerable.Repeat("![a](", size * 20)),
+            size => string.Concat(Enumerable.Repeat("![a](x \"", size * 5)),
+            size => string.Concat(Enumerable.Repeat("![a](", size * 5)) + " x)",
+        ];
+        foreach (var written in lines)
         {
-            new BookPictures(root).Settle(line).ShouldBe(line);
+            Growth.ShouldBeLinear(5_000, size =>
+            {
+                var line = written(size);
+                return () => new BookPictures(root).Settle(line).ShouldBe(line);
+            });
         }
-
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Theory]

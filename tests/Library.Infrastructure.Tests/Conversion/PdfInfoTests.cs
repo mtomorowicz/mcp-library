@@ -81,18 +81,19 @@ public sealed class PdfInfoTests
     [Fact]
     public void A_file_of_titles_that_are_never_closed_is_read_in_little_time()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"pdfinfo-{Guid.NewGuid():N}.pdf");
-        File.WriteAllText(path, "%PDF-1.7\n" + string.Concat(Enumerable.Repeat("/Title(never closed ", 40_000)));
+        var folder = Directory.CreateTempSubdirectory("pdfinfo-").FullName;
         try
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            PdfInfo.Read(path).Title.ShouldBeNull();
-
-            watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+            Growth.ShouldBeLinear(700, size =>
+            {
+                var path = Path.Combine(folder, $"{size}.pdf");
+                File.WriteAllText(path, "%PDF-1.7\n" + string.Concat(Enumerable.Repeat("/Title(never closed ", size)));
+                return () => PdfInfo.Read(path).Title.ShouldBeNull();
+            });
         }
         finally
         {
-            File.Delete(path);
+            Directory.Delete(folder, recursive: true);
         }
     }
 }
