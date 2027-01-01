@@ -145,13 +145,68 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         chunk.ShouldSatisfyAllConditions(c => c.ChapterTitle.ShouldBe("2 Methods"), c => c.ChapterNumber.ShouldBe(2));
         Citation.Of("Shifted", chunk.ChapterNumber, chunk.ChapterTitle, chunk.HeadingPath).ShouldBe("Shifted, ch. 2");
 
-        // The book is cut again and the run stops at the last chapter: the chapters it did reach have their own numbers.
-        var directory = WriteBook("shifted", [(1, "1 Types"), (2, "2 Methods"), (3, "An Epilogue"), (4, "Appendix A Setup")]);
-        File.Delete(Path.Combine(directory, ChapterFiles.NameFor(4, "Appendix A Setup")));
+        // The book is cut again and the run stops at the last chapter, whose text is new and cannot be embedded:
+        // the chapters it did reach have their own numbers.
+        WriteBook("shifted", [(1, "1 Types"), (2, "2 Methods"), (3, "An Epilogue"), (4, "Appendix B Tools")]);
+        embedder.FailOn = "Appendix B Tools";
 
-        (await Indexer("bge-m3").IndexAsync("shifted", force: false, CancellationToken.None)).Single().Error.ShouldNotBeNull();
+        await Should.ThrowAsync<ServiceUnavailableException>(() => Indexer("bge-m3").IndexAsync("shifted", force: false, CancellationToken.None));
 
         (await store.GetTocAsync("shifted", CancellationToken.None)).Take(3).Select(t => (t.Ordinal, t.Title, t.Number)).ShouldBe([(1, "1 Types", 1), (2, "2 Methods", 2), (3, "An Epilogue", null)]);
+    }
+
+    [Fact]
+    public async Task A_missing_chapter_file_fails_the_book_before_any_of_it_is_written()
+    {
+        WriteBook("whole", [(1, "1 Types"), (2, "2 Methods"), (3, "3 Fields")]);
+        (await Indexer("bge-m3").IndexAsync("whole", force: false, CancellationToken.None)).Single().Error.ShouldBeNull();
+        var before = await store.GetTocAsync("whole", CancellationToken.None);
+
+        var directory = WriteBook("whole", [(1, "A Preface"), (2, "1 Types"), (3, "2 Methods"), (4, "3 Fields")]);
+        File.Delete(Path.Combine(directory, ChapterFiles.NameFor(4, "3 Fields")));
+
+        (await Indexer("bge-m3").IndexAsync("whole", force: false, CancellationToken.None)).Single().Error.ShouldNotBeNull().ShouldContain("FileNotFoundException");
+
+        (await store.GetTocAsync("whole", CancellationToken.None)).ShouldBe(before);
+
+        // A book that was never indexed and cannot be read is not put on the shelf as an empty title.
+        var unread = WriteBook("unread", [(1, "1 Types"), (2, "2 Methods")]);
+        File.Delete(Path.Combine(unread, ChapterFiles.NameFor(2, "2 Methods")));
+        (await Indexer("bge-m3").IndexAsync("unread", force: false, CancellationToken.None)).Single().Error.ShouldNotBeNull();
+        (await store.GetBookAsync("unread", CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Text_that_only_moved_to_another_address_keeps_its_vector_and_is_not_embedded_again()
+    {
+        WriteBook("moved", [(1, "1 Types"), (2, "2 Methods"), (3, "3 Fields")]);
+        var first = (await Indexer("bge-m3").IndexAsync("moved", force: false, CancellationToken.None)).Single();
+        (first.Embedded, first.Reused).ShouldBe((first.Chunks, 0));
+        var methods = (await store.ReadChunksAsync("moved", 2, null, null, CancellationToken.None)).Single();
+        var vector = (await store.GetEmbeddingsAsync([methods.Id], CancellationToken.None))[methods.Id].ToArray();
+
+        // A preface is found in front of the book, as resplit does: every chapter moves one address on.
+        WriteBook("moved", [(1, "A Preface"), (2, "1 Types"), (3, "2 Methods"), (4, "3 Fields")]);
+        var before = embedder.TextsEmbedded;
+        var second = (await Indexer("bge-m3").IndexAsync("moved", force: false, CancellationToken.None)).Single();
+
+        second.Error.ShouldBeNull();
+        (second.Chunks, second.Embedded, second.Reused, second.Unchanged).ShouldBe((4, 1, 3, 0));
+        (embedder.TextsEmbedded - before).ShouldBe(1);
+        var moved = (await store.ReadChunksAsync("moved", 3, null, null, CancellationToken.None)).Single();
+        moved.Id.ShouldNotBe(methods.Id);
+        (moved.ChapterTitle, moved.Content).ShouldBe(("2 Methods", methods.Content));
+        (await store.GetEmbeddingsAsync([moved.Id], CancellationToken.None))[moved.Id].ToArray().ShouldBe(vector);
+        (await store.GetEmbeddingsAsync([methods.Id], CancellationToken.None)).Count.ShouldBe(1);
+        (await store.ReadChunksAsync("moved", 2, null, null, CancellationToken.None)).Single().ChapterTitle.ShouldBe("1 Types");
+
+        // Nothing is left to do on the next run, and another model takes nothing over.
+        var third = (await Indexer("bge-m3").IndexAsync("moved", force: false, CancellationToken.None)).Single();
+        (third.Embedded, third.Reused, third.Unchanged).ShouldBe((0, 0, 4));
+        var other = (await Indexer("other/model").IndexAsync("moved", force: false, CancellationToken.None)).Single();
+        (other.Embedded, other.Reused).ShouldBe((4, 0));
+        var forced = (await Indexer("other/model").IndexAsync("moved", force: true, CancellationToken.None)).Single();
+        (forced.Embedded, forced.Reused).ShouldBe((4, 0));
     }
 
     private string WriteBook(string slug, (int Ordinal, string Title)[] chapters)
@@ -170,7 +225,7 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         }
 
         BookManifestFile.Write(directory, new BookManifest(
-            new BookMetadata(slug, "Shifted", ["A. Writer"], 1900, "en", null, "shifted.epub", "sha-of-shifted"), BookFormat.Epub, "test", DateTimeOffset.UnixEpoch, converted));
+            new BookMetadata(slug, "Shifted", ["A. Writer"], 1900, "en", null, slug + ".epub", "sha-of-" + slug), BookFormat.Epub, "test", DateTimeOffset.UnixEpoch, converted));
         return directory;
     }
 

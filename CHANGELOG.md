@@ -20,6 +20,10 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ### Changed
 
+- `index` no longer embeds text again that only moved inside its book. When `resplit` or a new conversion shifts the chapters, the chunks keep the vectors they had and only new text goes to the model; the table of an `index` run counts them under `reused`.
+
+- `index` reads every chapter file of a book before it writes any of it, so a book with a missing chapter file fails as a whole and stays as it was.
+
 - The excerpt of a search hit is the part of the passage where the words of the question stand, not its first 1,200 characters. It begins with "…" when it is not the start of the passage.
 
 ## v0.4.0 (2027-01-01)

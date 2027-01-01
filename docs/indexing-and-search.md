@@ -8,7 +8,7 @@ When you need this: you want to know what `index` stores, how a search is answer
 
 - Chunks target 600 tokens and never exceed 1,000. A chunk never splits a code block, table or displayed formula, unless that block alone is over the maximum, in which case it is cut by lines and fenced again. A long listing is cut at a blank line, or in front of a line that starts in the first column, so a definition stays with its body; one line longer than the maximum stays whole.
 - A new release that changes how chunks are cut says so in its upgrade note; `index` then rebuilds every book whose chunks were made the old way.
-- Chunks are addressed by book, chapter and position and compared by content hash, so a re-run embeds only text that changed.
+- Chunks are addressed by book, chapter and position and compared by content hash, so a re-run embeds only text that changed. Text that only moved inside its book, as when `resplit` finds a chapter start and every later chapter gets a new address, keeps the vector it had: the `reused` column counts those chunks, `embedded` the ones sent to the model.
 - `reindex --reason chunker|model` drops everything and rebuilds from `md/`. Use `model` after an embedding-model switch; it also re-embeds the stored book summaries so they live in the same vector space as the chunks.
 
 ```bash

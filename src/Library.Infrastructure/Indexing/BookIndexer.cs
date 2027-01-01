@@ -13,11 +13,13 @@ namespace Library.Infrastructure.Indexing;
 /// <param name="Embedded">Chunks sent to the embedding server in this run.</param>
 /// <param name="Unchanged">Chunks whose id and content hash already matched.</param>
 /// <param name="Error">Set when the book could not be indexed; the other books in the run are unaffected.</param>
-public sealed record IndexReport(string Slug, int Chapters, int Chunks, int Embedded, int Unchanged, int Removed, TimeSpan Elapsed, string? Error = null);
+/// <param name="Reused">Chunks at a new address whose text the book already had: stored again with the vector they had.</param>
+public sealed record IndexReport(string Slug, int Chapters, int Chunks, int Embedded, int Unchanged, int Removed, TimeSpan Elapsed, string? Error = null, int Reused = 0);
 
 /// <summary>
 /// Drives <c>index</c>: chapter Markdown → heading tree → chunks → diff against the store by id and content hash →
-/// embed only what changed → replace the chapter in one transaction. Re-running on an unchanged book embeds nothing.
+/// embed only what changed → replace the chapter in one transaction. Re-running on an unchanged book embeds nothing,
+/// and text that only moved to another address in the book keeps its vector.
 /// </summary>
 public sealed partial class BookIndexer(
     ILibraryStore store,
@@ -72,6 +74,17 @@ public sealed partial class BookIndexer(
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var slug = manifest.Book.Slug;
         var embedModel = models.Value.EmbedModel;
+
+        // Every chapter is cut before anything is written: a missing file fails the book while the shelf still has it
+        // whole, and the vectors of text that moved are fetched before the chapters they sit in are replaced.
+        var cut = new Dictionary<int, IReadOnlyList<Chunk>>();
+        foreach (var chapter in manifest.Chapters.Where(c => !c.SkipIndex))
+        {
+            var content = await File.ReadAllTextAsync(Path.Combine(directory, chapter.RelativePath), cancellationToken).ConfigureAwait(false);
+            var (_, body) = ChapterFrontMatter.Parse(content);
+            cut[chapter.Ordinal] = chunker.Chunk(slug, chapter.Ordinal, MarkdownSections.Parse(manifest.Book.Title, chapter.Title, body));
+        }
+
         var bookId = await store.UpsertBookAsync(manifest.Book, cancellationToken).ConfigureAwait(false);
         var book = await store.GetBookAsync(slug, cancellationToken).ConfigureAwait(false);
 
@@ -85,9 +98,11 @@ public sealed partial class BookIndexer(
             await store.DeleteChunksAsync(bookId, cancellationToken).ConfigureAwait(false);
         }
 
-        var existing = (await store.GetChunkHashesAsync(bookId, cancellationToken).ConfigureAwait(false))
-            .ToLookup(h => h.Chapter);
+        var stored = await store.GetChunkHashesAsync(bookId, cancellationToken).ConfigureAwait(false);
+        var existing = stored.ToLookup(h => h.Chapter);
         var textSearchConfig = TextSearchConfig.For(manifest.Book.Language);
+
+        var moved = await MovedVectorsAsync(stored, cut.Values.SelectMany(c => c), cancellationToken).ConfigureAwait(false);
 
         // Before the chapters as well as after them: a chapter that takes the address of another would keep that
         // one's number until the end of the book, and for good when the run stops half-way.
@@ -103,6 +118,7 @@ public sealed partial class BookIndexer(
 
         var totalChunks = 0;
         var embedded = 0;
+        var reused = 0;
         var unchangedTotal = 0;
         foreach (var chapter in manifest.Chapters)
         {
@@ -113,10 +129,7 @@ public sealed partial class BookIndexer(
                 continue;
             }
 
-            var content = await File.ReadAllTextAsync(Path.Combine(directory, chapter.RelativePath), cancellationToken).ConfigureAwait(false);
-            var (_, body) = ChapterFrontMatter.Parse(content);
-            var document = MarkdownSections.Parse(manifest.Book.Title, chapter.Title, body);
-            var chunks = chunker.Chunk(slug, chapter.Ordinal, document);
+            var chunks = cut[chapter.Ordinal];
             totalChunks += chunks.Count;
 
             var known = existing[chapter.Ordinal].ToDictionary(h => h.Id, h => h.ContentSha256, StringComparer.Ordinal);
@@ -132,20 +145,27 @@ public sealed partial class BookIndexer(
 
             var vectors = new Dictionary<string, ReadOnlyMemory<float>>(
                 await store.GetEmbeddingsAsync(unchanged.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false), StringComparer.Ordinal);
-            if (changed.Count > 0)
+            var unseen = changed.Where(c => !moved.ContainsKey(c.ContentSha256)).ToList();
+            foreach (var chunk in changed.Except(unseen))
             {
-                var fresh = await embedder.EmbedAsync(changed.Select(c => c.EmbedText).ToList(), cancellationToken).ConfigureAwait(false);
-                for (var i = 0; i < changed.Count; i++)
+                vectors[chunk.Id] = moved[chunk.ContentSha256];
+            }
+
+            if (unseen.Count > 0)
+            {
+                var fresh = await embedder.EmbedAsync(unseen.Select(c => c.EmbedText).ToList(), cancellationToken).ConfigureAwait(false);
+                for (var i = 0; i < unseen.Count; i++)
                 {
-                    vectors[changed[i].Id] = fresh[i];
+                    vectors[unseen[i].Id] = fresh[i];
                 }
             }
 
             var embeddedChunks = chunks.Select(c => new EmbeddedChunk(c, vectors[c.Id])).ToList();
             await store.ReplaceChapterAsync(bookId, row, embeddedChunks, textSearchConfig, cancellationToken).ConfigureAwait(false);
-            embedded += changed.Count;
+            embedded += unseen.Count;
+            reused += changed.Count - unseen.Count;
             unchangedTotal += unchanged.Count;
-            Log.ChapterIndexed(logger, slug, chapter.Ordinal, chunks.Count, changed.Count);
+            Log.ChapterIndexed(logger, slug, chapter.Ordinal, chunks.Count, unseen.Count);
         }
 
         await store.DeleteChaptersExceptAsync(bookId, manifest.Chapters.Select(c => c.Ordinal).ToList(), cancellationToken).ConfigureAwait(false);
@@ -157,7 +177,35 @@ public sealed partial class BookIndexer(
         var removed = Math.Max(0, existing.Sum(g => g.Count()) - unchangedTotal);
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
         Log.BookIndexed(logger, slug, totalChunks, embedded, elapsed.TotalSeconds);
-        return new IndexReport(slug, manifest.Chapters.Count, totalChunks, embedded, unchangedTotal, removed, elapsed);
+        return new IndexReport(slug, manifest.Chapters.Count, totalChunks, embedded, unchangedTotal, removed, elapsed, Reused: reused);
+    }
+
+    /// <summary>
+    /// The stored vectors of chunks that are at another address now, by the hash of their text. A chunk's id is its
+    /// address, so a chapter that moved, or a paragraph added at the top of one, changes the id of every chunk after
+    /// it and not a word of their text. The hash covers the heading path too: text under another heading is new.
+    /// </summary>
+    private async Task<Dictionary<string, ReadOnlyMemory<float>>> MovedVectorsAsync(IReadOnlyList<ChunkHash> stored, IEnumerable<Chunk> chunks, CancellationToken cancellationToken)
+    {
+        var hashById = stored.ToDictionary(h => h.Id, h => h.ContentSha256, StringComparer.Ordinal);
+        var idByHash = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var hash in stored)
+        {
+            idByHash.TryAdd(hash.ContentSha256, hash.Id);
+        }
+
+        var donors = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var chunk in chunks)
+        {
+            var inPlace = hashById.TryGetValue(chunk.Id, out var known) && known == chunk.ContentSha256;
+            if (!inPlace && idByHash.TryGetValue(chunk.ContentSha256, out var donor))
+            {
+                donors[chunk.ContentSha256] = donor;
+            }
+        }
+
+        var vectors = await store.GetEmbeddingsAsync(donors.Values.Distinct(StringComparer.Ordinal).ToList(), cancellationToken).ConfigureAwait(false);
+        return donors.Where(d => vectors.ContainsKey(d.Value)).ToDictionary(d => d.Key, d => vectors[d.Value], StringComparer.Ordinal);
     }
 
     private static partial class Log
