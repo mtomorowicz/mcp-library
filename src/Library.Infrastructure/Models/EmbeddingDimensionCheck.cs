@@ -8,16 +8,91 @@ using Microsoft.Extensions.Options;
 namespace Library.Infrastructure.Models;
 
 /// <summary>
-/// Fails start-up when the served model's dimension differs from the schema's, or when chunks can be longer than the model reads:
+/// Stops the host when the served model's dimension differs from the schema's, or when chunks can be longer than the model reads:
 /// a silent mismatch would corrupt every search, and silent truncation would index only the start of each chunk.
+/// An embedding server that does not answer is no such mismatch: the host starts, serves what needs no model, and
+/// the check is made when the server is there.
 /// </summary>
 internal sealed partial class EmbeddingDimensionCheck(
     IEmbeddingClient embeddings,
     IOptions<ModelsOptions> options,
     IOptions<ChunkingOptions> chunking,
-    ILogger<EmbeddingDimensionCheck> logger) : IHostedService
+    IHostApplicationLifetime lifetime,
+    TimeProvider time,
+    ILogger<EmbeddingDimensionCheck> logger) : IHostedService, IDisposable
 {
+    private static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(15);
+
+    private readonly CancellationTokenSource stopping = new();
+    private Task waiting = Task.CompletedTask;
+    private int stopped;
+
     public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await VerifyAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ServiceOutage.Identify(ex, cancellationToken) == ServiceOutage.ModelServer)
+        {
+            Log.Waiting(logger, options.Value.EmbedModel, ex.Message);
+            waiting = WaitAsync(stopping.Token);
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref stopped, 1) == 0)
+        {
+            await stopping.CancelAsync().ConfigureAwait(false);
+        }
+
+        await waiting.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    // A host that is disposed without being stopped, or before it, must end the wait all the same.
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref stopped, 1) == 0)
+        {
+            stopping.Cancel();
+        }
+
+        stopping.Dispose();
+    }
+
+    private async Task WaitAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(RetryEvery, time, cancellationToken).ConfigureAwait(false);
+                await VerifyAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex) when (ServiceOutage.Identify(ex, cancellationToken) == ServiceOutage.ModelServer)
+            {
+                // Still away; the first failure was logged.
+            }
+#pragma warning disable CA1031 // whatever the check found, the host must not go on serving
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                // The same end as at start-up, where the exception stops the host: a restart then fails with this message.
+                Log.Mismatch(logger, ex, ex.Message);
+                Environment.ExitCode = 1;
+                lifetime.StopApplication();
+                return;
+            }
+        }
+    }
+
+    private async Task VerifyAsync(CancellationToken cancellationToken)
     {
         var model = options.Value.EmbedModel;
         var expected = options.Value.EmbedDimensions;
@@ -43,8 +118,6 @@ internal sealed partial class EmbeddingDimensionCheck(
         }
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "Embedding model {Model} serves {Dimensions} dimensions")]
@@ -52,5 +125,11 @@ internal sealed partial class EmbeddingDimensionCheck(
 
         [LoggerMessage(Level = LogLevel.Information, Message = "Embedding model {Model} reads {MaxInput} tokens; chunks are at most {MaxTokens}")]
         public static partial void WindowVerified(ILogger logger, string model, int maxInput, int maxTokens);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "The embedding server for {Model} does not answer ({Reason}); starting without it and checking the model when it does. Until then only lexical search, reading and related passages work")]
+        public static partial void Waiting(ILogger logger, string model, string reason);
+
+        [LoggerMessage(Level = LogLevel.Critical, Message = "The embedding server is back and does not fit this library, stopping: {Reason}")]
+        public static partial void Mismatch(ILogger logger, Exception exception, string reason);
     }
 }

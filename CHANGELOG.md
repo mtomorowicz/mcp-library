@@ -20,6 +20,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ### Changed
 
+- The MCP server starts and stays up without the model servers. It used to wait for both to be healthy and to fail when the embedding server did not answer at start-up; now reading, `lexical` search and `find_related` work meanwhile, `/healthz` answers 200 with `Degraded` and names the server that is away, and the embedding model is checked as soon as its server answers. `/healthz` still answers 503 without Postgres.
+
 - `index` no longer embeds text again that only moved inside its book. When `resplit` or a new conversion shifts the chapters, the chunks keep the vectors they had and only new text goes to the model; the table of an `index` run counts them under `reused`.
 
 - `index` reads every chapter file of a book before it writes any of it, so a book with a missing chapter file fails as a whole and stays as it was.

@@ -17,6 +17,9 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
 
     public string ProxyAddress { get; init; } = "";
 
+    /// <summary>Stands in for the embedding server; by default one that always answers.</summary>
+    public IEmbeddingClient? Embeddings { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -36,7 +39,7 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmbeddingClient>();
-            services.AddSingleton<IEmbeddingClient>(new HashedEmbeddingClient(embeddingDimensions));
+            services.AddSingleton(Embeddings ?? new HashedEmbeddingClient(embeddingDimensions));
             services.RemoveAll<IRerankClient>();
             services.AddSingleton<IRerankClient, OverlapRerankClient>();
         });

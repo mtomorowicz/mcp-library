@@ -34,6 +34,28 @@ public sealed class HostStartupTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Starts_without_the_embedding_server_and_says_so_in_its_health_report()
+    {
+        await using var factory = new LibraryMcpFactory(postgres.GetConnectionString(), embeddingDimensions: 1024) { Embeddings = new NoServer() };
+
+        using var client = factory.CreateClient();
+        using var response = await client.GetAsync("/healthz");
+
+        // The model servers of a test are not there either way: what is away is named and the host is not called down for it.
+        response.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
+        var body = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("status").GetString().ShouldBe("Degraded");
+        body.GetProperty("checks").GetProperty("postgres").GetProperty("status").GetString().ShouldBe("Healthy");
+        body.GetProperty("checks").GetProperty("tei-embed").GetProperty("status").GetString().ShouldBe("Degraded");
+    }
+
+    private sealed class NoServer : Library.Core.Abstractions.IEmbeddingClient
+    {
+        public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
+            Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new HttpRequestException("connection refused"));
+    }
+
+    [Fact]
     public async Task Refuses_to_start_without_a_connection_string()
     {
         await using var factory = new LibraryMcpFactory(connectionString: null, embeddingDimensions: 1024);

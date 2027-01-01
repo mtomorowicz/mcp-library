@@ -5,7 +5,7 @@ namespace Library.Mcp.Hosting;
 
 internal static class HealthEndpoint
 {
-    /// <summary>Per-dependency status, so a 503 says which of Postgres, tei-embed or tei-rerank is down.</summary>
+    /// <summary>Per-dependency status, so the answer says which of Postgres, tei-embed or tei-rerank is down. Degraded answers 200.</summary>
     public static IEndpointConventionBuilder MapHealthz(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapHealthChecks("/healthz", new HealthCheckOptions
         {

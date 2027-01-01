@@ -4,7 +4,7 @@ When you need this: you are connecting a client, wondering why the model did or 
 
 ## Endpoint
 
-`library-mcp` serves MCP Streamable HTTP at `/mcp` on port 8321. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `.env`. `GET /healthz` is open and reports Postgres and both TEI servers; it answers 503 when one of them is down, with the same report. With [the proxy](operations.md#one-address-without-a-port) the endpoint is also at `http://<server>/mcp`.
+`library-mcp` serves MCP Streamable HTTP at `/mcp` on port 8321. Every request must carry `Authorization: Bearer <LIBRARY_TOKEN>` from `.env`. `GET /healthz` is open and reports Postgres and both TEI servers. Without Postgres it answers 503; with a TEI server down it answers 200 with the status `Degraded` and names the server, because the MCP server runs without them: `read_section`, `get_toc`, `list_books`, `find_related` and `search_library` in `lexical` mode need no model, and a hybrid search without the reranker comes back with `reranked: false`. It also starts without them and checks the embedding model against the index as soon as the embedding server answers; a model of another dimension stops it then, as it does at start-up. With [the proxy](operations.md#one-address-without-a-port) the endpoint is also at `http://<server>/mcp`.
 
 ```bash
 docker compose up -d library-mcp

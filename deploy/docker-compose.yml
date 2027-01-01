@@ -120,13 +120,14 @@ services:
       - ${LIBRARY_DATA_ROOT:-/data/library}:/data/library:ro
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:8321:8080"
+    # Started after the model servers, not held back for them: reading, lexical search and related passages need none.
     depends_on:
       postgres:
         condition: service_healthy
       tei-embed:
-        condition: service_healthy
+        condition: service_started
       tei-rerank:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
   library-web:
