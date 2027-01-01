@@ -5,6 +5,24 @@ document.getElementById("components-reconnect-modal")?.addEventListener("compone
     }
 });
 
+// Every address on a page is read from the root (base href), so a link that names only a place on the page, or
+// nothing at all, leads to the Shelf. These two mean this page.
+document.addEventListener("click", event => {
+    const link = event.target instanceof Element ? event.target.closest("a.skip, #components-reconnect-modal a") : null;
+    if (!link) {
+        return;
+    }
+
+    event.preventDefault();
+    if (link.classList.contains("skip")) {
+        const content = document.getElementById("content");
+        content?.focus();
+        content?.scrollIntoView();
+    } else {
+        location.reload();
+    }
+});
+
 // Uploads. The listeners sit on the document because Blazor replaces the page content without loading this file again.
 const dropZone = event => event.target instanceof Element ? event.target.closest("form[data-upload]") : null;
 let uploading = false;

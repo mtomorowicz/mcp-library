@@ -47,6 +47,7 @@ code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; fon
 
 .skip { position: absolute; left: -100rem; }
 .skip:focus { left: 1rem; top: .6rem; background: var(--raised); padding: .5rem 1rem; z-index: 9; }
+main:focus { outline: none; }
 
 /* Header and footer */
 .bar {
