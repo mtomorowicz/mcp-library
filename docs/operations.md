@@ -16,6 +16,7 @@ Everything specific to a machine is in `.env`, next to the compose files:
 | `BIND_ADDRESS` | the interface the web UI, the MCP server and Grafana listen on |
 | `TEI_BIND_ADDRESS` | the interface of the two TEI servers (ports 8081 and 8082), which take no password. `init` sets `127.0.0.1`, which keeps them to the host; the stack itself needs no more. An `.env` from before v0.3.2 has no such line, and the servers then follow `BIND_ADDRESS`: add `TEI_BIND_ADDRESS=127.0.0.1` unless another machine uses them |
 | `WEB_PORT`, `Web__MaxUploadMb` | port of the web UI (8322) and the largest file it accepts (500 MB) |
+| `WEB_URL` | the address people open the web UI at, such as `http://<server>:8322`; search hits over MCP then link to the passage there. Unset, they carry no link |
 | `LIBRARY_HOSTNAME` | [the name on the network](#the-name-on-the-network), and the one name [the proxy](#one-address-without-a-port) answers to |
 | `PROXY_NET` | only for [the proxy](#one-address-without-a-port) |
 | `PG_BIND_ADDRESS` | loopback unless a workstation runs the evaluation against the server |

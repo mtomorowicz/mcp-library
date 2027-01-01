@@ -75,7 +75,7 @@ internal static class IndexCommand
 
     public static void Print(IReadOnlyList<IndexReport> reports)
     {
-        Console.WriteLine($"{"slug",-40} {"chapters",8} {"chunks",7} {"embedded",8} {"unchanged",9} {"removed",7}  seconds");
+        Console.WriteLine($"{"slug",-40} {"chapters",8} {"chunks",7} {"embedded",8} {"reused",6} {"unchanged",9} {"removed",7}  seconds");
         foreach (var r in reports)
         {
             if (r.Error is not null)
@@ -84,7 +84,7 @@ internal static class IndexCommand
                 continue;
             }
 
-            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-40} {1,8} {2,7} {3,8} {4,9} {5,7}  {6,6:F1}", r.Slug, r.Chapters, r.Chunks, r.Embedded, r.Unchanged, r.Removed, r.Elapsed.TotalSeconds));
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-40} {1,8} {2,7} {3,8} {4,6} {5,9} {6,7}  {7,6:F1}", r.Slug, r.Chapters, r.Chunks, r.Embedded, r.Reused, r.Unchanged, r.Removed, r.Elapsed.TotalSeconds));
         }
     }
 }

@@ -38,14 +38,14 @@ public sealed class AuthAndHealthTests(McpServerFixture server)
 
         using var response = await http.GetAsync("/healthz");
 
-        // Postgres is up; the TEI fakes are not HTTP services, so the overall status is Unhealthy. Both facts must be visible.
-        response.StatusCode.ShouldNotBe(HttpStatusCode.Unauthorized);
+        // Postgres is up; the TEI fakes are not HTTP services. Most tools answer without them, so the server is degraded and not down.
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         var checks = body.GetProperty("checks");
         checks.GetProperty("postgres").GetProperty("status").GetString().ShouldBe("Healthy");
-        checks.GetProperty("tei-embed").GetProperty("status").GetString().ShouldBe("Unhealthy");
-        checks.GetProperty("tei-rerank").GetProperty("status").GetString().ShouldBe("Unhealthy");
-        body.GetProperty("status").GetString().ShouldBe("Unhealthy");
+        checks.GetProperty("tei-embed").GetProperty("status").GetString().ShouldBe("Degraded");
+        checks.GetProperty("tei-rerank").GetProperty("status").GetString().ShouldBe("Degraded");
+        body.GetProperty("status").GetString().ShouldBe("Degraded");
     }
 
     [Fact]

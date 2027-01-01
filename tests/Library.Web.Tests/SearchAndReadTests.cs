@@ -60,6 +60,21 @@ public sealed partial class SearchAndReadTests(WebFixture web)
     }
 
     [Fact]
+    public async Task Without_the_reranker_the_page_says_that_the_order_is_rougher()
+    {
+        await using var factory = new WebFactory(web.ConnectionString, web.DataRoot, web.Models) { Reranker = new NoReranker() };
+        using var browser = await factory.SignedInAsync();
+
+        var html = WebUtility.HtmlDecode(await browser.GetStringAsync("/search?q=hookah"));
+
+        html.ShouldContain("The reranking model is not available");
+        HitLinks(html).ShouldNotBeEmpty();
+
+        using var usual = await web.Factory.SignedInAsync();
+        WebUtility.HtmlDecode(await usual.GetStringAsync("/search?q=hookah")).ShouldNotContain("The reranking model is not available");
+    }
+
+    [Fact]
     public async Task A_hit_opens_its_chapter_with_the_passage_marked()
     {
         var search = await PageAsync("/search?q=" + Uri.EscapeDataString("hookah caterpillar mushroom"));
@@ -200,6 +215,12 @@ public sealed partial class SearchAndReadTests(WebFixture web)
 
     [GeneratedRegex("<a [^>]*data-book=\"([^\"]+)\"")]
     private static partial Regex MatchedBooks();
+
+    private sealed class NoReranker : IRerankClient
+    {
+        public Task<IReadOnlyList<RerankScore>> RerankAsync(string query, IReadOnlyList<string> documents, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("connection refused");
+    }
 
     private sealed class NoEmbeddings : IEmbeddingClient
     {

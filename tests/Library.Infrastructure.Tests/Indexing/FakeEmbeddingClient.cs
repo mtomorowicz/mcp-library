@@ -15,8 +15,16 @@ public sealed class FakeEmbeddingClient : IEmbeddingClient
 
     public int LargestRequest { get; private set; }
 
+    /// <summary>A text containing this makes the request fail, as a model server that went away half-way through a book.</summary>
+    public string? FailOn { get; set; }
+
     public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
+        if (FailOn is { } marker && texts.Any(t => t.Contains(marker, StringComparison.Ordinal)))
+        {
+            throw new HttpRequestException("the embedding server is not there");
+        }
+
         lock (this)
         {
             Calls++;

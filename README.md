@@ -165,6 +165,7 @@ docker compose up -d --remove-orphans
 |---|---|
 | `search_library` | ranked passages for a question, with book, chapter, heading path and excerpt |
 | `read_section` | the Markdown of a chapter, or a slice of it around a hit |
+| `find_related` | what the other books say about a hit: the passages nearest in meaning to it |
 | `get_toc` | a book's chapters with ordinal, title and size |
 | `list_books` | the shelf, filtered by a text or a tag |
 | `library://index` | the shelf in one line per book: slug, tags, summary |

@@ -71,6 +71,20 @@ public sealed record SearchOptions
     /// <summary>At most this many hits from one book in a result; the rest of topK comes from the next-best books. Zero disables the cap; a search restricted to a single book is never capped.</summary>
     [Range(0, 20)]
     public int MaxHitsPerBook { get; init; } = 3;
+
+    /// <summary>
+    /// A best rerank score from here on is confidence "high", one below <see cref="WeakScore"/> "low". Measured with
+    /// bge-reranker-v2-m3: 95 % of the questions the shelf answers score 0.78 or more, and questions it cannot
+    /// answer stay below 0.3. Another reranker needs its own numbers.
+    /// </summary>
+    [Range(0.0, 1.0)]
+    public double ConfidentScore { get; init; } = 0.75;
+
+    [Range(0.0, 1.0)]
+    public double WeakScore { get; init; } = 0.3;
+
+    /// <summary>Where people reach the web UI, e.g. <c>http://server:8322</c>; normally <c>WEB_URL</c>. Hits link to the reader there; unset, they carry no link.</summary>
+    public string? ReaderUrl { get; init; }
 }
 
 /// <summary>Chapter summaries for the generated index. Unset <see cref="BaseUrl"/> means <c>generate-index</c> is unavailable.</summary>

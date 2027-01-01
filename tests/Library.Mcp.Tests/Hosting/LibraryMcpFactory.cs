@@ -13,13 +13,19 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
 {
     public const string Token = "test-token-0123456789abcdef";
 
+    public const string ReaderUrl = "http://shelf.test:8322";
+
     public string ProxyAddress { get; init; } = "";
+
+    /// <summary>Stands in for the embedding server; by default one that always answers.</summary>
+    public IEmbeddingClient? Embeddings { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Mcp:BearerToken", token);
         builder.UseSetting("Mcp:ProxyAddress", ProxyAddress);
+        builder.UseSetting("Search:ReaderUrl", ReaderUrl);
         if (connectionString is not null)
         {
             builder.UseSetting("Library:ConnectionString", connectionString);
@@ -33,7 +39,7 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmbeddingClient>();
-            services.AddSingleton<IEmbeddingClient>(new HashedEmbeddingClient(embeddingDimensions));
+            services.AddSingleton(Embeddings ?? new HashedEmbeddingClient(embeddingDimensions));
             services.RemoveAll<IRerankClient>();
             services.AddSingleton<IRerankClient, OverlapRerankClient>();
         });

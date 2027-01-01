@@ -1,7 +1,10 @@
 using Library.Core.Chunking;
 using Library.Core.Model;
 using Library.Core.Search;
+using Library.Core.Tokenization;
 using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Conversion;
+using Library.Infrastructure.Markdown;
 using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Search;
 using Library.Infrastructure.Tests.Indexing;
@@ -15,6 +18,7 @@ namespace Library.Infrastructure.Tests.Search;
 public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsyncLifetime
 {
     private const string Slug = "reader-book";
+    private readonly string dataRoot = Directory.CreateTempSubdirectory("reader-test-").FullName;
     private NpgsqlDataSource dataSource = null!;
     private SectionReader reader = null!;
 
@@ -26,10 +30,23 @@ public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsy
         dataSource = builder.Build();
         new MigrationRunner(Options.Create(new LibraryOptions { ConnectionString = postgres.ConnectionString }), NullLogger<MigrationRunner>.Instance).Run();
         var store = new PostgresLibraryStore(dataSource);
-        reader = new SectionReader(store);
+        reader = new SectionReader(store, new HeadingChunker(new ChunkingOptions(), new BgeM3TokenCounter()), Options.Create(new LibraryOptions { DataRoot = dataRoot, ConnectionString = postgres.ConnectionString }));
 
         var bookId = await store.UpsertBookAsync(new BookMetadata(Slug, "Reader Book", ["R. Author"], 2024, "en", null, "r.epub", "sha-r"), CancellationToken.None);
         await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 0, "Front matter", Slug + "/00.md", 50, true), [], "english", CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 3, "References", Slug + "/03-references.md", 50, true), [], "english", CancellationToken.None);
+        await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 4, "Index", Slug + "/../../outside.md", 50, true), [], "english", CancellationToken.None);
+
+        // The files of the two back-matter chapters; the front matter has none, as after a shelf was moved without it.
+        var directory = Directory.CreateDirectory(Path.Combine(dataRoot, "md", Slug)).FullName;
+        var references = new ConvertedChapter(3, "References", "03-references.md", 50, true, null);
+        var body = "# References\n\n## Books\n\n" + string.Join("\n\n", Enumerable.Range(1, 40).Select(i => $"[{i}] An author, A book about topic number {i}, a publisher in a city, and the year it came out."))
+            + "\n\n## Papers\n\n" + string.Join("\n\n", Enumerable.Range(41, 40).Select(i => $"[{i}] Another author, A paper about question number {i}, in the proceedings of a conference.")) + "\n";
+        await File.WriteAllTextAsync(Path.Combine(directory, references.RelativePath), ChapterFrontMatter.For(Slug, references).Render(body));
+        await File.WriteAllTextAsync(Path.Combine(dataRoot, "outside.md"), "# Not the book's\n\nA file outside the book's folder.\n");
+        BookManifestFile.Write(directory, new BookManifest(
+            new BookMetadata(Slug, "Reader Book", ["R. Author"], 2024, "en", null, "r.epub", "sha-r"), BookFormat.Epub, "test", DateTimeOffset.UnixEpoch,
+            [new ConvertedChapter(0, "Front matter", "00.md", 50, true, null), references, new ConvertedChapter(4, "Index", "../../outside.md", 50, true, null)]));
         var chunks = new[]
         {
             ("Reader Book › 2 Two", "Opening paragraph of chapter two.", 100),
@@ -40,7 +57,11 @@ public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsy
         await store.ReplaceChapterAsync(bookId, new Chapter(0, bookId, 2, "2 Two", Slug + "/02-two.md", 750, false), chunks, "english", CancellationToken.None);
     }
 
-    public async Task DisposeAsync() => await dataSource.DisposeAsync();
+    public async Task DisposeAsync()
+    {
+        await dataSource.DisposeAsync();
+        Directory.Delete(dataRoot, recursive: true);
+    }
 
     [Fact]
     public async Task Whole_chapter_concatenates_every_chunk_once_with_a_header_comment_each()
@@ -88,10 +109,62 @@ public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsy
         book.Suggestions.ShouldContain(Slug);
 
         var chapter = await Should.ThrowAsync<UnknownChapterException>(() => reader.ReadAsync(Slug, 9, null, null, null, 100, CancellationToken.None));
-        chapter.Message.ShouldContain("from 0 to 2");
+        chapter.Message.ShouldContain("from 0 to 4");
 
+        // Its file is not there, and neither is one that book.json places outside the book's folder.
         var front = await reader.ReadAsync(Slug, 0, null, null, null, 100, CancellationToken.None);
-        (front.ChapterTitle, front.FromChunk, front.Markdown).ShouldBe(("Front matter", null, ""));
+        (front.ChapterTitle, front.FromChunk, front.Markdown, front.Skip).ShouldBe(("Front matter", null, "", true));
+        var outside = await reader.ReadAsync(Slug, 4, null, null, null, 100, CancellationToken.None);
+        (outside.FromChunk, outside.Markdown).ShouldBe((null, ""));
+    }
+
+    [Fact]
+    public async Task A_chapter_kept_out_of_search_is_read_from_its_file_in_the_same_chunks_ranges_and_headings()
+    {
+        var whole = await reader.ReadAsync(Slug, 3, null, null, null, 30_000, CancellationToken.None);
+
+        whole.Skip.ShouldBeTrue();
+        whole.ChapterTitle.ShouldBe("References");
+        whole.FromChunk.ShouldBe(0);
+        whole.ToChunk.ShouldNotBeNull().ShouldBeGreaterThan(0);
+        whole.TruncatedAtChunk.ShouldBeNull();
+        whole.Markdown.ShouldStartWith("<!-- chunk 0 · Reader Book › References");
+        whole.Markdown.ShouldContain("[1] An author");
+        whole.Markdown.ShouldContain("[80] Another author, A paper");
+        whole.Markdown.ShouldNotContain("chapter_ordinal");
+
+        // The token budget and a range work as they do for a searched chapter.
+        var capped = await reader.ReadAsync(Slug, 3, null, null, null, 100, CancellationToken.None);
+        capped.TruncatedAtChunk.ShouldBe(1);
+        var next = await reader.ReadAsync(Slug, 3, capped.TruncatedAtChunk, null, null, 30_000, CancellationToken.None);
+        next.FromChunk.ShouldBe(1);
+        next.Markdown.ShouldNotContain("[1] An author");
+        next.Markdown.ShouldContain("[80] Another author");
+
+        // The chunker decides where the passages end; the first section is the first passages.
+        var books = await reader.ReadAsync(Slug, 3, null, null, "references › books", 30_000, CancellationToken.None);
+        books.FromChunk.ShouldBe(0);
+        books.ToChunk.ShouldNotBeNull().ShouldBeLessThan(whole.ToChunk.Value);
+        books.Markdown.ShouldContain("[1] An author");
+        books.Markdown.ShouldNotContain("[80] Another author");
+
+        (await reader.ReadAsync(Slug, 2, null, null, null, 6000, CancellationToken.None)).Skip.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_chapter_that_book_json_has_moved_since_the_index_was_made_is_not_read_under_the_old_title()
+    {
+        // resplit found a chapter in front of the references: address 3 in book.json is that chapter now, and index has not run.
+        var directory = Path.Combine(dataRoot, "md", Slug);
+        var conclusions = new ConvertedChapter(3, "11 Conclusions", "03-11-conclusions.md", 50, false, null);
+        var references = new ConvertedChapter(4, "References", "04-references.md", 50, true, null);
+        await File.WriteAllTextAsync(Path.Combine(directory, conclusions.RelativePath), ChapterFrontMatter.For(Slug, conclusions).Render("# 11 Conclusions\n\nWhat the book concludes.\n"));
+        BookManifestFile.Write(directory, new BookManifest(
+            new BookMetadata(Slug, "Reader Book", ["R. Author"], 2024, "en", null, "r.epub", "sha-r"), BookFormat.Epub, "test", DateTimeOffset.UnixEpoch, [conclusions, references]));
+
+        var moved = await reader.ReadAsync(Slug, 3, null, null, null, 6000, CancellationToken.None);
+
+        (moved.ChapterTitle, moved.Skip, moved.FromChunk, moved.Markdown).ShouldBe(("References", true, null, ""));
     }
 
     private static EmbeddedChunk Make(int ordinal, string headingPath, string content, int tokens)

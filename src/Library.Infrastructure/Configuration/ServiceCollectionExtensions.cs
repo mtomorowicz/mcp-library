@@ -16,6 +16,7 @@ using Library.Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -37,8 +38,12 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Stops a host from starting when the served model does not fit the schema. It needs the embedding server, so a host that must start without one leaves it out.</summary>
-    public static IServiceCollection AddEmbeddingModelCheck(this IServiceCollection services) => services.AddHostedService<EmbeddingDimensionCheck>();
+    /// <summary>Stops a host when the served model does not fit the schema: at start-up, or when an embedding server that was away at start-up answers.</summary>
+    public static IServiceCollection AddEmbeddingModelCheck(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        return services.AddHostedService<EmbeddingDimensionCheck>();
+    }
 
     /// <summary>Only the ingest host has the <c>mdns</c> command; the other hosts never need the name.</summary>
     public static IServiceCollection AddLibraryMdns(this IServiceCollection services, IConfiguration configuration)
@@ -53,14 +58,15 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>The services both web hosts depend on, under the names of the compose file.</summary>
-    public static IHealthChecksBuilder AddLibraryHealthChecks(this IServiceCollection services)
+    /// <param name="modelServerDown">What a model server that does not answer makes of the host: Degraded for one that still serves most of what it is for.</param>
+    public static IHealthChecksBuilder AddLibraryHealthChecks(this IServiceCollection services, HealthStatus modelServerDown = HealthStatus.Unhealthy)
     {
         // Below the 5 seconds the container health check waits, so a server that hangs is reported and not just timed out.
         var timeout = TimeSpan.FromSeconds(4);
         return services.AddHealthChecks()
             .AddNpgSql(sp => sp.GetRequiredService<NpgsqlDataSource>(), name: "postgres", timeout: timeout)
-            .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.EmbedUrl, "health"), name: "tei-embed", timeout: timeout)
-            .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.RerankUrl, "health"), name: "tei-rerank", timeout: timeout);
+            .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.EmbedUrl, "health"), name: "tei-embed", failureStatus: modelServerDown, timeout: timeout)
+            .AddUrlGroup(sp => new Uri(sp.GetRequiredService<IOptions<ModelsOptions>>().Value.RerankUrl, "health"), name: "tei-rerank", failureStatus: modelServerDown, timeout: timeout);
     }
 
     public static IServiceCollection AddLibraryOptions(this IServiceCollection services, IConfiguration configuration)
@@ -81,6 +87,10 @@ public static class ServiceCollectionExtensions
             .ValidateDataAnnotations()
             .Validate(o => o.RerankLimit <= o.DenseLimit + o.LexicalLimit, "Search:RerankLimit cannot exceed the candidate pool")
             .Validate(o => o.HnswEfSearch >= o.DenseLimit, "Search:HnswEfSearch must be at least Search:DenseLimit")
+            .Validate(o => o.WeakScore <= o.ConfidentScore, "Search:WeakScore cannot exceed Search:ConfidentScore")
+            .Validate(
+                o => string.IsNullOrWhiteSpace(o.ReaderUrl) || ReaderLink.IsBase(o.ReaderUrl),
+                "Search:ReaderUrl (WEB_URL) must be an http or https address without a user name, a query or a fragment")
             .ValidateOnStart();
 
         services.AddOptions<ConversionOptions>()
@@ -143,6 +153,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISearchBackend, PostgresSearchBackend>();
         services.AddSingleton<SearchService>();
         services.AddSingleton<SectionReader>();
+        services.AddSingleton<RelatedPassages>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<EvalRunner>();
         services.AddSingleton<IndexStatistics>();

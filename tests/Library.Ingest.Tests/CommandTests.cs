@@ -81,7 +81,7 @@ public sealed partial class CommandTests(IngestCliFixture cli)
 
         (exit, output) = await cli.RunAsync("index", "--book", "flatland");
         exit.ShouldBe(0);
-        Row(output, "flatland")["embedded"].ShouldBe(0);
+        Row(output, "flatland").ShouldSatisfyAllConditions(r => r["embedded"].ShouldBe(0), r => r["reused"].ShouldBe(0), r => r["unchanged"].ShouldBe(r["chunks"]));
 
         (exit, output) = await cli.RunAsync("index", "--book", "no-such-book");
         exit.ShouldBe(2);

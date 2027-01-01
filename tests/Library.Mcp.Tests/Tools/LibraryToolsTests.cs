@@ -1,5 +1,8 @@
 using System.Text.Json;
+using Library.Core.Abstractions;
+using Library.Infrastructure.Indexing;
 using Library.Mcp.Tests.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -11,11 +14,12 @@ public sealed class LibraryToolsTests(McpServerFixture server)
     private const string Alice = "alice-s-adventures-in-wonderland";
 
     [Fact]
-    public async Task Exposes_the_four_tools_with_model_facing_descriptions_and_camel_case_parameters()
+    public async Task Exposes_the_five_tools_with_model_facing_descriptions_and_camel_case_parameters()
     {
         var tools = await server.Client.ListToolsAsync();
 
-        tools.Select(t => t.Name).Order().ShouldBe(["get_toc", "list_books", "read_section", "search_library"]);
+        tools.Select(t => t.Name).Order().ShouldBe(["find_related", "get_toc", "list_books", "read_section", "search_library"]);
+        tools.ShouldAllBe(t => t.ProtocolTool.Annotations!.ReadOnlyHint == true && t.ProtocolTool.OutputSchema != null);
         tools.ShouldAllBe(t => t.Description != null && t.Description.Length > 80);
         var search = tools.Single(t => t.Name == "search_library");
         var properties = search.JsonSchema.GetProperty("properties");
@@ -63,7 +67,12 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         hits.Single(h => h.GetProperty("chapter").GetInt32() == 1 && h.GetProperty("chunkOrdinal").GetInt32() == 0)
             .GetProperty("citation").GetString().ShouldBe("Alice's Adventures in Wonderland, ch. 1");
         hits.ShouldAllBe(h => h.GetProperty("citation").GetString()!.StartsWith("Alice's Adventures in Wonderland, ch. " + h.GetProperty("chapter").GetInt32(), StringComparison.Ordinal));
-        hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_201);
+        hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_200);
+        hits.ShouldAllBe(h => h.GetProperty("url").GetString() == $"{LibraryMcpFactory.ReaderUrl}/books/{Alice}/{h.GetProperty("chapter").GetInt32()}?chunk={h.GetProperty("chunkOrdinal").GetInt32()}#hit");
+        hits.ShouldContain(h => h.GetProperty("excerpt").GetString()!.Contains("rabbit", StringComparison.OrdinalIgnoreCase));
+        json.GetProperty("reranked").GetBoolean().ShouldBeTrue();
+        // The test reranker counts shared words, so a hit with both words scores 2 or more.
+        json.GetProperty("confidence").GetString().ShouldBe("high");
         var matched = json.GetProperty("booksMatched").EnumerateArray().ToList();
         matched.ShouldContain(b => b.GetProperty("slug").GetString() == Alice && b.GetProperty("hits").GetInt32() >= hits.Count);
         matched.ShouldAllBe(b => b.GetProperty("bestScore").ValueKind == JsonValueKind.Number && b.GetProperty("title").GetString()!.Length > 0);
@@ -91,6 +100,47 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         var text = Text(result);
         text.ShouldContain("alice");
         text.ShouldContain(Alice);
+    }
+
+    [Fact]
+    public async Task Search_can_be_kept_to_the_books_with_a_tag_and_names_the_tags_in_use_for_one_no_book_has()
+    {
+        await SetTagsAsync("flatland", "maths", "fiction");
+        try
+        {
+            var query = "a long time ago in a great space";
+            var tagged = Structured(await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "Maths", ["topK"] = 6 }));
+            var hits = tagged.GetProperty("hits").EnumerateArray().ToList();
+            // One book is left, so its best passages are not capped at three.
+            hits.Count.ShouldBe(6);
+            hits.ShouldAllBe(h => h.GetProperty("book").GetString() == "flatland");
+
+            var both = Structured(await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "maths", ["books"] = new[] { "flatland", Alice } }));
+            both.GetProperty("hits").EnumerateArray().ShouldAllBe(h => h.GetProperty("book").GetString() == "flatland");
+
+            var neither = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "maths", ["books"] = new[] { Alice } });
+            neither.IsError.ShouldBe(true);
+            Text(neither).ShouldContain("None of the books given carries the tag 'maths'");
+            Text(neither).ShouldNotContain("(Parameter");
+
+            var unknown = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "cooking" });
+            unknown.IsError.ShouldBe(true);
+            Text(unknown).ShouldContain("No book carries the tag 'cooking'; tags in use: fiction, maths");
+        }
+        finally
+        {
+            await SetTagsAsync("flatland");
+        }
+    }
+
+    private async Task SetTagsAsync(string slug, params string[] tags)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(server.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand("UPDATE book SET tags = @tags WHERE slug = @slug", connection);
+        command.Parameters.AddWithValue("tags", tags);
+        command.Parameters.AddWithValue("slug", slug);
+        (await command.ExecuteNonQueryAsync()).ShouldBe(1);
     }
 
     [Theory]
@@ -155,6 +205,96 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         var range = Structured(await server.Client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = 1, ["fromChunk"] = 1, ["toChunk"] = 1 }));
         range.GetProperty("fromChunk").GetInt32().ShouldBe(1);
         range.GetProperty("toChunk").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Related_passages_come_from_the_other_books_nearest_first_and_from_the_same_book_when_asked()
+    {
+        var hit = Structured(await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "rabbit hole", ["mode"] = "lexical", ["topK"] = 1 }))
+            .GetProperty("hits").EnumerateArray().First();
+        var source = new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = hit.GetProperty("chapter").GetInt32(), ["chunk"] = hit.GetProperty("chunkOrdinal").GetInt32() };
+
+        var related = Structured(await server.Client.CallToolAsync("find_related", source));
+
+        related.GetProperty("book").GetString().ShouldBe(Alice);
+        related.GetProperty("citation").GetString().ShouldBe(hit.GetProperty("citation").GetString());
+        var hits = related.GetProperty("hits").EnumerateArray().ToList();
+        hits.Count.ShouldBe(3);
+        hits.ShouldAllBe(h => h.GetProperty("book").GetString() == "flatland");
+        var scores = hits.Select(h => h.GetProperty("score").GetDouble()).ToList();
+        scores.ShouldBe(scores.OrderByDescending(s => s).ToList());
+        scores.ShouldAllBe(s => s > 0 && s <= 1);
+        hits.ShouldAllBe(h => h.GetProperty("citation").GetString()!.StartsWith("Flatland", StringComparison.Ordinal) && h.GetProperty("excerpt").GetString()!.Length > 0);
+        hits.ShouldAllBe(h => h.GetProperty("url").GetString()!.StartsWith(LibraryMcpFactory.ReaderUrl + "/books/flatland/", StringComparison.Ordinal));
+
+        var within = Structured(await server.Client.CallToolAsync("find_related", new Dictionary<string, object?>(source) { ["sameBook"] = true, ["topK"] = 6 }))
+            .GetProperty("hits").EnumerateArray().ToList();
+        within.Count.ShouldBe(6);
+        within.GroupBy(h => h.GetProperty("book").GetString()).ShouldAllBe(g => g.Count() <= 3);
+        within.ShouldContain(h => h.GetProperty("book").GetString() == Alice);
+        within.ShouldNotContain(h => h.GetProperty("book").GetString() == Alice
+            && h.GetProperty("chapter").GetInt32() == (int)source["chapter"]! && h.GetProperty("chunkOrdinal").GetInt32() == (int)source["chunk"]!);
+    }
+
+    [Theory]
+    [InlineData("alice", 1, 0, "closest slugs")]
+    [InlineData(Alice, 99, 0, "chapters run from")]
+    [InlineData(Alice, 1, 9999, "has no chunk 9999; take book, chapter and chunkOrdinal from a search hit")]
+    [InlineData(Alice, 13, 0, "is kept out of search")]
+    public async Task Related_passages_say_what_is_wrong_with_a_passage_that_is_not_there(string book, int chapter, int chunk, string expected)
+    {
+        var result = await server.Client.CallToolAsync("find_related", new Dictionary<string, object?> { ["book"] = book, ["chapter"] = chapter, ["chunk"] = chunk });
+
+        result.IsError.ShouldBe(true);
+        Text(result).ShouldContain(expected);
+        Text(result).ShouldNotContain("(Parameter");
+    }
+
+    [Fact]
+    public async Task Read_section_reads_a_chapter_that_is_kept_out_of_search()
+    {
+        var licence = Structured(await server.Client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = 13, ["maxTokens"] = 800 }));
+
+        licence.GetProperty("skip").GetBoolean().ShouldBeTrue();
+        licence.GetProperty("chapterTitle").GetString().ShouldNotBeNull().ShouldContain("PROJECT GUTENBERG", Case.Insensitive);
+        licence.GetProperty("fromChunk").GetInt32().ShouldBe(0);
+        licence.GetProperty("markdown").GetString().ShouldNotBeNull().ShouldContain("Project Gutenberg");
+        var continueAt = licence.GetProperty("truncatedAtChunk").GetInt32();
+        continueAt.ShouldBeGreaterThan(0);
+
+        var rest = Structured(await server.Client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = 13, ["fromChunk"] = continueAt, ["maxTokens"] = 800 }));
+        rest.GetProperty("fromChunk").GetInt32().ShouldBe(continueAt);
+
+        var searched = Structured(await server.Client.CallToolAsync("read_section", new Dictionary<string, object?> { ["book"] = Alice, ["chapter"] = 1, ["maxTokens"] = 800 }));
+        searched.GetProperty("skip").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Toc_carries_the_chapter_summaries_that_generate_index_wrote()
+    {
+        var before = Structured(await server.Client.CallToolAsync("get_toc", new Dictionary<string, object?> { ["book"] = "flatland" }));
+        before.GetProperty("chapters").EnumerateArray().ShouldAllBe(c => c.GetProperty("summary").ValueKind == JsonValueKind.Null);
+
+        var store = server.Factory.Services.GetRequiredService<ILibraryStore>();
+        var book = (await store.GetBookAsync("flatland", CancellationToken.None)).ShouldNotBeNull();
+        var toc = await store.GetTocAsync("flatland", CancellationToken.None);
+        var first = toc.First(c => !c.Skip);
+        var page = Path.Combine(server.DataRoot, BookPage.RelativePath("flatland"));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(page)!);
+            await File.WriteAllTextAsync(page, BookPage.Render(book, "A square meets a sphere.", toc, new Dictionary<int, string> { [first.Ordinal] = "How the houses and the people of Flatland look." }));
+
+            var after = Structured(await server.Client.CallToolAsync("get_toc", new Dictionary<string, object?> { ["book"] = "flatland" }));
+            var chapters = after.GetProperty("chapters").EnumerateArray().ToList();
+            chapters.Single(c => c.GetProperty("ordinal").GetInt32() == first.Ordinal).GetProperty("summary").GetString().ShouldBe("How the houses and the people of Flatland look.");
+            chapters.Where(c => c.GetProperty("ordinal").GetInt32() != first.Ordinal).ShouldAllBe(c => c.GetProperty("summary").ValueKind == JsonValueKind.Null);
+            chapters.Count.ShouldBe(toc.Count);
+        }
+        finally
+        {
+            File.Delete(page);
+        }
     }
 
     [Fact]

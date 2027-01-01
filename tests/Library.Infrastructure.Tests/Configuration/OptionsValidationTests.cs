@@ -102,6 +102,31 @@ public sealed class OptionsValidationTests
         (chunking.TargetTokens, chunking.MaxTokens, chunking.MinTokens, chunking.OverlapPercent).ShouldBe((600, 1000, 120, 15));
     }
 
+    [Theory]
+    [InlineData("Search:WeakScore", "0.8", "WeakScore")]
+    [InlineData("Search:ReaderUrl", "shelf:8322", "ReaderUrl")]
+    [InlineData("Search:ReaderUrl", "ftp://shelf/books", "ReaderUrl")]
+    [InlineData("Search:ReaderUrl", "http://reader:secret@shelf:8322", "ReaderUrl")]
+    [InlineData("Search:ReaderUrl", "http://shelf:8322/?tab=search", "ReaderUrl")]
+    [InlineData("Search:ReaderUrl", "http://shelf:8322/#top", "ReaderUrl")]
+    public void Search_settings_that_cannot_work_fail_validation(string key, string value, string named)
+    {
+        using var provider = Build((key, value));
+
+        Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IOptions<SearchOptions>>().Value).Message.ShouldContain(named);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://shelf:8322")]
+    [InlineData("https://shelf.example/library/")]
+    public void A_reader_address_is_optional_and_may_have_a_path(string value)
+    {
+        using var provider = Build(("Search:ReaderUrl", value), ("Search:WeakScore", "0.75"));
+
+        provider.GetRequiredService<IOptions<SearchOptions>>().Value.ReaderUrl.ShouldBe(value);
+    }
+
     [Fact]
     public void Inverted_chunking_bounds_fail_validation()
     {

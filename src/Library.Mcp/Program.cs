@@ -8,6 +8,7 @@ using Library.Mcp.Hosting;
 using Library.Mcp.Tools;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using OpenTelemetry.Metrics;
@@ -17,7 +18,8 @@ using OpenTelemetry.Trace;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentAliases(
     ("PG_CONNECTION", "Library:ConnectionString"),
-    ("LIBRARY_TOKEN", "Mcp:BearerToken"));
+    ("LIBRARY_TOKEN", "Mcp:BearerToken"),
+    ("WEB_URL", "Search:ReaderUrl"));
 
 builder.Services.AddLibraryInfrastructure(builder.Configuration);
 builder.Services.AddEmbeddingModelCheck();
@@ -58,7 +60,8 @@ builder.Services.AddMcpServer(options =>
     .WithResources<LibraryResources>()
     .WithRequestFilters(f => f.AddCallToolFilter(next => (context, ct) => context.Services!.GetRequiredService<UsageRecorder>().WrapCallTool(next)(context, ct)));
 
-builder.Services.AddLibraryHealthChecks();
+// Without a model server the tools that need none still answer, so the container stays healthy and says which one is away.
+builder.Services.AddLibraryHealthChecks(modelServerDown: HealthStatus.Degraded);
 
 // Exporting with no collector configured would only log connection failures every few seconds.
 var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];

@@ -2,6 +2,32 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
+## Unreleased
+
+### Added
+
+- A search tells an agent how far to trust it. `search_library` answers with `confidence` (`high`, `medium` or `low`, from the best rerank score), and `low` means the shelf probably does not cover the question: the agent is told to say so or look elsewhere instead of stretching a weak passage. `reranked: false` says that the reranker did not answer and the order is rougher; the web UI's Search page shows a notice then.
+
+- A search hit links to its passage in the web UI. Set `WEB_URL` in `.env` to the address people open the web UI at (`http://<server>:8322`) and every hit over MCP carries `url`, so an agent can hand the reader a link that opens the chapter at the passage.
+
+- A fifth tool, `find_related`: give it a search hit and it returns the passages nearest in meaning from the other books, so an agent can compare what several books say about one thing. It uses the vectors the index already holds and needs no model server.
+
+- `search_library` takes `tag`, which keeps a search to the books on one subject, the same tags `list_books` filters by. A tag no book carries is answered with the tags in use.
+
+- `get_toc` gives each chapter's one-line summary where `generate-index` has written one, so an agent picks a chapter from one call.
+
+- `read_section` reads the chapters that are kept out of search: a preface, the references, the index. It used to answer with an empty text. The answer says `skip: true`, and a long one is continued with `fromChunk` like any chapter.
+
+### Changed
+
+- The MCP server starts and stays up without the model servers. It used to wait for both to be healthy and to fail when the embedding server did not answer at start-up; now reading, `lexical` search and `find_related` work meanwhile, `/healthz` answers 200 with `Degraded` and names the server that is away, and the embedding model is checked as soon as its server answers. `/healthz` still answers 503 without Postgres.
+
+- `index` no longer embeds text again that only moved inside its book. When `resplit` or a new conversion shifts the chapters, the chunks keep the vectors they had and only new text goes to the model; the table of an `index` run counts them under `reused`.
+
+- `index` reads every chapter file of a book before it writes any of it, so a book with a missing chapter file fails as a whole and stays as it was.
+
+- The excerpt of a search hit is the part of the passage where the words of the question stand, not its first 1,200 characters. It begins with "…" when it is not the start of the passage.
+
 ## v0.4.0 (2027-01-01)
 
 **Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds nothing and takes seconds: it reads each book's chapter numbers from its chapter titles. Until then citations name every chapter by its title.
