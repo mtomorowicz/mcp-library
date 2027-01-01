@@ -81,6 +81,10 @@ public static class ServiceCollectionExtensions
             .ValidateDataAnnotations()
             .Validate(o => o.RerankLimit <= o.DenseLimit + o.LexicalLimit, "Search:RerankLimit cannot exceed the candidate pool")
             .Validate(o => o.HnswEfSearch >= o.DenseLimit, "Search:HnswEfSearch must be at least Search:DenseLimit")
+            .Validate(o => o.WeakScore <= o.ConfidentScore, "Search:WeakScore cannot exceed Search:ConfidentScore")
+            .Validate(
+                o => string.IsNullOrWhiteSpace(o.ReaderUrl) || (Uri.TryCreate(o.ReaderUrl, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps)),
+                "Search:ReaderUrl (WEB_URL) must be an http or https address")
             .ValidateOnStart();
 
         services.AddOptions<ConversionOptions>()

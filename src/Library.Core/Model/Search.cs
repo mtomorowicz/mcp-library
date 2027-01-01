@@ -16,8 +16,16 @@ public sealed record SearchRequest(
     bool Rerank = true,
     double? LexicalWeight = null);
 
+public static class SearchConfidence
+{
+    public const string High = "high";
+    public const string Medium = "medium";
+    public const string Low = "low";
+}
+
 /// <param name="Chapter">The chapter's address (its ordinal), not the number the book gives it.</param>
 /// <param name="Citation">How to cite the passage, with the book's own chapter number: "Title, ch. 6 › heading".</param>
+/// <param name="Url">The page of the web UI that shows the passage; null when the server was not told where the web UI is.</param>
 public sealed record SearchHit(
     string Book,
     string Title,
@@ -26,13 +34,16 @@ public sealed record SearchHit(
     int ChunkOrdinal,
     double Score,
     string Excerpt,
-    string Citation);
+    string Citation,
+    string? Url = null);
 
 /// <summary>Ranked chunk ids per retrieval channel, best first. A channel not used by the mode is empty.</summary>
 /// <summary>A book that had candidates in the reranked pool, whether or not any of them survived the per-book cap.</summary>
 public sealed record BookMatch(string Slug, string Title, double BestScore, int Hits);
 
-public sealed record SearchOutcome(IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched);
+/// <param name="Reranked">False when the hits are in fused order: the reranker was not asked or did not answer. Such scores say nothing about how good a hit is.</param>
+/// <param name="Confidence">How well the best hit answers the query, from its rerank score; null when not reranked or nothing was found.</param>
+public sealed record SearchOutcome(IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched, bool Reranked = true, string? Confidence = null);
 
 public sealed record CandidateLists(IReadOnlyList<string> Dense, IReadOnlyList<string> Lexical);
 

@@ -17,7 +17,8 @@ using OpenTelemetry.Trace;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentAliases(
     ("PG_CONNECTION", "Library:ConnectionString"),
-    ("LIBRARY_TOKEN", "Mcp:BearerToken"));
+    ("LIBRARY_TOKEN", "Mcp:BearerToken"),
+    ("WEB_URL", "Search:ReaderUrl"));
 
 builder.Services.AddLibraryInfrastructure(builder.Configuration);
 builder.Services.AddEmbeddingModelCheck();

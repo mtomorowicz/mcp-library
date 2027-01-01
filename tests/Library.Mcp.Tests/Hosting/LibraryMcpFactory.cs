@@ -13,6 +13,8 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
 {
     public const string Token = "test-token-0123456789abcdef";
 
+    public const string ReaderUrl = "http://shelf.test:8322";
+
     public string ProxyAddress { get; init; } = "";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -20,6 +22,7 @@ internal sealed class LibraryMcpFactory(string? connectionString, int embeddingD
         builder.UseEnvironment("Testing");
         builder.UseSetting("Mcp:BearerToken", token);
         builder.UseSetting("Mcp:ProxyAddress", ProxyAddress);
+        builder.UseSetting("Search:ReaderUrl", ReaderUrl);
         if (connectionString is not null)
         {
             builder.UseSetting("Library:ConnectionString", connectionString);

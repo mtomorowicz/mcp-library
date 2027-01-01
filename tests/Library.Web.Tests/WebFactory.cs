@@ -23,6 +23,9 @@ internal sealed partial class WebFactory(string? connectionString, string dataRo
     /// <summary>Replaces the fake that embeds by words.</summary>
     public IEmbeddingClient Embeddings { get; init; } = new WordEmbeddingClient();
 
+    /// <summary>Replaces the fake that scores by shared words.</summary>
+    public IRerankClient Reranker { get; init; } = new OverlapRerankClient();
+
     /// <summary>Further settings, applied last.</summary>
     public Dictionary<string, string> Settings { get; } = [];
 
@@ -45,7 +48,7 @@ internal sealed partial class WebFactory(string? connectionString, string dataRo
             services.RemoveAll<IEmbeddingClient>();
             services.AddSingleton(Embeddings);
             services.RemoveAll<IRerankClient>();
-            services.AddSingleton<IRerankClient, OverlapRerankClient>();
+            services.AddSingleton(Reranker);
         });
     }
 

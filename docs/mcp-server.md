@@ -16,7 +16,7 @@ docker compose logs library-mcp         # when it does not answer
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score, excerpt and citation, at most `Search:MaxHitsPerBook` (3) per book unless `books` names one book; `booksMatched` lists every book that had a candidate with its best score and hit count |
+| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score, excerpt, citation and `url`, at most `Search:MaxHitsPerBook` (3) per book unless `books` names one book; `booksMatched` lists every book that had a candidate with its best score and hit count; `reranked` and `confidence` say how far to trust the answer |
 | `read_section` | `book`, `chapter`, optional `fromChunk`/`toChunk` or `headingPath`, `maxTokens` (default 6,000, max 30,000) | the chapter Markdown, or the requested slice, with `truncatedAtChunk` when cut |
 | `get_toc` | `book` | chapters with ordinal, the book's own chapter number where it has one, title, tokens and chunk count |
 | `list_books` | optional `query` substring, optional `tag` | slug, title, authors, year, tags, summary, chapter count, indexed time |
@@ -28,7 +28,10 @@ Notes:
 - `chapter` in a hit and `ordinal` in `get_toc` are the chapter's address, which `read_section` takes. It is the book's chapter number for most chapters, not for all: an appendix has no number, and a chapter without one pushes the later ones up. A hit's `citation` names the chapter the way the book does: `Title, ch. 6 › heading`, or `Title, Appendix A Setup › heading` where the book gives no number.
 - Arguments are camelCase. Results are structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk.
 - Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, an unknown chapter gives the valid range, an embedding-server outage says to retry in lexical mode.
-- Reranking is best effort; if the reranker is down the fused order is returned.
+- Reranking is best effort; if the reranker is down the fused order is returned and the answer says `reranked: false`. Scores of such an answer are not comparable with rerank scores.
+- `confidence` is `high`, `medium` or `low`, from the best rerank score: `high` from `Search:ConfidentScore` (0.75), `low` below `Search:WeakScore` (0.3), and null when the answer is not reranked or empty. `low` means the shelf probably does not cover the question, and the tool description tells the agent to say so or look elsewhere. The two numbers were measured with `bge-reranker-v2-m3`; another reranker needs its own.
+- The excerpt of a hit is the part of the passage where the words of the query stand closest together, cut at `Search:ExcerptChars` (1,200); it begins with `…` when it is not the start of the passage.
+- `url` opens the passage in [the web UI](web-ui.md). It is there when `WEB_URL` in `.env` names the address people reach the web UI at, such as `http://<server>:8322`; without it hits carry `url: null`.
 
 ## Registering a client
 

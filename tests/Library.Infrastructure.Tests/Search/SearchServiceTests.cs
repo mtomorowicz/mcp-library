@@ -106,6 +106,53 @@ public sealed class SearchServiceTests
 
         hits.Select(h => h.ChunkOrdinal).ShouldBe([2, 1, 3]);
         hits[0].Score.ShouldBe(1.0 / 62 + 1.0 / 61, 1e-12);
+
+        // The answer says that it is the fused order, and claims nothing about how good it is.
+        var outcome = await service.SearchWithBooksAsync(new SearchRequest("q", TopK: 5), CancellationToken.None);
+        outcome.Reranked.ShouldBeFalse();
+        outcome.Confidence.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(0.9, "high")]
+    [InlineData(0.75, "high")]
+    [InlineData(0.5, "medium")]
+    [InlineData(0.3, "medium")]
+    [InlineData(0.05, "low")]
+    public async Task Confidence_comes_from_the_best_rerank_score(double best, string expected)
+    {
+        var backend = new FakeBackend(dense: ["c1", "c2"], lexical: []);
+        var service = Build(backend, new FakeReranker(doc => doc.Contains("c1", StringComparison.Ordinal) ? best : 0.01), out _, new SearchOptions());
+
+        var outcome = await service.SearchWithBooksAsync(new SearchRequest("q"), CancellationToken.None);
+
+        outcome.Reranked.ShouldBeTrue();
+        outcome.Confidence.ShouldBe(expected);
+        outcome.Hits[0].Url.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Nothing_found_is_not_a_reranker_that_failed_and_has_no_confidence()
+    {
+        var service = Build(new FakeBackend(dense: [], lexical: []), new FakeReranker(_ => 1), out _, new SearchOptions());
+
+        var outcome = await service.SearchWithBooksAsync(new SearchRequest("q"), CancellationToken.None);
+
+        outcome.Hits.ShouldBeEmpty();
+        outcome.Reranked.ShouldBeTrue();
+        outcome.Confidence.ShouldBeNull();
+
+        (await service.SearchWithBooksAsync(new SearchRequest("q", Rerank: false), CancellationToken.None)).Reranked.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("http://shelf.example:8322", "http://shelf.example:8322/books/alpha/1?chunk=1#hit")]
+    [InlineData("https://shelf.example/library/", "https://shelf.example/library/books/alpha/1?chunk=1#hit")]
+    public async Task A_hit_links_to_its_passage_in_the_web_ui_when_the_server_knows_where_that_is(string readerUrl, string expected)
+    {
+        var service = Build(new FakeBackend(dense: ["c1"], lexical: []), new FakeReranker(_ => 1), out _, new SearchOptions { ReaderUrl = readerUrl });
+
+        (await service.SearchAsync(new SearchRequest("q"), CancellationToken.None))[0].Url.ShouldBe(expected);
     }
 
     [Fact]

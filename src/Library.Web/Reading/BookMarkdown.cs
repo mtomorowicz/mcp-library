@@ -1,5 +1,6 @@
 using System.Text;
 using Library.Core.Model;
+using Library.Infrastructure.Search;
 using Markdig;
 using Markdig.Extensions.Tables;
 using Markdig.Renderers.Html;
@@ -14,7 +15,7 @@ namespace Library.Web.Reading;
 /// </summary>
 internal static class BookMarkdown
 {
-    public const string HitId = "hit";
+    public const string HitId = ReaderLink.Anchor;
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .DisableHtml()

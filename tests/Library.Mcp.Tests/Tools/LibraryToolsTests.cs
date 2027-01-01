@@ -64,6 +64,11 @@ public sealed class LibraryToolsTests(McpServerFixture server)
             .GetProperty("citation").GetString().ShouldBe("Alice's Adventures in Wonderland, ch. 1");
         hits.ShouldAllBe(h => h.GetProperty("citation").GetString()!.StartsWith("Alice's Adventures in Wonderland, ch. " + h.GetProperty("chapter").GetInt32(), StringComparison.Ordinal));
         hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_201);
+        hits.ShouldAllBe(h => h.GetProperty("url").GetString() == $"{LibraryMcpFactory.ReaderUrl}/books/{Alice}/{h.GetProperty("chapter").GetInt32()}?chunk={h.GetProperty("chunkOrdinal").GetInt32()}#hit");
+        hits.ShouldContain(h => h.GetProperty("excerpt").GetString()!.Contains("rabbit", StringComparison.OrdinalIgnoreCase));
+        json.GetProperty("reranked").GetBoolean().ShouldBeTrue();
+        // The test reranker counts shared words, so a hit with both words scores 2 or more.
+        json.GetProperty("confidence").GetString().ShouldBe("high");
         var matched = json.GetProperty("booksMatched").EnumerateArray().ToList();
         matched.ShouldContain(b => b.GetProperty("slug").GetString() == Alice && b.GetProperty("hits").GetInt32() >= hits.Count);
         matched.ShouldAllBe(b => b.GetProperty("bestScore").ValueKind == JsonValueKind.Number && b.GetProperty("title").GetString()!.Length > 0);

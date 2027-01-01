@@ -21,7 +21,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     public const int MaxSectionTokens = 30_000;
 
     [McpServerTool(Name = "search_library", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("Search the private book library and get the best-matching passages with their location. For a conceptual question on a subject the library covers (the server instructions list the subjects by group; library://index lists the books) call it before any web search or answer from memory; for current facts, versions and news the web is the right source. Hits are capped at a few per book so several books get a say; booksMatched lists every book that had a candidate, best first, so a follow-up search can be restricted with books. Then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite a hit with its citation: chapter is the hit's address, which is not always the chapter number printed in the book.")]
+    [Description("Search the private book library and get the best-matching passages with their location. For a conceptual question on a subject the library covers (the server instructions list the subjects by group; library://index lists the books) call it before any web search or answer from memory; for current facts, versions and news the web is the right source. Hits are capped at a few per book so several books get a say; booksMatched lists every book that had a candidate, best first, so a follow-up search can be restricted with books. Then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite a hit with its citation: chapter is the hit's address, which is not always the chapter number printed in the book. confidence says how well the best hit answers the query: low means the library probably does not cover it, so say so or use another source rather than stretch a weak passage. reranked false means the reranker did not answer: the order is rougher and the scores are not comparable. A hit's url, when present, opens the passage in the library's web UI for the person you are answering.")]
     public async Task<SearchResponse> SearchLibrary(
         [Description("The question or topic, in natural language; code and notation can be part of it. Quoted phrases and -word exclusions are honoured, so quote a command-line flag that is to be found: \"-deadlock\".")] string query,
         [Description("Number of hits to return, 1 to 20. Default 8.")] int topK = 8,
@@ -63,7 +63,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
             throw new McpException("The embedding server is unavailable, so dense and hybrid search cannot run right now. Retry with mode = \"lexical\", which needs no model.", ex);
         }
 
-        return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), outcome.Hits, outcome.BooksMatched);
+        return new SearchResponse(query, parsed.ToString().ToLowerInvariant(), outcome.Hits, outcome.BooksMatched, outcome.Reranked, outcome.Confidence);
     }
 
     [McpServerTool(Name = "read_section", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
@@ -129,7 +129,8 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
 }
 
 /// <param name="BooksMatched">Every book with a candidate in the reranked pool, best score first, including books whose hits were cut by the per-book cap.</param>
-public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched);
+/// <param name="Confidence">high, medium or low; null when not reranked or nothing was found.</param>
+public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched, bool Reranked, string? Confidence);
 
 public sealed record TocResponse(string Book, string Title, IReadOnlyList<TocEntry> Chapters);
 

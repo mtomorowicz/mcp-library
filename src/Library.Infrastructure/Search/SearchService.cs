@@ -43,6 +43,8 @@ public sealed partial class SearchService(
         var chunks = await backend.LoadChunksAsync(pool.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false);
 
         IEnumerable<(ChunkRecord Chunk, double Score)>? ranked = null;
+        // Nothing to rerank is not a reranker that failed.
+        var reranked = request.Rerank;
         if (request.Rerank && chunks.Count > 0)
         {
             // The reranker sees what the embedder saw: heading path plus content.
@@ -60,6 +62,7 @@ public sealed partial class SearchService(
                 // answer. One that hangs ends as a timeout or an open circuit from the resilience handler, which are
                 // neither HTTP errors nor cancellations.
                 Log.RerankUnavailable(logger, ex);
+                reranked = false;
             }
         }
 
@@ -84,14 +87,19 @@ public sealed partial class SearchService(
                 h.Chunk.HeadingPath,
                 h.Chunk.Ordinal,
                 h.Score,
-                Excerpt.Of(h.Chunk.Content, search.ExcerptChars),
-                Citation.Of(h.Chunk.BookTitle, h.Chunk.ChapterNumber, h.Chunk.ChapterTitle, h.Chunk.HeadingPath)))
+                Excerpt.Around(h.Chunk.Content, request.Query, search.ExcerptChars),
+                Citation.Of(h.Chunk.BookTitle, h.Chunk.ChapterNumber, h.Chunk.ChapterTitle, h.Chunk.HeadingPath),
+                ReaderLink.To(search.ReaderUrl, h.Chunk.Book, h.Chunk.Chapter, h.Chunk.Ordinal)))
             .ToList();
+        var confidence = !reranked || hits.Count == 0 ? null
+            : hits[0].Score >= search.ConfidentScore ? SearchConfidence.High
+            : hits[0].Score < search.WeakScore ? SearchConfidence.Low
+            : SearchConfidence.Medium;
 
         var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         LibraryMetrics.SearchDuration.Record(elapsedMs, new KeyValuePair<string, object?>("mode", request.Mode.ToString()), new KeyValuePair<string, object?>("rerank", request.Rerank));
         Log.Searched(logger, request.Mode, request.Rerank, candidates.Dense.Count, candidates.Lexical.Count, fused.Count, hits.Count, elapsedMs);
-        return new SearchOutcome(hits, booksMatched);
+        return new SearchOutcome(hits, booksMatched, reranked, confidence);
     }
 
     private async Task<IReadOnlyList<int>?> ResolveBooksAsync(IReadOnlyList<string>? slugs, CancellationToken cancellationToken)
