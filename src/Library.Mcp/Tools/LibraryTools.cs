@@ -71,7 +71,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, R
     }
 
     [McpServerTool(Name = "find_related", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("Find the passages nearest in meaning to one passage of the library: what the other books say about the same thing. Give book, chapter and chunk (the chunkOrdinal) of a search hit. Hits come from other books unless sameBook is true, at most a few per book, nearest first, with score as similarity from 0 to 1; read them with read_section and cite them like search hits. Use it to compare sources or to widen an answer beyond one book; it needs no query.")]
+    [Description("Find the passages nearest in meaning to one passage of the library: what the other books say about the same thing. Give book, chapter and chunk (the chunkOrdinal) of a search hit. Hits come from other books unless sameBook is true, at most a few per book, nearest first, with score as cosine similarity (1 is the same text); read them with read_section and cite them like search hits. Use it to compare sources or to widen an answer beyond one book; it needs no query.")]
     public async Task<RelatedResponse> FindRelated(
         [Description("Book slug of the passage, as in a search hit.")] string book,
         [Description("Chapter of the passage: chapter of a search hit.")] int chapter,
@@ -119,9 +119,19 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, R
 
         // The book page generate-index writes is the one place chapter summaries are kept.
         var page = Path.Combine(library.Value.DataRoot, BookPage.RelativePath(found.Slug));
-        var summaries = File.Exists(page)
-            ? BookPage.ReadSummaries(await File.ReadAllTextAsync(page, cancellationToken).ConfigureAwait(false), toc)
-            : new Dictionary<int, string>();
+        IReadOnlyDictionary<int, string> summaries = new Dictionary<int, string>();
+        try
+        {
+            if (File.Exists(page))
+            {
+                summaries = BookPage.ReadSummaries(await File.ReadAllTextAsync(page, cancellationToken).ConfigureAwait(false), toc);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The chapters are the answer; a page that is being written or cannot be read only costs the summaries.
+        }
+
         return new TocResponse(found.Slug, found.Title, toc.Select(c => new TocChapter(c.Ordinal, c.Title, c.Tokens, c.ChunkCount, c.Skip, c.Number, summaries.GetValueOrDefault(c.Ordinal))).ToList());
     }
 

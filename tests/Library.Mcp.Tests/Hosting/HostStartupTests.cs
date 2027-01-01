@@ -36,9 +36,12 @@ public sealed class HostStartupTests : IAsyncLifetime
     [Fact]
     public async Task Starts_without_the_embedding_server_and_says_so_in_its_health_report()
     {
-        await using var factory = new LibraryMcpFactory(postgres.GetConnectionString(), embeddingDimensions: 1024) { Embeddings = new NoServer() };
+        var embeddings = new NoServer();
+        await using var factory = new LibraryMcpFactory(postgres.GetConnectionString(), embeddingDimensions: 1024) { Embeddings = embeddings };
 
+        // The model was asked for at start-up, found away, and the host started all the same.
         using var client = factory.CreateClient();
+        embeddings.Calls.ShouldBeGreaterThan(0);
         using var response = await client.GetAsync("/healthz");
 
         // The model servers of a test are not there either way: what is away is named and the host is not called down for it.
@@ -51,8 +54,15 @@ public sealed class HostStartupTests : IAsyncLifetime
 
     private sealed class NoServer : Library.Core.Abstractions.IEmbeddingClient
     {
-        public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
-            Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new HttpRequestException("connection refused"));
+        private int calls;
+
+        public int Calls => Volatile.Read(ref calls);
+
+        public Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new HttpRequestException("connection refused"));
+        }
     }
 
     [Fact]

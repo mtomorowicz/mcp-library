@@ -131,7 +131,7 @@ public sealed partial class SearchService(
         }
 
         var both = ids is null ? tagged.Select(b => b.Id).ToList() : ids.Where(id => tagged.Any(b => b.Id == id)).ToList();
-        return both.Count > 0 ? both : throw new ArgumentException($"None of the books given carries the tag '{tag.Trim()}'; leave out books or tag", nameof(tag));
+        return both.Count > 0 ? both : throw new ArgumentException($"None of the books given carries the tag '{tag.Trim()}'; leave out books or tag");
     }
 
     private static partial class Log

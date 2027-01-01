@@ -65,7 +65,10 @@ public sealed class SectionReader(ILibraryStore store, IChunker chunker, IOption
     private async Task<IReadOnlyList<ChunkRecord>> FromFileAsync(Book book, TocEntry entry, int? fromChunk, int? toChunk, CancellationToken cancellationToken)
     {
         var directory = Path.GetFullPath(Path.Combine(library.Value.DataRoot, "md", book.Slug));
-        var file = BookManifestFile.TryRead(Path.Combine(directory, BookManifestFile.FileName))?.Chapters.FirstOrDefault(c => c.Ordinal == entry.Ordinal)?.RelativePath;
+        // resplit and convert write md/ only: until index has run, the chapter at this address in book.json can be
+        // another one than the index knows, and its text is not answered under this chapter's title.
+        var file = BookManifestFile.TryRead(Path.Combine(directory, BookManifestFile.FileName))?.Chapters
+            .FirstOrDefault(c => c.Ordinal == entry.Ordinal && c.SkipIndex && string.Equals(c.Title, entry.Title, StringComparison.Ordinal))?.RelativePath;
         if (file is null)
         {
             return [];

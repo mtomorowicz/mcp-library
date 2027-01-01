@@ -40,7 +40,7 @@ public sealed class ExcerptTests
         var excerpt = Excerpt.Around(text, "How does the write-ahead log survive a crash?", 300);
 
         excerpt.Length.ShouldBeLessThanOrEqualTo(300);
-        excerpt.ShouldStartWith(Excerpt.Ellipsis + " A write-ahead log records");
+        excerpt.ShouldStartWith(Excerpt.Ellipsis + "\nA write-ahead log records");
         excerpt.ShouldContain("a crash loses nothing");
         excerpt.ShouldEndWith(Excerpt.Ellipsis);
     }
@@ -62,7 +62,7 @@ public sealed class ExcerptTests
 
         var excerpt = Excerpt.Around(text, "embeddings", 160);
 
-        excerpt.ShouldStartWith(Excerpt.Ellipsis + " Each chunk is embedded once");
+        excerpt.ShouldStartWith(Excerpt.Ellipsis + "\nEach chunk is embedded once");
     }
 
     [Fact]
@@ -74,6 +74,68 @@ public sealed class ExcerptTests
 
         excerpt.ShouldStartWith(Excerpt.Ellipsis + "\n```\n");
         excerpt.ShouldContain("Invariant == x >= 0");
-        excerpt.Length.ShouldBeLessThanOrEqualTo(200 + 5);
+        excerpt.Length.ShouldBeLessThanOrEqualTo(200);
+    }
+
+    [Fact]
+    public void A_block_is_opened_again_with_the_fence_that_holds_it_and_a_fence_the_code_shows_opens_nothing()
+    {
+        // A tilde block that shows a backtick fence, as a page about Markdown does.
+        var code = string.Join('\n', Enumerable.Range(0, 30).Select(i => $"line {i} of the listing"));
+        var text = Filler + "\n\n~~~~markdown\n```\n" + code + "\nthe marker line\n```\n~~~~\n\nAfter the block.";
+
+        Excerpt.Around(text, "marker", 200).ShouldStartWith(Excerpt.Ellipsis + "\n~~~~\n");
+
+        // The block is closed before the words of the query: nothing is opened.
+        var after = Filler + "\n\n```\nx = 1\n```\n\n" + Filler + "\nThe marker stands in prose here.";
+        Excerpt.Around(after, "marker", 200).ShouldStartWith(Excerpt.Ellipsis + "\nThe marker stands");
+    }
+
+    [Fact]
+    public void An_excerpt_that_begins_inside_a_displayed_formula_opens_the_formula_again()
+    {
+        var formula = string.Join('\n', Enumerable.Range(0, 30).Select(i => $"x_{{{i}}} &= y_{{{i}}} + {i} \\\\"));
+        var text = Filler + "\n\n$$\n" + formula + "\n\\text{converges} &= 1\n$$\n\nAfter the formula, with $$ a = b $$ on one line.";
+
+        var excerpt = Excerpt.Around(text, "converges", 200);
+
+        excerpt.ShouldStartWith(Excerpt.Ellipsis + "\n$$\n");
+        excerpt.ShouldContain("converges");
+        excerpt.Length.ShouldBeLessThanOrEqualTo(200);
+    }
+
+    [Fact]
+    public void A_heading_or_a_list_item_the_excerpt_begins_with_stays_at_the_start_of_a_line()
+    {
+        var text = Filler + "\n\n## Write-ahead logging\n\n" + Filler + Filler;
+
+        Excerpt.Around(text, "logging", 200).ShouldStartWith(Excerpt.Ellipsis + "\n## Write-ahead logging");
+
+        var list = Filler + "\n\n- a checkpoint bounds recovery time\n- " + Filler + Filler;
+        Excerpt.Around(list, "checkpoint", 200).ShouldStartWith(Excerpt.Ellipsis + "\n- a checkpoint");
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(51)]
+    [InlineData(200)]
+    [InlineData(1_200)]
+    public void An_excerpt_is_never_longer_than_asked_for(int maxChars)
+    {
+        var code = string.Join('\n', Enumerable.Range(0, 80).Select(i => $"Step{i} == x' = x + {i}"));
+        string[] texts =
+        [
+            Filler + Filler + " The checkpoint is written here. " + Filler + Filler,
+            Filler + "\n\n``````tla\n" + code + "\ncheckpoint == TRUE\n``````\n\n" + Filler,
+            Filler + "\n\n$$\n" + code + "\ncheckpoint\n$$\n\n" + Filler,
+            Filler + "\ncheckpoint\n" + Filler + Filler,
+            new string('a', 3_000) + " checkpoint " + new string('b', 3_000),
+        ];
+
+        foreach (var text in texts)
+        {
+            Excerpt.Around(text, "where is the checkpoint written", maxChars).Length.ShouldBeLessThanOrEqualTo(maxChars);
+        }
     }
 }

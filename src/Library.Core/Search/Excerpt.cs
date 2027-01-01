@@ -1,3 +1,5 @@
+using Library.Core.Chunking;
+
 namespace Library.Core.Search;
 
 public static class Excerpt
@@ -42,18 +44,7 @@ public static class Excerpt
         var matches = Matches(text, Terms(query));
         var budget = maxChars - (2 * Ellipsis.Length);
         var lead = budget / 5;
-        var span = budget - lead;
-        var best = -1;
-        var bestScore = Score(matches, 0, maxChars - Ellipsis.Length);
-        for (var i = 0; i < matches.Count; i++)
-        {
-            var score = Score(matches, matches[i].At, matches[i].At + span);
-            if (score > bestScore)
-            {
-                (best, bestScore) = (i, score);
-            }
-        }
-
+        var best = BestWindow(matches, budget - lead, Score(matches, maxChars - Ellipsis.Length));
         if (best < 0)
         {
             return Of(text, maxChars);
@@ -76,11 +67,20 @@ public static class Excerpt
             return Of(text, maxChars);
         }
 
+        // What stands in front decides how the first line is read: a window that begins inside a code block or a
+        // displayed formula would be read as prose and the prose after it as code or maths, and a heading, a list
+        // item or a table row is one only at the start of a line.
+        var atLineStart = text[start - 1] == '\n';
+        var (fence, maths) = OpenBlock(text, atLineStart ? start : text.LastIndexOf('\n', start) + 1);
+        var prefix = Ellipsis + (fence is not null ? "\n" + fence + "\n" : maths ? "\n$$\n" : atLineStart ? "\n" : " ");
+        var room = maxChars - prefix.Length;
+        if (room <= Ellipsis.Length)
+        {
+            return Of(text, maxChars);
+        }
+
         var rest = text[start..];
-        var body = rest.Length <= budget ? rest : CutEnd(rest, budget) + Ellipsis;
-        // A window that begins inside a code block would be read as prose, and the prose after it as code.
-        var fence = OpenFence(text, start);
-        return Ellipsis + (fence is null ? " " : "\n" + fence + "\n") + body;
+        return prefix + (rest.Length <= room ? rest : CutEnd(rest, room - Ellipsis.Length) + Ellipsis);
     }
 
     private static string CutEnd(string text, int limit)
@@ -142,25 +142,74 @@ public static class Excerpt
         return matches;
     }
 
-    // Different words of the query count before repetitions of one.
-    private static int Score(List<(int At, int Term)> matches, int from, int to)
+    /// <summary>The match whose window of <paramref name="span"/> characters scores above <paramref name="toBeat"/> and highest; -1 when none does.</summary>
+    private static int BestWindow(List<(int At, int Term)> matches, int span, int toBeat)
     {
-        var inside = matches.Where(m => m.At >= from && m.At < to).ToList();
-        return (inside.Select(m => m.Term).Distinct().Count() * 1_000) + Math.Min(inside.Count, 999);
+        var best = -1;
+        var counts = new int[MaxTerms];
+        var distinct = 0;
+        var end = 0;
+        for (var i = 0; i < matches.Count; i++)
+        {
+            for (; end < matches.Count && matches[end].At < matches[i].At + span; end++)
+            {
+                distinct += counts[matches[end].Term]++ == 0 ? 1 : 0;
+            }
+
+            var score = Score(distinct, end - i);
+            if (score > toBeat)
+            {
+                (best, toBeat) = (i, score);
+            }
+
+            distinct -= --counts[matches[i].Term] == 0 ? 1 : 0;
+        }
+
+        return best;
     }
 
-    private static string? OpenFence(string text, int before)
+    private static int Score(List<(int At, int Term)> matches, int before)
     {
-        string? open = null;
-        foreach (var line in text[..before].Split('\n'))
+        var seen = new bool[MaxTerms];
+        var (distinct, count) = (0, 0);
+        foreach (var match in matches.TakeWhile(m => m.At < before))
         {
-            var trimmed = line.TrimStart();
-            if (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))
+            count++;
+            if (!seen[match.Term])
             {
-                open = open is null ? trimmed[..3] : null;
+                seen[match.Term] = true;
+                distinct++;
             }
         }
 
-        return open;
+        return Score(distinct, count);
+    }
+
+    // Different words of the query count before repetitions of one.
+    private static int Score(int distinct, int count) => (distinct * 1_000) + Math.Min(count, 999);
+
+    /// <summary>The code fence that is open at the line starting at <paramref name="lineStart"/>, or whether a displayed formula is.</summary>
+    private static (string? Fence, bool Maths) OpenBlock(string text, int lineStart)
+    {
+        var fence = default(MarkdownFence);
+        var maths = false;
+        foreach (var line in text[..lineStart].Split('\n'))
+        {
+            if (fence.Read(line) || fence.IsOpen)
+            {
+                continue;
+            }
+
+            // "$$" on a line of its own, or in front of the first line of the formula; "$$ x $$" on one line opens nothing.
+            var marks = 0;
+            for (var at = line.IndexOf("$$", StringComparison.Ordinal); at >= 0; at = line.IndexOf("$$", at + 2, StringComparison.Ordinal))
+            {
+                marks++;
+            }
+
+            maths ^= marks % 2 == 1;
+        }
+
+        return (fence.Opener, maths);
     }
 }

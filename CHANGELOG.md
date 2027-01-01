@@ -6,7 +6,7 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ### Added
 
-- A search tells an agent how far to trust it. `search_library` answers with `confidence` (`high`, `medium` or `low`, from the best rerank score), and `low` means the shelf probably does not cover the question: the agent is told to say so or look elsewhere instead of stretching a weak passage. `reranked: false` says that the reranker did not answer and the order is rougher. The web search page says the same.
+- A search tells an agent how far to trust it. `search_library` answers with `confidence` (`high`, `medium` or `low`, from the best rerank score), and `low` means the shelf probably does not cover the question: the agent is told to say so or look elsewhere instead of stretching a weak passage. `reranked: false` says that the reranker did not answer and the order is rougher; the web UI's Search page shows a notice then.
 
 - A search hit links to its passage in the web UI. Set `WEB_URL` in `.env` to the address people open the web UI at (`http://<server>:8322`) and every hit over MCP carries `url`, so an agent can hand the reader a link that opens the chapter at the passage.
 

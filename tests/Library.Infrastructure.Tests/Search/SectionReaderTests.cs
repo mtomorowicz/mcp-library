@@ -151,6 +151,22 @@ public sealed class SectionReaderTests(Postgres.PostgresFixture postgres) : IAsy
         (await reader.ReadAsync(Slug, 2, null, null, null, 6000, CancellationToken.None)).Skip.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task A_chapter_that_book_json_has_moved_since_the_index_was_made_is_not_read_under_the_old_title()
+    {
+        // resplit found a chapter in front of the references: address 3 in book.json is that chapter now, and index has not run.
+        var directory = Path.Combine(dataRoot, "md", Slug);
+        var conclusions = new ConvertedChapter(3, "11 Conclusions", "03-11-conclusions.md", 50, false, null);
+        var references = new ConvertedChapter(4, "References", "04-references.md", 50, true, null);
+        await File.WriteAllTextAsync(Path.Combine(directory, conclusions.RelativePath), ChapterFrontMatter.For(Slug, conclusions).Render("# 11 Conclusions\n\nWhat the book concludes.\n"));
+        BookManifestFile.Write(directory, new BookManifest(
+            new BookMetadata(Slug, "Reader Book", ["R. Author"], 2024, "en", null, "r.epub", "sha-r"), BookFormat.Epub, "test", DateTimeOffset.UnixEpoch, [conclusions, references]));
+
+        var moved = await reader.ReadAsync(Slug, 3, null, null, null, 6000, CancellationToken.None);
+
+        (moved.ChapterTitle, moved.Skip, moved.FromChunk, moved.Markdown).ShouldBe(("References", true, null, ""));
+    }
+
     private static EmbeddedChunk Make(int ordinal, string headingPath, string content, int tokens)
     {
         var embedText = headingPath + "\n\n" + content;

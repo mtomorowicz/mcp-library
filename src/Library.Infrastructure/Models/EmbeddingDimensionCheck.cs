@@ -27,11 +27,16 @@ internal sealed partial class EmbeddingDimensionCheck(
     private Task waiting = Task.CompletedTask;
     private int stopped;
 
+    // The first try goes through the client's retries and timeouts, so a server that accepts the connection and
+    // does not answer holds start-up back for Models:TotalTimeoutSeconds.
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await VerifyAsync(cancellationToken).ConfigureAwait(false);
+            if (await MismatchAsync(cancellationToken).ConfigureAwait(false) is { } mismatch)
+            {
+                throw new InvalidOperationException(mismatch);
+            }
         }
         catch (Exception ex) when (ServiceOutage.Identify(ex, cancellationToken) == ServiceOutage.ModelServer)
         {
@@ -63,15 +68,23 @@ internal sealed partial class EmbeddingDimensionCheck(
 
     private async Task WaitAsync(CancellationToken cancellationToken)
     {
+        string? unexpected = null;
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
                 await Task.Delay(RetryEvery, time, cancellationToken).ConfigureAwait(false);
-                await VerifyAsync(cancellationToken).ConfigureAwait(false);
+                if (await MismatchAsync(cancellationToken).ConfigureAwait(false) is { } mismatch)
+                {
+                    // The same end as at start-up, where the exception stops the host: a restart then fails with this message.
+                    Log.Mismatch(logger, mismatch);
+                    Environment.ExitCode = 1;
+                    lifetime.StopApplication();
+                }
+
                 return;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
@@ -79,20 +92,21 @@ internal sealed partial class EmbeddingDimensionCheck(
             {
                 // Still away; the first failure was logged.
             }
-#pragma warning disable CA1031 // whatever the check found, the host must not go on serving
+#pragma warning disable CA1031 // an answer that is an error says nothing about the model: the host goes on serving and asks again
             catch (Exception ex)
 #pragma warning restore CA1031
             {
-                // The same end as at start-up, where the exception stops the host: a restart then fails with this message.
-                Log.Mismatch(logger, ex, ex.Message);
-                Environment.ExitCode = 1;
-                lifetime.StopApplication();
-                return;
+                if (!string.Equals(unexpected, ex.Message, StringComparison.Ordinal))
+                {
+                    unexpected = ex.Message;
+                    Log.StillWaiting(logger, ex, options.Value.EmbedModel);
+                }
             }
         }
     }
 
-    private async Task VerifyAsync(CancellationToken cancellationToken)
+    /// <summary>What does not fit between the served model and this library; null when they fit.</summary>
+    private async Task<string?> MismatchAsync(CancellationToken cancellationToken)
     {
         var model = options.Value.EmbedModel;
         var expected = options.Value.EmbedDimensions;
@@ -100,8 +114,7 @@ internal sealed partial class EmbeddingDimensionCheck(
         var actual = vectors[0].Length;
         if (actual != expected)
         {
-            throw new InvalidOperationException(
-                $"Embedding model {model} returns {actual} dimensions but the schema expects {expected}");
+            return $"Embedding model {model} returns {actual} dimensions but the schema expects {expected}";
         }
 
         Log.DimensionsVerified(logger, model, actual);
@@ -110,12 +123,13 @@ internal sealed partial class EmbeddingDimensionCheck(
         {
             if (chunking.Value.MaxTokens > maxInput)
             {
-                throw new InvalidOperationException(
-                    $"Chunking:MaxTokens is {chunking.Value.MaxTokens} but embedding model {model} reads at most {maxInput} tokens; lower MaxTokens or serve a model with a longer window");
+                return $"Chunking:MaxTokens is {chunking.Value.MaxTokens} but embedding model {model} reads at most {maxInput} tokens; lower MaxTokens or serve a model with a longer window";
             }
 
             Log.WindowVerified(logger, model, maxInput, chunking.Value.MaxTokens);
         }
+
+        return null;
     }
 
     private static partial class Log
@@ -130,6 +144,9 @@ internal sealed partial class EmbeddingDimensionCheck(
         public static partial void Waiting(ILogger logger, string model, string reason);
 
         [LoggerMessage(Level = LogLevel.Critical, Message = "The embedding server is back and does not fit this library, stopping: {Reason}")]
-        public static partial void Mismatch(ILogger logger, Exception exception, string reason);
+        public static partial void Mismatch(ILogger logger, string reason);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "The embedding server for {Model} answers with an error; the model is checked when it answers properly")]
+        public static partial void StillWaiting(ILogger logger, Exception exception, string model);
     }
 }

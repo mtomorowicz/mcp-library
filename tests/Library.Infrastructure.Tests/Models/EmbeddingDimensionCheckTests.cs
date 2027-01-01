@@ -110,6 +110,28 @@ public sealed class EmbeddingDimensionCheckTests
     }
 
     [Fact]
+    public async Task A_server_that_answers_with_an_error_is_asked_again_and_does_not_stop_the_host()
+    {
+        var client = new FixedDimensionClient(1024) { Away = 1, Errors = 3 };
+        var lifetime = new Lifetime();
+        using var check = Check(client, lifetime);
+        try
+        {
+            await check.StartAsync(CancellationToken.None);
+            await client.Answered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            client.Calls.ShouldBe(5);
+            await check.StopAsync(CancellationToken.None);
+            lifetime.Stopped.Task.IsCompleted.ShouldBeFalse();
+            Environment.ExitCode.ShouldBe(0);
+        }
+        finally
+        {
+            Environment.ExitCode = 0;
+        }
+    }
+
+    [Fact]
     public async Task Stopping_the_host_ends_the_wait_for_the_embedding_server()
     {
         var client = new FixedDimensionClient(1024) { Away = int.MaxValue };
@@ -158,6 +180,9 @@ public sealed class EmbeddingDimensionCheckTests
         /// <summary>The number of requests that find no server before one answers.</summary>
         public int Away { get; init; }
 
+        /// <summary>After those, the number of requests the server answers with an error of its own.</summary>
+        public int Errors { get; init; }
+
         public int Calls { get; private set; }
 
         public TaskCompletionSource Answered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -167,6 +192,11 @@ public sealed class EmbeddingDimensionCheckTests
             if (++Calls <= Away)
             {
                 return Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new ServiceUnavailableException(ServiceOutage.ModelServer, new HttpRequestException("connection refused")));
+            }
+
+            if (Calls <= Away + Errors)
+            {
+                return Task.FromException<IReadOnlyList<ReadOnlyMemory<float>>>(new HttpRequestException("model is loading", null, System.Net.HttpStatusCode.InternalServerError));
             }
 
             Answered.TrySetResult();

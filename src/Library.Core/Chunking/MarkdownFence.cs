@@ -14,6 +14,9 @@ public struct MarkdownFence
 
     public readonly bool IsOpen => length > 0;
 
+    /// <summary>The fence that opens a block like the one that is open, without its info string; null outside a block.</summary>
+    public readonly string? Opener => IsOpen ? new string(marker, length) : null;
+
     /// <summary>True when the line opens or closes a block; every other line inside a block is code.</summary>
     public bool Read(string line)
     {

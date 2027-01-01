@@ -67,7 +67,7 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         hits.Single(h => h.GetProperty("chapter").GetInt32() == 1 && h.GetProperty("chunkOrdinal").GetInt32() == 0)
             .GetProperty("citation").GetString().ShouldBe("Alice's Adventures in Wonderland, ch. 1");
         hits.ShouldAllBe(h => h.GetProperty("citation").GetString()!.StartsWith("Alice's Adventures in Wonderland, ch. " + h.GetProperty("chapter").GetInt32(), StringComparison.Ordinal));
-        hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_201);
+        hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_200);
         hits.ShouldAllBe(h => h.GetProperty("url").GetString() == $"{LibraryMcpFactory.ReaderUrl}/books/{Alice}/{h.GetProperty("chapter").GetInt32()}?chunk={h.GetProperty("chunkOrdinal").GetInt32()}#hit");
         hits.ShouldContain(h => h.GetProperty("excerpt").GetString()!.Contains("rabbit", StringComparison.OrdinalIgnoreCase));
         json.GetProperty("reranked").GetBoolean().ShouldBeTrue();
@@ -121,6 +121,7 @@ public sealed class LibraryToolsTests(McpServerFixture server)
             var neither = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "maths", ["books"] = new[] { Alice } });
             neither.IsError.ShouldBe(true);
             Text(neither).ShouldContain("None of the books given carries the tag 'maths'");
+            Text(neither).ShouldNotContain("(Parameter");
 
             var unknown = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "cooking" });
             unknown.IsError.ShouldBe(true);
@@ -238,14 +239,15 @@ public sealed class LibraryToolsTests(McpServerFixture server)
     [Theory]
     [InlineData("alice", 1, 0, "closest slugs")]
     [InlineData(Alice, 99, 0, "chapters run from")]
-    [InlineData(Alice, 1, 9999, "has no chunk 9999")]
-    [InlineData(Alice, 13, 0, "has no chunk 0")]
+    [InlineData(Alice, 1, 9999, "has no chunk 9999; take book, chapter and chunkOrdinal from a search hit")]
+    [InlineData(Alice, 13, 0, "is kept out of search")]
     public async Task Related_passages_say_what_is_wrong_with_a_passage_that_is_not_there(string book, int chapter, int chunk, string expected)
     {
         var result = await server.Client.CallToolAsync("find_related", new Dictionary<string, object?> { ["book"] = book, ["chapter"] = chapter, ["chunk"] = chunk });
 
         result.IsError.ShouldBe(true);
         Text(result).ShouldContain(expected);
+        Text(result).ShouldNotContain("(Parameter");
     }
 
     [Fact]

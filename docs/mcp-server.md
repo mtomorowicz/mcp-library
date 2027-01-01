@@ -34,7 +34,7 @@ Notes:
 - Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, a tag no book carries lists the tags in use, an unknown chapter gives the valid range, an embedding-server outage says to retry in lexical mode.
 - Reranking is best effort; if the reranker is down the fused order is returned and the answer says `reranked: false`. Scores of such an answer are not comparable with rerank scores.
 - `confidence` is `high`, `medium` or `low`, from the best rerank score: `high` from `Search:ConfidentScore` (0.75), `low` below `Search:WeakScore` (0.3), and null when the answer is not reranked or empty. `low` means the shelf probably does not cover the question, and the tool description tells the agent to say so or look elsewhere. The two numbers were measured with `bge-reranker-v2-m3`; another reranker needs its own.
-- The excerpt of a hit is the part of the passage where the words of the query stand closest together, cut at `Search:ExcerptChars` (1,200); it begins with `…` when it is not the start of the passage.
+- The excerpt of a hit is the part of the passage where the words of the query stand closest together, at most `Search:ExcerptChars` (1,200) characters; it begins with `…` when it is not the start of the passage, and a code block or a displayed formula it begins inside is opened again.
 - `url` opens the passage in [the web UI](web-ui.md). It is there when `WEB_URL` in `.env` names the address people reach the web UI at, such as `http://<server>:8322`; without it hits carry `url: null`.
 
 ## Registering a client
