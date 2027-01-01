@@ -181,8 +181,11 @@ public sealed class EpubConverterTests : IDisposable
                 </package>
                 """u8.ToArray());
             Write(zip, "text/a.xhtml", System.Text.Encoding.UTF8.GetBytes(
-                $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>The Chapter</h1><p>Before. <img src=\"{remote}/pixel.png\" alt=\"a tracking pixel\"/> " +
-                $"<img src=\"../images/dot.png\" alt=\"a dot\"/> After.</p><iframe src=\"{remote}/frame.html\"></iframe></body></html>"));
+                $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><base href=\"{remote}/\"/></head><body><h1>The Chapter</h1><p>Before. <img src=\"{remote}/pixel.png\" alt=\"a tracking pixel\"/> " +
+                $"<img src=\"../images/dot.png\" alt=\"a dot\"/> After.</p><iframe src=\"{remote}/frame.html\"></iframe>" +
+                // Forms the page rewriting does not recognise as a tag; pandoc does, and must still not follow them.
+                $"<p><img title=a\"b src={remote}/quote.png> <img alt=\"drawn\" src=\"data:image/svg+xml;base64,{Convert.ToBase64String("<svg xmlns='http://www.w3.org/2000/svg'/>"u8)}\"/></p>" +
+                $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg><IMG SRC=\"{remote}/unclosed.png\"</body></html>"));
             // The smallest PNG there is: one transparent pixel.
             Write(zip, "images/dot.png", Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
         }
@@ -196,11 +199,61 @@ public sealed class EpubConverterTests : IDisposable
         chapter.ShouldContain("Before. a tracking pixel ![a dot](assets/");
         chapter.ShouldNotContain("127.0.0.1");
         Directory.GetFiles(Path.Combine(result.Directory, "assets"), "*.png", SearchOption.AllDirectories).ShouldHaveSingleItem();
+        chapter.ShouldNotContain("data:");
+        chapter.ShouldContain("![drawn](assets/");
+        Directory.GetFiles(Path.Combine(result.Directory, "assets"), "*.svg").Length.ShouldBe(2);
 
         static void Write(ZipArchive zip, string name, byte[] content)
         {
             using var entry = zip.CreateEntry(name).Open();
             entry.Write(content);
+        }
+    }
+
+    [ConverterFact("pandoc")]
+    public async Task A_book_cannot_make_the_converter_copy_a_file_from_outside_it()
+    {
+        var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(outside, "secret.txt"), "the-secret");
+        var address = new Uri(outside + Path.DirectorySeparatorChar).AbsoluteUri;
+        var source = OnePageEpub("reads-files.epub", "Reads Files",
+            $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><base href=\"{address}\"/></head><body><h1>The Chapter</h1>" +
+            $"<p>One <img src=\"secret.txt?a=.png\" alt=\"first\"/> two <img title=a\"b src={address}secret.txt> three <img src=\"../../outside/secret.txt\" alt=\"third\"/>.</p></body></html>");
+
+        var result = await Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None);
+
+        Directory.GetFiles(result.Directory, "*", SearchOption.AllDirectories)
+            .ShouldAllBe(file => !File.ReadAllText(file).Contains("the-secret", StringComparison.Ordinal));
+        Directory.Exists(Path.Combine(result.Directory, "assets")).ShouldBeFalse();
+        (await File.ReadAllTextAsync(Path.Combine(result.Directory, result.Manifest.Chapters.Single().RelativePath))).ShouldContain("One first two");
+    }
+
+    private string OnePageEpub(string name, string title, string page, params (string Name, byte[] Content)[] files)
+    {
+        var source = Path.Combine(root, name);
+        using var zip = ZipFile.Open(source, ZipArchiveMode.Create);
+        Write("mimetype", "application/epub+zip"u8.ToArray());
+        Write("META-INF/container.xml", """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""u8.ToArray());
+        Write("content.opf", System.Text.Encoding.UTF8.GetBytes($"""
+            <?xml version="1.0"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata>
+              <manifest><item id="a" href="text/a.xhtml" media-type="application/xhtml+xml"/></manifest>
+              <spine><itemref idref="a"/></spine>
+            </package>
+            """));
+        Write("text/a.xhtml", System.Text.Encoding.UTF8.GetBytes(page));
+        foreach (var file in files)
+        {
+            Write(file.Name, file.Content);
+        }
+
+        return source;
+
+        void Write(string entry, byte[] content)
+        {
+            using var stream = zip.CreateEntry(entry).Open();
+            stream.Write(content);
         }
     }
 

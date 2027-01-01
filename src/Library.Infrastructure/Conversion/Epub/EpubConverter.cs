@@ -42,13 +42,14 @@ internal sealed partial class EpubConverter(
         try
         {
             package.ExtractTo(scratch.FullName);
+            var pictures = new BookPictures(output);
             var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
             foreach (var document in documents)
             {
                 var path = PathInside(scratch.FullName, document)!;
                 var html = HtmlDocument.Decode(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
                 var folder = Path.GetDirectoryName(document) ?? "";
-                html = HtmlDocument.LocalSourcesOnly(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is not null);
+                html = HtmlDocument.OwnSources(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is { } file && File.Exists(file) ? pictures.Copy(file) : null);
                 await File.WriteAllTextAsync(path, HtmlTables.Flatten(HtmlPrePass.Apply(html)), cancellationToken).ConfigureAwait(false);
             }
 
@@ -75,7 +76,7 @@ internal sealed partial class EpubConverter(
             string? sample = null;
             foreach (var planned in plan)
             {
-                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, planned, cancellationToken).ConfigureAwait(false);
+                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, pictures, planned, cancellationToken).ConfigureAwait(false);
                 sample ??= planned.SkipIndex ? null : markdown;
                 var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
                 var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
@@ -127,7 +128,7 @@ internal sealed partial class EpubConverter(
         }
     }
 
-    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, PlannedChapter planned, CancellationToken cancellationToken)
+    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, BookPictures pictures, PlannedChapter planned, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
         foreach (var document in planned.Documents)
@@ -138,17 +139,11 @@ internal sealed partial class EpubConverter(
                 continue;
             }
 
-            // cwd is the book directory so --extract-media writes assets/ with relative links; images resolve from the document's folder.
-            string[] arguments =
-            [
-                "--from", "html", "--to", "gfm-raw_html", "--wrap=none",
-                "--resource-path", Path.GetDirectoryName(path)!,
-                "--extract-media", "assets",
-                path,
-            ];
+            // --sandbox: pandoc reads the page and nothing else, whatever the page names: no address, no other file.
+            string[] arguments = ["--sandbox", "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
             var result = await runner.RunAsync(pandoc, arguments, bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
             result.EnsureSuccess();
-            parts.Add(result.StandardOutput);
+            parts.Add(pictures.Settle(result.StandardOutput));
         }
 
         var markdown = MarkdownNormaliser.Normalise(string.Join("\n\n", parts));

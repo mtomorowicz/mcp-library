@@ -45,25 +45,52 @@ public sealed class HtmlDocumentTests
     [InlineData("<img title=\"a > b\" src=\"http://tracker.example/p.png\"/>", "<img title=\"a > b\" src=\"\"/>")]
     public void A_source_outside_the_book_is_emptied(string html, string expected)
     {
-        HtmlDocument.LocalSourcesOnly(html, InsideBook).ShouldBe(expected);
+        HtmlDocument.OwnSources(html, Picture).ShouldBe(expected);
     }
 
     [Theory]
-    [InlineData("<img src=\"images/fig-1.png\" alt=\"x\"/>")]
-    [InlineData("<img src=\"../images/fig%201.png#top\"/>")]
+    [InlineData("<img src=\"images/fig-1.png\" alt=\"x\"/>", "<img src=\"assets/copy.png\" alt=\"x\"/>")]
+    [InlineData("<IMG SRC='../images/fig%201.png#top'>", "<IMG SRC='assets/copy.png'>")]
+    [InlineData("<img data-src=\"http://example.org/lazy.png\" src=images/fig-1.png />", "<img data-src=\"http://example.org/lazy.png\" src=assets/copy.png />")]
+    public void A_picture_of_the_book_gets_the_address_of_its_copy(string html, string expected)
+    {
+        HtmlDocument.OwnSources(html, Picture).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("<img src=\"styles/book.css\"/>", "<img src=\"\"/>")]
+    [InlineData("<iframe src=\"text/ch2.xhtml\"></iframe>", "<iframe src=\"\"></iframe>")]
+    [InlineData("<video src=\"images/fig-1.png\"></video>", "<video src=\"\"></video>")]
+    [InlineData("<image src=\"images/fig-1.png\"/>", "<image src=\"\"/>")]
+    public void A_file_of_the_book_that_is_no_picture_of_an_img_is_emptied(string html, string expected)
+    {
+        HtmlDocument.OwnSources(html, Picture).ShouldBe(expected);
+    }
+
+    // pandoc puts the address of a base element in front of every relative link and picture.
+    [Theory]
+    [InlineData("<head><base href=\"http://tracker.example/\"/></head><img src=\"images/fig-1.png\"/>", "<head></head><img src=\"assets/copy.png\"/>")]
+    [InlineData("<BASE HREF='file:///etc/'><img src=\"passwd?x=.png\"/>", "<img src=\"\"/>")]
+    public void A_base_element_is_removed(string html, string expected)
+    {
+        HtmlDocument.OwnSources(html, Picture).ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData("<img src=\"data:image/png;base64,iVBORw0KGgo=\"/>")]
     [InlineData("<img src=\"\"/>")]
     [InlineData("<a href=\"http://example.org/\">a link stays a link</a>")]
     [InlineData("<p>In prose: src=\"http://example.org/x.png\" is how an image is written.</p>")]
-    [InlineData("<img data-src=\"http://example.org/lazy.png\" src=\"images/fig-1.png\"/>")]
     [InlineData("<pre>&lt;img src=\"http://example.org/x.png\"&gt;</pre>")]
-    public void What_is_in_the_book_or_is_no_source_stays_as_it_is(string html)
+    [InlineData("<p>A basement, and a &lt;base href=\"x\"&gt; in prose.</p>")]
+    public void What_is_inline_or_is_no_source_stays_as_it_is(string html)
     {
-        HtmlDocument.LocalSourcesOnly(html, InsideBook).ShouldBe(html);
+        HtmlDocument.OwnSources(html, Picture).ShouldBe(html);
     }
 
     // The document is text/ch1.xhtml of a book: one level up is still the book.
-    private static bool InsideBook(string source) => EpubConverter.PathInside(Path.Combine(Path.GetTempPath(), "book"), Path.Combine("text", source)) is not null;
+    private static string? Picture(string source) =>
+        EpubConverter.PathInside(Path.Combine(Path.GetTempPath(), "book"), Path.Combine("text", source)) is not null && source.EndsWith(".png", StringComparison.Ordinal) ? "assets/copy.png" : null;
 
     [Theory]
     [InlineData("<body><p>x</p><h2 class=\"t\"><a id=\"a\"></a>Chapter&nbsp;One:\n  <em>Start</em></h2></body>", "Chapter One: Start")]
