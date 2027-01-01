@@ -269,6 +269,8 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     {
         if (ToolLocator.Find("pandoc") is null)
         {
+            // Where pandoc has to be there (CI installs it and says so), passing without it would hide a broken install.
+            (Environment.GetEnvironmentVariable("LIBRARY_TEST_REQUIRED_TOOLS") ?? "").ShouldNotContain("pandoc", Case.Insensitive);
             return;
         }
 
