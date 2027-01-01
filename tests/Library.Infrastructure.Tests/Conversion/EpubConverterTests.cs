@@ -183,6 +183,8 @@ public sealed class EpubConverterTests : IDisposable
             Write(zip, "text/a.xhtml", System.Text.Encoding.UTF8.GetBytes(
                 $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><base href=\"{remote}/\"/></head><body><h1>The Chapter</h1><p>Before. <img src=\"{remote}/pixel.png\" alt=\"a tracking pixel\"/> " +
                 $"<img src=\"../images/dot.png\" alt=\"a dot\"/> After.</p><iframe src=\"{remote}/frame.html\"></iframe>" +
+                // A frame is what pandoc fetches by itself; this one the page rewriting cannot read, so nothing but --sandbox stops it.
+                $"<iframe title=a\"b src={remote}/unread-frame.html></iframe>" +
                 // Forms the page rewriting does not recognise as a tag; pandoc does, and must still not follow them.
                 $"<p><img title=a\"b src={remote}/quote.png> <img alt=\"drawn\" src=\"data:image/svg+xml;base64,{Convert.ToBase64String("<svg xmlns='http://www.w3.org/2000/svg'/>"u8)}\"/></p>" +
                 $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg><IMG SRC=\"{remote}/unclosed.png\"</body></html>"));
@@ -215,10 +217,14 @@ public sealed class EpubConverterTests : IDisposable
     {
         var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
         await File.WriteAllTextAsync(Path.Combine(outside, "secret.txt"), "the-secret");
+        // Named as a picture, and reached from the folder the book is unpacked in, which stands beside this one.
+        await File.WriteAllTextAsync(Path.Combine(outside, "secret.png"), "the-secret");
+        var climb = $"{Path.GetFileName(root)}/outside/secret.png";
         var address = new Uri(outside + Path.DirectorySeparatorChar).AbsoluteUri;
         var source = OnePageEpub("reads-files.epub", "Reads Files",
             $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><base href=\"{address}\"/></head><body><h1>The Chapter</h1>" +
-            $"<p>One <img src=\"secret.txt?a=.png\" alt=\"first\"/> two <img title=a\"b src={address}secret.txt> three <img src=\"../../outside/secret.txt\" alt=\"third\"/>.</p></body></html>");
+            $"<p>One <img src=\"secret.txt?a=.png\" alt=\"first\"/> two <img title=a\"b src={address}secret.txt> three <img src=\"../../outside/secret.txt\" alt=\"third\"/>" +
+            $" <img src=\"../../{climb}\" alt=\"fourth\"/> <img src=\"..%2F..%2F{climb}\" alt=\"fifth\"/> <img src=\"../../../{climb}\" alt=\"sixth\"/>.</p></body></html>");
 
         var result = await Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None);
 
@@ -236,6 +242,44 @@ public sealed class EpubConverterTests : IDisposable
         (await Should.ThrowAsync<InvalidDataException>(() => Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None))).Message.ShouldContain("nothing to read");
 
         Directory.Exists(Path.Combine(root, "md", "empty")).ShouldBeFalse();
+    }
+
+    [ConverterFact("pandoc")]
+    public async Task Code_in_a_numbered_step_a_nested_list_or_a_quotation_is_a_code_block_and_the_text_after_it_is_not()
+    {
+        const string page = """
+            <html xmlns="http://www.w3.org/1999/xhtml"><body>
+            <h1>Steps</h1>
+            <ol><li><pre class="programlisting">y = 2
+            # no heading</pre></li><li>Then:<pre class="language-tla">Next == x' = x + 1</pre></li></ol>
+            <ul><li>outer<ul><li>inner<pre>z = 3
+            ![in code](http://example.org/x.png)</pre></li></ul></li></ul>
+            <blockquote><pre>quoted = 4</pre></blockquote>
+            <p>Write <code>![logo](logo.png)</code> in the README.</p>
+            <p>After the steps.</p>
+            </body></html>
+            """;
+        var source = OnePageEpub("steps.epub", "Steps", page);
+
+        var result = await Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None);
+
+        var chapter = await File.ReadAllTextAsync(Path.Combine(result.Directory, result.Manifest.Chapters.Single().RelativePath));
+        chapter.ShouldNotContain("```code");
+        chapter.ShouldContain("```tla");
+        chapter.ShouldContain("![in code](http://example.org/x.png)");
+        chapter.ShouldContain("`![logo](logo.png)`");
+        var fence = default(Library.Core.Chunking.MarkdownFence);
+        var code = new List<string>();
+        foreach (var line in chapter.Split('\n'))
+        {
+            if (!fence.Read(line) && fence.IsOpen)
+            {
+                code.Add(line.Trim(' ', '>'));
+            }
+        }
+
+        code.ShouldBe(["y = 2", "# no heading", "Next == x' = x + 1", "z = 3", "![in code](http://example.org/x.png)", "quoted = 4"]);
+        fence.IsOpen.ShouldBeFalse();
     }
 
     [ConverterFact("pandoc")]

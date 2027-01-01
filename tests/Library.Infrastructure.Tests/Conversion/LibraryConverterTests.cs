@@ -187,6 +187,28 @@ public sealed class LibraryConverterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_whose_manifest_cannot_be_read_is_still_a_book_and_is_not_replaced()
+    {
+        var md = Path.Combine(root, "md");
+        var raw = Path.Combine(root, "raw");
+        Directory.CreateDirectory(raw);
+        File.Copy(Fixtures.Epub("flatland.epub"), Path.Combine(raw, "flatland.epub"));
+        Directory.CreateDirectory(Path.Combine(md, "flatland"));
+        const string edited = "{ \"book\": { \"title\": \"Flatland\", }";
+        File.WriteAllText(Path.Combine(md, "flatland", BookManifestFile.FileName), edited);
+        var converter = Converter();
+
+        var named = (await converter.ConvertAsync(Path.Combine(raw, "flatland.epub"), md, force: true, dryRun: false, new BookOverrides("flatland", null, null), CancellationToken.None)).Single();
+        var unnamed = (await converter.ConvertAsync(Path.Combine(raw, "flatland.epub"), md, force: false, CancellationToken.None)).Single();
+
+        named.Outcome.ShouldBe(ConversionOutcome.Failed);
+        named.Error!.ShouldContain("cannot be read");
+        unnamed.Outcome.ShouldBe(ConversionOutcome.Converted);
+        unnamed.Slug.ShouldBe("flatland-2");
+        File.ReadAllText(Path.Combine(md, "flatland", BookManifestFile.FileName)).ShouldBe(edited);
+    }
+
+    [Fact]
     public async Task A_forced_conversion_goes_back_to_the_folder_the_book_is_in()
     {
         var md = Path.Combine(root, "md");

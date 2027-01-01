@@ -643,49 +643,49 @@ public static partial class PdfChapterSplitter
         return new PdfChapter(ordinal, title, builder.ToString(), skipIndex, pages);
     }
 
-    [GeneratedRegex(@"^(?:[-*+>]\s|\d{1,3}[.)]\s|[|<]|!\[)")]
+    [GeneratedRegex(@"^(?:[-*+>]\s|\d{1,3}[.)]\s|[|<]|!\[)", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex BlockStart();
 
-    [GeneratedRegex(@"^(?<chapter>\d{1,3}|[A-Z])\.\d")]
+    [GeneratedRegex(@"^(?<chapter>\d{1,3}|[A-Z])\.\d", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Subsection();
 
-    [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3})+\.?$")]
+    [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3})+\.?$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex NumberOnly();
 
-    [GeneratedRegex(@"^(?:(?:chapter|appendix)\s+(?:\d{1,3}|[A-Z])|\d{1,3})$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:chapter|appendix)\s+(?:\d{1,3}|[A-Z])|\d{1,3})$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex ChapterMarker();
 
-    [GeneratedRegex(@"\d+")]
+    [GeneratedRegex(@"\d+", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Digits();
 
-    [GeneratedRegex(@"^(?<letter>[A-Z])\s+\S")]
+    [GeneratedRegex(@"^(?<letter>[A-Z])\s+\S", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex LetteredAppendix();
 
-    [GeneratedRegex(@"^appendi(?:x|ces|xes)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^appendi(?:x|ces|xes)$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex AppendixDivider();
 
-    [GeneratedRegex(@"^appendix\s+(?<letter>[A-Z]|\d{1,2})\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^appendix\s+(?<letter>[A-Z]|\d{1,2})\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Appendix();
 
-    [GeneratedRegex(@"^(?:#{1,6}\s+)?(?:this chapter covers|in this chapter|what this chapter covers|chapter objectives|learning objectives|in this chapter,? (?:you|we))\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:#{1,6}\s+)?(?:this chapter covers|in this chapter|what this chapter covers|chapter objectives|learning objectives|in this chapter,? (?:you|we))\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex ChapterOpening();
 
-    [GeneratedRegex(@"^(?:references|notes|endnotes|bibliography|index|glossary)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:references|notes|endnotes|bibliography|index|glossary)\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex BackMatter();
 
-    [GeneratedRegex(@"^(?:(?:brief\s+|detailed\s+)?contents|table\s+of\s+contents)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(?:brief\s+|detailed\s+)?contents|table\s+of\s+contents)$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex ContentsTitle();
 
     // At least two words before the page number: "Part 3" and "C# 6" are headings, "Survival of the sharpest 3" is an entry.
-    [GeneratedRegex(@"^\S+(?:\s+\S+)+\s+\d{1,4}$")]
+    [GeneratedRegex(@"^\S+(?:\s+\S+)+\s+\d{1,4}$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex TrailingPageNumber();
 
-    [GeneratedRegex(@"^\d{1,3}$")]
+    [GeneratedRegex(@"^\d{1,3}$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex BareNumber();
 
-    [GeneratedRegex(@"\.{3,}")]
+    [GeneratedRegex(@"\.{3,}", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex DotLeaders();
 
-    [GeneratedRegex(@"^(?:summary|figure|table|listing|note|tip|warning|exercise|key takeaways|conclusion)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:summary|figure|table|listing|note|tip|warning|exercise|key takeaways|conclusion)\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Boilerplate();
 }

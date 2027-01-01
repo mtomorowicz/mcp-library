@@ -53,13 +53,39 @@ public sealed class MarkdownSyntaxTests
     [InlineData("```", true)]
     [InlineData("```python", true)]
     [InlineData("   ~~~~", true)]
-    [InlineData("    ```", false)]
+    [InlineData("    ```", true)]
+    [InlineData("1. ```code", true)]
+    [InlineData("10) ~~~", true)]
+    [InlineData("> ```", true)]
+    [InlineData("  - > ```tla", true)]
+    [InlineData("- text ```", false)]
+    [InlineData("1.```", false)]
+    [InlineData("--- ```", false)]
     [InlineData("``", false)]
     [InlineData("```inline``` code", false)]
     [InlineData("text ```", false)]
     public void Recognises_fence_lines(string line, bool expected)
     {
         MarkdownFence.IsFenceLine(line).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_block_inside_a_list_or_a_quotation_opens_and_closes_like_any_other()
+    {
+        // As pandoc writes them: the closing fence stands behind the indent of the item, not behind its marker.
+        string[] lines = ["1. ```", "   x = 1", "   ```", "", "2.  two", "", "    ``` tla", "    a == b", "    ```", "", "> ```", "> q", "> ```", "", "after"];
+        var fence = default(MarkdownFence);
+        var code = new List<string>();
+        foreach (var line in lines)
+        {
+            if (!fence.Read(line) && fence.IsOpen)
+            {
+                code.Add(line);
+            }
+        }
+
+        code.ShouldBe(["   x = 1", "    a == b", "> q"]);
+        fence.IsOpen.ShouldBeFalse();
     }
 
     [Fact]

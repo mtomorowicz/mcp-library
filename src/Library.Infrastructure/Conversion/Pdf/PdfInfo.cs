@@ -69,7 +69,7 @@ public static partial class PdfInfo
         return null;
     }
 
-    [GeneratedRegex(@"/Info\s+(?<number>\d{1,10})\s+(?<generation>\d{1,5})\s+R\b", RegexOptions.RightToLeft)]
+    [GeneratedRegex(@"/Info\s+(?<number>\d{1,10})\s+(?<generation>\d{1,5})\s+R\b", RegexOptions.RightToLeft, BookText.MatchTimeout)]
     private static partial Regex InfoReference();
 
     /// <summary>Publishers leave their build marker in the Info title ("C# in Depth / v2", "Book Title - MEAP v10"); it is not part of the title.</summary>
@@ -84,7 +84,7 @@ public static partial class PdfInfo
         return cleaned.Length == 0 ? title : cleaned;
     }
 
-    [GeneratedRegex(@"\s*(?:/|-|–|—)?\s*(?:MEAP\s*)?v\d+(?:\.\d+)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*(?:/|-|–|—)?\s*(?:MEAP\s*)?v\d+(?:\.\d+)?\s*$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex BuildMarker();
 
     private static string? Find(string key, string text)
@@ -226,6 +226,6 @@ public static partial class PdfInfo
         return Encoding.Latin1.GetString(bytes);
     }
 
-    [GeneratedRegex(@"/(?<key>Title|Author)\s{0,64}[(<]")]
+    [GeneratedRegex(@"/(?<key>Title|Author)\s{0,64}[(<]", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Entry();
 }

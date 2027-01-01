@@ -1,9 +1,7 @@
 namespace Library.Infrastructure.Markdown;
 
-/// <summary>
-/// The language ids a fenced block may carry. Publishers put CSS classes where a language belongs ("programlisting",
-/// "code-area"), and a reader takes whatever follows the fence for a language, so only real ids are kept.
-/// </summary>
+// The language ids a fenced block may carry. Publishers put CSS classes where a language belongs ("programlisting",
+// "code-area"), and a reader takes whatever follows the fence for a language, so only real ids are kept.
 internal static class CodeLanguages
 {
     private static readonly HashSet<string> Known = new(StringComparer.OrdinalIgnoreCase)
@@ -27,8 +25,8 @@ internal static class CodeLanguages
     // highlight.js and Prism write "language-x" and "lang-x"; pandoc's own highlighter writes "sourceCode x".
     private static readonly string[] Prefixes = ["language-", "lang-", "highlight-source-", "highlight-"];
 
-    /// <returns>The first of the names that is a language, in lower case and without a "language-" prefix; null when none is.</returns>
-    public static string? Find(IEnumerable<string> names)
+    // The first of the names that is a language, in lower case and without a "language-" prefix; null when none is.
+    public static string? Find(IEnumerable<string> names, bool cssClasses = false)
     {
         foreach (var name in names)
         {
@@ -40,7 +38,9 @@ internal static class CodeLanguages
                 return alias;
             }
 
-            if (Known.Contains(bare))
+            // Among the classes of an element, "c" and "r" are languages behind "language-"; bare, a class of one
+            // letter is more often a style.
+            if (Known.Contains(bare) && (!cssClasses || bare.Length > 1 || prefix is not null))
             {
                 return bare.ToLowerInvariant();
             }

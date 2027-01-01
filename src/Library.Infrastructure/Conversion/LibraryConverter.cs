@@ -191,8 +191,19 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
             return $"'{slug}' is not a slug: use lower-case letters, digits and single dashes";
         }
 
-        var holder = BookManifestFile.TryRead(Path.Combine(markdownRoot, slug, BookManifestFile.FileName));
-        return holder is null || string.Equals(holder.Book.SourceSha256, sha256, StringComparison.OrdinalIgnoreCase)
+        var manifest = Path.Combine(markdownRoot, slug, BookManifestFile.FileName);
+        if (!File.Exists(manifest))
+        {
+            return null;
+        }
+
+        var holder = BookManifestFile.TryRead(manifest);
+        if (holder is null)
+        {
+            return $"The folder '{slug}' holds a book whose book.json cannot be read; repair or remove it first, or give another slug";
+        }
+
+        return string.Equals(holder.Book.SourceSha256, sha256, StringComparison.OrdinalIgnoreCase)
             ? null
             : $"The slug '{slug}' belongs to '{holder.Book.Title}'; remove that book first or give another slug";
     }

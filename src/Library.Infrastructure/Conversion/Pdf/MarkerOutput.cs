@@ -151,15 +151,15 @@ public static partial class MarkerOutput
         }
     }
 
-    [GeneratedRegex(@"^\{(?<page>\d+)\}-{3,}\s*$")]
+    [GeneratedRegex(@"^\{(?<page>\d+)\}-{3,}\s*$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex PageSeparator();
 
-    [GeneratedRegex(@"<span\s+id=""[^""]*""\s*>\s*</span>")]
+    [GeneratedRegex(@"<span\s+id=""[^""]*""\s*>\s*</span>", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Anchor();
 
-    [GeneratedRegex(@"^\s*Licensed to\s", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*Licensed to\s", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Watermark();
 
-    [GeneratedRegex(@"!\[(?<alt>[^\]]*)\]\((?<name>[^/)\s]+\.(?:png|jpe?g|gif|webp))\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"!\[(?<alt>[^\]]*)\]\((?<name>[^/)\s]+\.(?:png|jpe?g|gif|webp))\)", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Image();
 }

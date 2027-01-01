@@ -46,12 +46,63 @@ public sealed class BookPicturesTests : IDisposable
     }
 
     [Theory]
-    [InlineData("![kept](assets/0123abcd.png)")]
     [InlineData("A [link](http://example.org/) is no picture.")]
     [InlineData("```\n![in code](http://example.org/x.png)\n```")]
+    [InlineData("Write `![logo](logo.png)` in the README, or ``![badge](https://example.org/x.svg)``.")]
+    [InlineData("`![drawn](data:image/png;base64,iVBORw0KGgo=)`")]
+    [InlineData("- a\n  - b\n\n    ```\n    x = 1\n    ![in code](http://example.org/x.png)\n    ```")]
+    [InlineData("1. ```\n   ![in code](http://example.org/x.png)\n   ```")]
+    [InlineData("> ```\n> ![in code](http://example.org/x.png)\n> ```")]
     public void The_rest_stays_as_written(string markdown)
     {
         new BookPictures(root).Settle(markdown).ShouldBe(markdown);
+    }
+
+    [Fact]
+    public void Only_a_link_this_book_was_given_counts_as_its_picture()
+    {
+        var file = Path.Combine(root, "fig.png");
+        File.WriteAllText(file, "content");
+        var pictures = new BookPictures(Path.Combine(root, "book"));
+        var link = pictures.Copy(file)!;
+
+        pictures.Settle($"![mine]({link}) ![climbs](assets/../../../outside.png) ![guessed](assets/0123abcd.png) after `code` ![last]({link})")
+            .ShouldBe($"![mine]({link}) climbs guessed after `code` ![last]({link})");
+    }
+
+    [Fact]
+    public void A_picture_named_many_times_is_read_once_and_one_too_large_to_be_a_picture_is_not_copied()
+    {
+        var file = Path.Combine(root, "fig.png");
+        File.WriteAllText(file, "content");
+        var pictures = new BookPictures(Path.Combine(root, "book"));
+        var link = pictures.Copy(file);
+        File.Delete(file);
+
+        pictures.Copy(Path.Combine(root, ".", "fig.png")).ShouldBe(link);
+
+        var huge = Path.Combine(root, "huge.png");
+        using (var stream = File.Create(huge))
+        {
+            stream.SetLength(BookPictures.MaxBytes + 1);
+        }
+
+        pictures.Copy(huge).ShouldBeNull();
+        Directory.GetFiles(Path.Combine(root, "book", "assets")).Length.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_line_of_nothing_but_picture_openings_is_read_in_little_time()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        foreach (var line in new[] { string.Concat(Enumerable.Repeat("![", 40_000)), "`" + string.Concat(Enumerable.Repeat("![", 40_000)) + "`", string.Concat(Enumerable.Repeat("![a](", 40_000)),
+                     string.Concat(Enumerable.Repeat("![a](x \"", 40_000)), string.Concat(Enumerable.Repeat("![a](", 40_000)) + " x)" })
+        {
+            new BookPictures(root).Settle(line).ShouldBe(line);
+        }
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Theory]

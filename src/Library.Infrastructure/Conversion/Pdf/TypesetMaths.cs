@@ -130,32 +130,32 @@ internal static partial class TypesetMaths
             : text;
     }
 
-    [GeneratedRegex("`[^`]*`")]
+    [GeneratedRegex("`[^`]*`", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex CodeSpan();
 
     // A formula, not a price: nothing but the formula between the two signs, no space inside them, no digit behind
     // the second, and a command, a brace, a script or an equals sign in it.
-    [GeneratedRegex(@"(?<![\\$\w])\$(?=[^\s$])(?<body>(?=[^$\n]*[\\{}^_=])[^$\n]*?[^\s$])\$(?![\d$])")]
+    [GeneratedRegex(@"(?<![\\$\w])\$(?=[^\s$])(?<body>(?=[^$\n]*[\\{}^_=])[^$\n]*?[^\s$])\$(?![\d$])", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Inline();
 
-    [GeneratedRegex(@"(?<=\s)(?:6=|7→)(?=\s)")]
+    [GeneratedRegex(@"(?<=\s)(?:6=|7→)(?=\s)", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Overstruck();
 
     // The box and the diamond of temporal logic stand in front of what they apply to; a row of stars is a rating.
-    [GeneratedRegex(@"✷(?=[\[(\p{L}¬✸])|✸(?=[\[(\p{L}¬✷])")]
+    [GeneratedRegex(@"✷(?=[\[(\p{L}¬✸])|✸(?=[\[(\p{L}¬✷])", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Modal();
 
-    [GeneratedRegex(@"^\(\d{1,3}\.\d{1,3}\)\s")]
+    [GeneratedRegex(@"^\(\d{1,3}\.\d{1,3}\)\s", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex EquationLabel();
 
-    [GeneratedRegex(@"^(?:\d+(?:\.\d+)*\.?|(?:chapter|appendix|part)\s+\S+)(?:\s|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:\d+(?:\.\d+)*\.?|(?:chapter|appendix|part)\s+\S+)(?:\s|$)", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Numbered();
 
-    [GeneratedRegex(@"^(?<name>[^\s=≜:<←]+(?:\s?\([^()]*\))?)\s*(?<op>≜|::=|:=|==|<-|←|=)(?:\s|$)")]
+    [GeneratedRegex(@"^(?<name>[^\s=≜:<←]+(?:\s?\([^()]*\))?)\s*(?<op>≜|::=|:=|==|<-|←|=)(?:\s|$)", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Definition();
 
     // The statements that open a TLA+ module, followed by a name and not by a word ("module HourClock", "variable hr",
     // not "module system"), and the lines of a TLC configuration, as the books print them.
-    [GeneratedRegex(@"^(?:(?:module|extends|instance|local\s+instance|assume|theorem|constants?|variables?)\s+(?:[A-Z(]|\S{1,2}(?:\s|$)|[a-z]+[A-Z]|\S+[,;])|(?:SPECIFICATION|INVARIANT|PROPERTY|SYMMETRY|CONSTRAINT|INIT|NEXT|VIEW)\s+[A-Z]\w*[a-z]\w*$)")]
+    [GeneratedRegex(@"^(?:(?:module|extends|instance|local\s+instance|assume|theorem|constants?|variables?)\s+(?:[A-Z(]|\S{1,2}(?:\s|$)|[a-z]+[A-Z]|\S+[,;])|(?:SPECIFICATION|INVARIANT|PROPERTY|SYMMETRY|CONSTRAINT|INIT|NEXT|VIEW)\s+[A-Z]\w*[a-z]\w*$)", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Declaration();
 }

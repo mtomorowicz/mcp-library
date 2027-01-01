@@ -29,6 +29,9 @@ public sealed class HtmlPrePassTests
     [InlineData("<pre class='lang-tlaplus'>x</pre>", "<pre class=\"tla\"><code>x</code></pre>")]
     [InlineData("<PRE CLASS=PlusCal>x</PRE>", "<pre class=\"pluscal\"><code>x</code></pre>")]
     [InlineData("<pre data-class=\"rust\">x</pre>", "<pre data-class=\"rust\" class=\"code\"><code>x</code></pre>")]
+    [InlineData("<pre class=\"c\">x</pre>", "<pre class=\"code\"><code>x</code></pre>")]
+    [InlineData("<pre class=\"language-c\">x</pre>", "<pre class=\"c\"><code>x</code></pre>")]
+    [InlineData("<pre>one</pre><preface>no block</preface><pre>two</pre><pre>never closed", "<pre class=\"code\"><code>one</code></pre><preface>no block</preface><pre class=\"code\"><code>two</code></pre><pre>never closed")]
     public void Every_block_gets_one_class_its_language_when_a_class_names_one(string html, string expected)
     {
         HtmlPrePass.Apply(html).ShouldBe(expected);
@@ -48,5 +51,23 @@ public sealed class HtmlPrePassTests
         const string html = "<p>Nothing <em>to</em> do</p>";
 
         HtmlPrePass.Apply(html).ShouldBe(html);
+    }
+
+    [Fact]
+    public void A_page_of_blocks_that_are_never_closed_is_read_in_little_time()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        foreach (var html in new[]
+        {
+            "</pre>" + string.Concat(Enumerable.Repeat("<pre>x ", 400_000)),
+            string.Concat(Enumerable.Repeat("<pre x ", 400_000)),
+        })
+        {
+            HtmlPrePass.Apply(html).ShouldBe(html);
+        }
+
+        HtmlPrePass.Apply("<pre>" + string.Concat(Enumerable.Repeat("< ", 200_000)) + "</pre>").ShouldStartWith("<pre class=\"code\"><code>< < ");
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 }

@@ -17,6 +17,8 @@ public sealed class EpubPackage
     private const int MaxEntries = 100_000;
     private const int MaxXmlBytes = 32 * 1024 * 1024;
 
+    private const int MaxXmlDepth = 200;
+
     private EpubPackage(string path, EpubMetadata metadata, IReadOnlyList<string> spine, IReadOnlyList<NavEntry> navigation)
     {
         Path = path;
@@ -279,6 +281,21 @@ public sealed class EpubPackage
             }
 
             text.Write(buffer, 0, read);
+        }
+
+        // Elements nested by the hundred thousand take minutes to load and end the process when their text is read:
+        // that reading calls itself once per level, and a stack that runs out cannot be caught.
+        // The reader is set up as XDocument.Load sets up its own, so both accept and refuse the same documents.
+        text.Position = 0;
+        using (var reader = System.Xml.XmlReader.Create(text, new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Parse, MaxCharactersFromEntities = 10_000_000, XmlResolver = null }))
+        {
+            while (reader.Read())
+            {
+                if (reader.Depth > MaxXmlDepth)
+                {
+                    throw new InvalidDataException($"EPUB entry {entryName} nests its elements more than {MaxXmlDepth} deep");
+                }
+            }
         }
 
         text.Position = 0;

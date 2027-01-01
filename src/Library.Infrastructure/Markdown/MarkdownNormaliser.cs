@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Library.Infrastructure.Conversion;
 using Library.Core.Chunking;
 
 namespace Library.Infrastructure.Markdown;
@@ -101,12 +102,13 @@ public static partial class MarkdownNormaliser
         return match.Groups["fence"].Value + language;
     }
 
-    [GeneratedRegex(@"^(?<fence>\s{0,3}(?:`{3,}|~{3,}))(?<info>.*)$")]
+    // With what a list or a quotation writes in front of the fence, as MarkdownFence reads it.
+    [GeneratedRegex(@"^(?<fence>(?:[ \t>]|(?:[-*+]|\d{1,9}[.)]) )*(?:`{3,}|~{3,}))(?<info>.*)$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex FenceOpener();
 
-    [GeneratedRegex(@"^#{1,6}\s*$")]
+    [GeneratedRegex(@"^#{1,6}\s*$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex EmptyHeading();
 
-    [GeneratedRegex(@"^# \S", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^# \S", RegexOptions.Multiline, BookText.MatchTimeout)]
     private static partial Regex Heading1();
 }

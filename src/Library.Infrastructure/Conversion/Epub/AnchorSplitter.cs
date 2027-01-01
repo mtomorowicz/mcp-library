@@ -174,11 +174,11 @@ public static partial class AnchorSplitter
         return name;
     }
 
-    [GeneratedRegex(@"<body\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<body\b[^>]*>", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex BodyOpen();
 
     // "1.1 Lists" in a flat table of contents is a section of the chapter it sits in, not a chapter.
-    [GeneratedRegex(@"^\s*\d{1,3}\.\d")]
+    [GeneratedRegex(@"^\s*\d{1,3}\.\d", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex Subsection();
 }
 

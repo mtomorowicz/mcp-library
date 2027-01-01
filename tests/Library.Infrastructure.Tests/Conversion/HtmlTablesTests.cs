@@ -43,4 +43,15 @@ public sealed class HtmlTablesTests
 
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
+
+    [Fact]
+    public void A_cell_with_a_block_that_is_never_closed_and_a_page_of_spaces_is_read_in_little_time()
+    {
+        var html = "<table><tr><td><pre>" + new string(' ', 200_000) + "</td></tr></table>";
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        HtmlTables.Flatten(html);
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
 }

@@ -35,6 +35,13 @@ public sealed class SluggerTests
             Slugger.Unique(root, "Same Book", "sha-b").ShouldBe("same-book-2");
             Slugger.Unique(root, "Same Book", "sha-b", new HashSet<string> { "same-book-2", "same-book-3" }).ShouldBe("same-book-4");
             Slugger.Unique(root, "Same Book", "sha-a", new HashSet<string> { "same-book" }).ShouldBe("same-book-2");
+
+            // A folder without a manifest is what a failed run left; one whose manifest cannot be read is a book.
+            Directory.CreateDirectory(Path.Combine(root, "left-over"));
+            Slugger.Unique(root, "Left Over", "sha-c").ShouldBe("left-over");
+            Directory.CreateDirectory(Path.Combine(root, "edited-by-hand"));
+            File.WriteAllText(Path.Combine(root, "edited-by-hand", "book.json"), "{ \"book\": { \"title\": \"Edited by Hand\", }");
+            Slugger.Unique(root, "Edited by Hand", "sha-d").ShouldBe("edited-by-hand-2");
         }
         finally
         {

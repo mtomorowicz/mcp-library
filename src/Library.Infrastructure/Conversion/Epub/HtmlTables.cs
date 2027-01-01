@@ -56,18 +56,20 @@ public static partial class HtmlTables
     }
 
     // [^<>] rather than [^>]: an unclosed tag then costs the distance to the next one, not the rest of the file.
-    [GeneratedRegex(@"</?(?<name>table|td|th)\b[^<>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"</?(?<name>table|td|th)\b[^<>]*>", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex TableTag();
 
-    [GeneratedRegex(@"<pre\b[^<>]*>\s*(?:<code\b[^<>]*>)?(?<text>[^<]*)(?:</code\s*>)?\s*</pre\s*>", RegexOptions.IgnoreCase)]
+    // White space is matched in one place only, as part of the text: matched in three, a <pre> that is never closed
+    // and holds a page of spaces took hours.
+    [GeneratedRegex(@"<pre\b[^<>]*>(?:\s*<code\b[^<>]*>)?(?<text>[^<]*)(?:</code\s*>\s*)?</pre\s*>", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex CodeBlock();
 
-    [GeneratedRegex(@"<li\b[^<>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<li\b[^<>]*>", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex ListItem();
 
-    [GeneratedRegex(@"</?(?:p|div|br|ul|ol|li|dl|dt|dd|blockquote|h[1-6]|section|figure|figcaption|hr|pre)\b[^<>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"</?(?:p|div|br|ul|ol|li|dl|dt|dd|blockquote|h[1-6]|section|figure|figcaption|hr|pre)\b[^<>]*>", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex Block();
 
-    [GeneratedRegex(@"\s*\n\s*")]
+    [GeneratedRegex(@"\s*\n\s*", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex LineEnd();
 }

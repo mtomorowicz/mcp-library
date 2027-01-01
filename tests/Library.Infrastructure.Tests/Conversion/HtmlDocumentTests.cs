@@ -101,6 +101,17 @@ public sealed class HtmlDocumentTests
         HtmlDocument.FirstHeading(html).ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("<img alt='src=\"data:' src=\"http://evil.example/x.png\" title='\"'>", "<img alt='src=\"data:' src=\"\" title='\"'>")]
+    [InlineData("<iframe title='src=\"data:' src=\"http://evil.example/f.html\" x='\"'></iframe>", "<iframe title='src=\"data:' src=\"\" x='\"'></iframe>")]
+    [InlineData("<img alt=\"src=x\" src=\"images/fig-1.png\">", "<img alt=\"src=x\" src=\"assets/fig-1.png\">")]
+    [InlineData("<a href=x?src=http://evil.example/>", "<a href=x?src=http://evil.example/>")]
+    [InlineData("<img SRC = 'http://evil.example/x.png' data-src=\"http://evil.example/y.png\">", "<img SRC = '' data-src=\"http://evil.example/y.png\">")]
+    public void A_source_is_read_attribute_by_attribute(string html, string expected)
+    {
+        HtmlDocument.OwnSources(html, source => source == "images/fig-1.png" ? "assets/fig-1.png" : null).ShouldBe(expected);
+    }
+
     [Fact]
     public void A_page_of_headings_that_are_never_closed_is_read_in_little_time()
     {
