@@ -38,20 +38,47 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
             return false;
         }
 
-        if (SameTitle(Title, other.Title))
+        if (authors != true)
         {
-            return authors == true;
+            return false;
         }
 
-        // Two different subtitles are two books: "A PlusCal User's Manual: C-Syntax" and "…: P-Syntax".
-        return authors == true && (HasSubtitle(Title) != HasSubtitle(other.Title)) && SameTitle(MainTitle(Title), MainTitle(other.Title));
+        if (SameTitle(Title, other.Title))
+        {
+            return true;
+        }
+
+        var (main, subtitle) = Parts(Title);
+        var (otherMain, otherSubtitle) = Parts(other.Title);
+        if ((subtitle is null && otherSubtitle is null) || !SameTitle(main, otherMain))
+        {
+            return false;
+        }
+
+        // One copy carries the subtitle and the other does not, or carries more of it ("The Hard Parts" and "The Hard
+        // Parts: Modern Trade-Off Analyses"). Two subtitles that each say something the other does not are two books:
+        // "A PlusCal User's Manual: C-Syntax" and "…: P-Syntax".
+        if (subtitle is null || otherSubtitle is null)
+        {
+            return true;
+        }
+
+        var (words, otherWords) = (SubtitleWords(subtitle), SubtitleWords(otherSubtitle));
+        return words.IsSubsetOf(otherWords) || otherWords.IsSubsetOf(words);
     }
 
-    private static bool HasSubtitle(string title) => MainTitle(title).Length < title.Trim().Length;
+    private static (string Main, string? Subtitle) Parts(string title)
+    {
+        var main = MainTitle(title);
+        return main.Length < title.Trim().Length ? (main, title.Trim()[main.Length..]) : (main, null);
+    }
+
+    private static HashSet<string> SubtitleWords(string subtitle) =>
+        Canonical(Normalise(subtitle)).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => !Fillers.Contains(word)).ToHashSet(StringComparer.Ordinal);
 
     private static bool SameTitle(string a, string b)
     {
-        var (first, second) = (Normalise(a), Normalise(b));
+        var (first, second) = (Canonical(Normalise(a)), Canonical(Normalise(b)));
 
         // Nothing left to compare (a title of punctuation only) is not a match: two empty strings are "identical".
         if (first.Length == 0 || second.Length == 0 || !Numbers(first).SequenceEqual(Numbers(second), StringComparer.Ordinal))
@@ -68,9 +95,9 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
 
     /// <summary>
     /// The similarity of two whole titles rewards a shared beginning: "Programming Rust" and "Programming Ruby" score
-    /// 0.95. So the words only one title has are compared one to one. A long word may be spelled a little differently
-    /// ("Colour", "Developers"); a short one may not ("Rust" and "Ruby", "C-Syntax" and "P-Syntax"), and a word
-    /// without a partner must be a filler.
+    /// 0.95. So the words only one title has are compared one to one. A long word may differ in one letter
+    /// ("Colour", "Developers"), not in more ("Angular" and "AngularJS", "Statistics" and "Statistical"); a short one
+    /// may not differ ("Rust" and "Ruby", "C-Syntax" and "P-Syntax"), and a word without a partner must be a filler.
     /// </summary>
     private static bool SameWords(string first, string second)
     {
@@ -80,8 +107,32 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
         left.RemoveAll(word => Fillers.Contains(word) || IsNumber(word));
         right.RemoveAll(word => Fillers.Contains(word) || IsNumber(word));
         return left.Count == right.Count
-            && left.Zip(right).All(pair => Math.Min(pair.First.Length, pair.Second.Length) >= 5 && JaroWinkler.Similarity(pair.First, pair.Second) >= TitleThreshold);
+            && left.Zip(right).All(pair => Math.Min(pair.First.Length, pair.Second.Length) >= 5 && OneLetterApart(pair.First, pair.Second));
     }
+
+    private static bool OneLetterApart(string a, string b)
+    {
+        var (shorter, longer) = a.Length <= b.Length ? (a, b) : (b, a);
+        if (longer.Length - shorter.Length > 1)
+        {
+            return false;
+        }
+
+        var start = 0;
+        while (start < shorter.Length && shorter[start] == longer[start])
+        {
+            start++;
+        }
+
+        // Past the first difference the rest must agree: one letter more in the longer word, or one letter changed.
+        var skip = longer.Length > shorter.Length ? 0 : 1;
+        return start == shorter.Length || shorter.AsSpan(start + skip).SequenceEqual(longer.AsSpan(start + 1));
+    }
+
+    /// <summary>A number reads the same however it is written: "4th", "Fourth" and "4" are "4".</summary>
+    private static string Canonical(string normalised) =>
+        string.Join(' ', normalised.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word =>
+            Ordinal().Match(word) is { Success: true } ordinal ? ordinal.Groups["digits"].Value : NumberWords.GetValueOrDefault(word, word)));
 
     /// <summary>The numbers a title carries, as digits: "12", "2nd", "second", "II" and "two" all count.</summary>
     private static IEnumerable<string> Numbers(string normalised)
@@ -113,6 +164,9 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
     [GeneratedRegex(@"^\d+")]
     private static partial Regex Digits();
 
+    [GeneratedRegex(@"^0*(?<digits>\d+)(?:st|nd|rd|th)?$")]
+    private static partial Regex Ordinal();
+
     private static string MainTitle(string title)
     {
         var main = title.Split(':', 2)[0].Trim();
@@ -124,7 +178,7 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
         string.Join(' ', Normalise(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 1 || !char.IsLetter(w[0])).Order(StringComparer.Ordinal));
 
     /// <summary>
-    /// Lower-case letters and digits with single spaces, accented Latin folded to ASCII, a plus or hash kept behind a letter; subtitles after a colon and
+    /// Lower-case letters and digits with single spaces, accented Latin folded to ASCII, a plus or hash kept behind a name of one or two letters; subtitles after a colon and
     /// edition markers are kept, because they do differ between editions. Letters of other scripts stay as they are:
     /// dropping them made every Cyrillic, Greek or CJK title the same empty string.
     /// </summary>
@@ -132,19 +186,35 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
     {
         var folded = AsciiFold.Fold(text);
         var sb = new StringBuilder(folded.Length);
-        var space = true;
+        var word = 0;
+        var sign = false;
         foreach (var c in folded)
         {
-            // The sign of a language name stays with it: "C", "C++" and "C#" are three subjects, and so are "TLA" and "TLA+".
-            if (char.IsLetterOrDigit(c) || (c is '+' or '#' && !space))
+            // The sign of a language named by a letter or two stays with it: "C", "C++" and "C#" are three subjects.
+            // Behind a longer name it is spelling: "TLA+", "TLA +" and "TLA" are one.
+            if (char.IsLetterOrDigit(c) && !sign)
             {
                 sb.Append(char.ToLowerInvariant(c));
-                space = false;
+                word++;
             }
-            else if (!space)
+            else if (c is '+' or '#' && word is 1 or 2)
             {
-                sb.Append(' ');
-                space = true;
+                sb.Append(c);
+                sign = true;
+            }
+            else
+            {
+                if (word > 0)
+                {
+                    sb.Append(' ');
+                }
+
+                (word, sign) = (0, false);
+                if (char.IsLetterOrDigit(c))
+                {
+                    sb.Append(char.ToLowerInvariant(c));
+                    word = 1;
+                }
             }
         }
 

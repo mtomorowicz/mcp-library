@@ -110,7 +110,7 @@ public sealed class LibraryToolsTests(McpServerFixture server)
     [Fact]
     public async Task Search_reads_code_in_a_query_as_code_and_says_when_exact_words_cannot_help()
     {
-        // Neither the minus nor the quote marks of code are search operators here.
+        // A minus between two words is arithmetic, not "without the next word".
         var arithmetic = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = "Alice - rabbit", ["mode"] = "lexical" });
         arithmetic.IsError.ShouldNotBe(true);
         arithmetic.StructuredContent!.Value.GetProperty("hits").GetArrayLength().ShouldBeGreaterThan(0);

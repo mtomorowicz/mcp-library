@@ -11,22 +11,40 @@ public sealed class LexicalQueryTests
     [InlineData("zebra-striped horse", "zebra-striped horse")]
     [InlineData("leads-to property", "leads-to property")]
     // A minus that is arithmetic, an arrow or part of a flag's spelling is not an exclusion.
-    [InlineData("x' = x - 1 primed variable", "1 primed variable")]
+    [InlineData("x' = x - 1 primed variable", "primed variable")]
     [InlineData("docker run --rm -d image", "docker run rm image")]
-    [InlineData("git commit -m message -C", "git commit message C")]
+    [InlineData("git commit -m message -C", "git commit message")]
     [InlineData("a -> b mapping", "mapping")]
     // Only exclusions: the words themselves are meant.
     [InlineData("-deadlock", "deadlock")]
     [InlineData("-deadlock -workers", "deadlock workers")]
-    [InlineData("TLC \"-deadlock\" option", "TLC \"-deadlock\" option")]
-    [InlineData("\"TLC -deadlock\" option", "\"TLC -deadlock\" option")]
+    [InlineData("TLC \"-deadlock\" option", "TLC \"deadlock\" option")]
+    [InlineData("\"TLC -deadlock\" option", "\"TLC deadlock\" option")]
     // One letter inside punctuation, or in lower case, is a variable; a capital or a digit is a name.
     [InlineData("what does []<>P mean", "what does mean")]
     [InlineData("WF_vars(Next) and <<a, b>>", "WF_vars(Next) and")]
     [InlineData("C programming", "C programming")]
-    [InlineData("is C# like F#?", "is C# like F#?")]
+    [InlineData("is C# like F#?", "is C# like F#")]
+    [InlineData("c# generics and c++ templates", "c# generics and c++ templates")]
+    [InlineData("Python 3.5 on .NET 4.8", "Python 3.5 on .NET 4.8")]
+    [InlineData("猫 と 犬", "猫 と 犬")]
     [InlineData("Python 3 and plan B", "Python 3 and plan B")]
     [InlineData("□◇P ⇒ Spec", "Spec")]
+    [InlineData("P(x) holds", "holds")]
+    [InlineData("tuple <<a,b>> syntax", "tuple syntax")]
+    [InlineData("the \"[]<>P\" formula", "the formula")]
+    // A minus behind a bracket or another sign would be read as an exclusion too.
+    [InlineData("TLC option (-deadlock)", "TLC option ( deadlock)")]
+    [InlineData("Len(s)-1 queue", "Len( ) queue")]
+    [InlineData("count(items)-offset pagination", "count(items) offset pagination")]
+    [InlineData("abs(-x) magnitude", "abs( ) magnitude")]
+    [InlineData("e-mail and x-ray", "mail and ray")]
+    // The order stays, and an excluded phrase stays one.
+    [InlineData("zebra -\"painted overnight\"", "zebra -\"painted overnight\"")]
+    [InlineData("zebra -stripes OR horse", "zebra -stripes OR horse")]
+    [InlineData("-stripes zebra", "-stripes zebra")]
+    [InlineData("print(\"hello world\") call", "print( \"hello world\" call")]
+    [InlineData("an \"unclosed quote", "an unclosed quote")]
     public void Keeps_the_words_and_drops_what_would_be_misread(string query, string expected)
     {
         LexicalQuery.Prepare(query).ShouldBe(expected);
@@ -37,6 +55,9 @@ public sealed class LexicalQueryTests
     [InlineData("x' = x + y")]
     [InlineData("/\\ \\/ ~> |->")]
     [InlineData("<<a, b>>")]
+    [InlineData("<<a,b>>")]
+    [InlineData("P(x)")]
+    [InlineData("\"[]<>P\"")]
     [InlineData("- -- ->")]
     [InlineData("   ")]
     public void A_query_without_a_word_has_nothing_to_look_up(string query)
@@ -50,6 +71,19 @@ public sealed class LexicalQueryTests
         var query = string.Join(' ', Enumerable.Range(1, 500).Select(i => $"word{i}"));
 
         LexicalQuery.Prepare(query)!.Split(' ').ShouldBe(Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"word{i}"));
+    }
+
+    [Fact]
+    public void Words_are_counted_the_way_the_database_counts_them()
+    {
+        // Forty tokens of a hundred words each were one query of four thousand terms.
+        var row = string.Join(',', Enumerable.Range(1, 100).Select(i => $"w{i}"));
+        var prepared = LexicalQuery.Prepare(string.Join(' ', Enumerable.Repeat(row, 40)))!;
+
+        prepared.ShouldBe(string.Join(',', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")));
+        LexicalQuery.Prepare("\"" + string.Join(' ', Enumerable.Range(1, 60).Select(i => $"w{i}")) + "\" tail")
+            .ShouldBe("\"" + string.Join(' ', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")) + "\"");
+        LexicalQuery.Prepare(new string('a', 5000) + " word").ShouldBe("word");
     }
 
     [Theory]

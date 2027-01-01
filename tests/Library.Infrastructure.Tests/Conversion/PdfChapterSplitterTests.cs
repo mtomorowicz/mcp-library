@@ -583,26 +583,135 @@ public sealed class PdfChapterSplitterTests
         chapter.Markdown.ShouldContain("\nINIT Init\n");
     }
 
+    [Fact]
+    public void A_contents_list_of_numbers_and_titles_directly_in_front_of_the_first_chapter_does_not_take_it()
+    {
+        const string markdown = """
+            ## Contents
+
+            ## 1
+
+            ## A Little Simple Maths
+
+            ## 2
+
+            ## Specifying a Clock
+
+            ## 1
+
+            ## A Little Simple Maths
+
+            Logic it is.
+
+            ## 1.1 Propositional Logic
+
+            More logic.
+
+            ## 2
+
+            ## Specifying a Clock
+
+            A clock, then.
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "1 A Little Simple Maths"), (2, "2 Specifying a Clock")]);
+        chapters[1].Markdown.ShouldContain("Logic it is.");
+        chapters[0].Markdown.ShouldNotContain("Logic it is.");
+    }
+
+    [Theory]
+    [InlineData("## 1 Basics\n\nText.\n\n## Appendices\n\n## Appendix A Installation\n\nText.\n\n## A Note on Versions\n\nText.\n\n## Appendix B Tools\n\nText.\n\n## B Trees Revisited\n\nText.\n",
+        "1 Basics|Appendix A Installation|Appendix B Tools")]
+    [InlineData("## Contents\n\n## Preface\n\nText.\n\n## Appendix\n\n## 1 Basics\n\nText.\n\n## A Brief History\n\nText.\n\n## 2 More\n\nText.\n", "Front matter|1 Basics|2 More")]
+    [InlineData("## 1 Basics\n\nText.\n\n## Appendix\n\n## Installing the Tools\n\nText.\n\n## A Word on Licences\n\nText.\n", "1 Basics|Appendix")]
+    public void A_heading_that_starts_with_the_article_is_not_a_lettered_appendix(string markdown, string titles)
+    {
+        Split(markdown).Select(c => c.Title).ShouldBe(titles.Split('|'));
+    }
+
+    [Theory]
+    [InlineData("1.1 The == and != Operators")]
+    [InlineData("Choosing Between == and is")]
+    [InlineData("Short Variable Declarations with :=")]
+    [InlineData("Sending with <- on a Channel")]
+    [InlineData("Setting DEBUG = True")]
+    [InlineData("The □ Operator")]
+    [InlineData("The ≜ Symbol")]
+    [InlineData("1.1 Why x ∈ S Matters")]
+    [InlineData("2 Assignment: x = y")]
+    [InlineData("local variables")]
+    [InlineData("instance methods")]
+    [InlineData("module system")]
+    [InlineData("constant expressions")]
+    [InlineData("Extract → Transform → Load")]
+    [InlineData("NEXT STEPS")]
+    public void A_title_that_mentions_an_operator_stays_a_heading(string title)
+    {
+        var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {title}\n\nMore.\n\n## 3 Last\n\nEnd.\n")));
+
+        chapter.SelectMany(c => c.Markdown.Split('\n')).ShouldContain(line => line.StartsWith('#') && line.EndsWith(title, StringComparison.Ordinal));
+        chapter.Select(c => c.Ordinal).ShouldBe(title.StartsWith('2') ? [1, 2, 3] : [1, 3]);
+    }
+
+    [Theory]
+    [InlineData("module HourClock")]
+    [InlineData("extends Naturals, Sequences")]
+    [InlineData("variable hr")]
+    [InlineData("local instance Naturals")]
+    [InlineData("HCini ≜ hr ∈ (1 . . 12)")]
+    [InlineData("Mutex ≜")]
+    [InlineData("OneOf (s) ≜ {s[i] : i ∈ domain s}")]
+    [InlineData("TypeInvariant = The type-correctness invariant.")]
+    [InlineData("x[i] := 1 || x[j] := 2")]
+    [InlineData("G.def ::= ident tok(“==”) G.expr")]
+    [InlineData("WFvars ((QCond ∧ MemQWr ) ∨ MemQRd)")]
+    [InlineData("∧ x 0 ∈ 1 . . Len(y)")]
+    [InlineData("(8.8) □◇(¬enabled hAiv ) ∨ □◇hAiv")]
+    [InlineData("INIT Init")]
+    [InlineData("int x = 10;")]
+    public void A_line_with_the_shape_of_a_definition_or_a_formula_is_not_a_heading(string line)
+    {
+        var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {line}\n\nMore.\n"))).Single();
+
+        chapter.Markdown.ShouldContain("\n" + line + "\n");
+        chapter.Markdown.Split('\n').Count(l => l.StartsWith('#')).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData("HCnxt ∆= hr 0 = if hr 6= 12 then hr + 1 else 1", "HCnxt ≜ hr 0 = if hr ≠ 12 then hr + 1 else 1")]
     [InlineData("NoVal ∆= choose v : v ∈/ Val", "NoVal ≜ choose v : v ∉ Val")]
     [InlineData("[i ∈ 1.. N 7→ FALSE]", "[i ∈ 1.. N ↦ FALSE]")]
     [InlineData("x6=y and 16= 2 and a 7→b", "x6=y and 16= 2 and a 7→b")]
+    [InlineData("HC ∆= HCini ∧ ✷[HCnxt]hr and ✷✸hAiv", "HC ≜ HCini ∧ □[HCnxt]hr and □◇hAiv")]
+    [InlineData("The rating was ✷ ✷ ✷ and ✸✸", "The rating was ✷ ✷ ✷ and ✸✸")]
     [InlineData(@"the actual  $\mathrm { T L A ^ { + } }$  specification", @"the actual  $\mathrm { TLA ^ { + } }$  specification")]
     [InlineData(@"such as  $[ h r = 1 ] \rightarrow [ h r = 1 2 ]$ , is a step", @"such as  $[ hr = 1 ] \rightarrow [ hr = 12 ]$ , is a step")]
-    [InlineData(@"$$\forall x \in S , y \in T : F \quad \text { m e a n s } \quad x$$", @"$$\forall x \in S , y \in T : F \quad \text { means } \quad x$$")]
     [InlineData("it costs $5 a b or $6 here", "it costs $5 a b or $6 here")]
+    [InlineData("If you buy 3 at $5 each, 3 x 5 = $15 in total.", "If you buy 3 at $5 each, 3 x 5 = $15 in total.")]
     [InlineData(@"a price of \$5 = x and \$6", @"a price of \$5 = x and \$6")]
+    [InlineData("Set `$a = 1 2 3` and then `$b = 4 5`.", "Set `$a = 1 2 3` and then `$b = 4 5`.")]
+    [InlineData("Run `kill -9 $$` to stop the shell; it costs $$$ a lot.", "Run `kill -9 $$` to stop the shell; it costs $$$ a lot.")]
     public void Clean_puts_back_what_typesetting_took_out_of_a_formula(string line, string expected) =>
         MarkerOutput.Clean([new PagedLine(line, 1)]).Single().Text.ShouldBe(expected);
 
     [Fact]
-    public void Clean_repairs_a_formula_over_several_lines_and_leaves_code_alone()
+    public void Clean_gives_a_displayed_formula_its_delimiters_on_lines_of_their_own_and_leaves_code_alone()
     {
-        var lines = MarkerOutput.ReadLines("$$( x \\in S ) \\equiv\n( h r = 1 2 )$$\n\nafter a b c\n\n```\nx 6= y a b\n```\n");
+        var lines = MarkerOutput.ReadLines(
+            "$$( x \\in S ) \\equiv\n( h r = 1 2 )$$\n\nafter a b c\n\n$$\\forall x \\quad \\text { m e a n s } \\quad y$$\n\n```\nx 6= y a b\n$$ a b $$\n```\n");
 
         var text = string.Join('\n', MarkerOutput.Clean(lines).Select(l => l.Text));
 
-        text.ShouldBe("$$( x \\in S ) \\equiv\n( hr = 12 )$$\n\nafter a b c\n\n```\nx 6= y a b\n```\n");
+        text.ShouldBe("$$\n( x \\in S ) \\equiv\n( hr = 12 )\n$$\n\nafter a b c\n\n$$\n\\forall x \\quad \\text { means } \\quad y\n$$\n\n```\nx 6= y a b\n$$ a b $$\n```\n");
+    }
+
+    [Fact]
+    public void Two_dollar_signs_that_open_no_formula_change_nothing_after_them()
+    {
+        var lines = MarkerOutput.ReadLines("Run `kill -9 $$` to stop the shell itself.\n\n$$$ is what it costs\nThe nodes A B C D form a ring and the bits 1 0 1 1 are sent.\n\nPlan B 2 is the x y plane.\n");
+
+        MarkerOutput.Clean(lines).Select(l => l.Text).ShouldBe(lines.Select(l => l.Text));
     }
 }

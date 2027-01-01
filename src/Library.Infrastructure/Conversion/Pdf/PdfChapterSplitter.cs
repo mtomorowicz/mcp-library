@@ -259,8 +259,9 @@ public static partial class PdfChapterSplitter
         var appendices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var inBackMatter = false;
         char? nextLetter = null;
-        foreach (var heading in headings)
+        for (var index = 0; index < headings.Count; index++)
         {
+            var heading = headings[index];
             var title = heading.Title;
             if (Subsection().IsMatch(title))
             {
@@ -289,6 +290,7 @@ public static partial class PdfChapterSplitter
                 {
                     starts.Add(new Start(heading, number, null, true));
                     last = number.Value;
+                    nextLetter = null;
                 }
 
                 continue;
@@ -297,6 +299,8 @@ public static partial class PdfChapterSplitter
             var appendix = Appendix().Match(title);
             if (appendix.Success)
             {
+                // The book writes "Appendix A"; a heading "A Note on Versions" in it is a heading.
+                nextLetter = null;
                 if (appendices.Add(appendix.Groups["letter"].Value) && !inBackMatter)
                 {
                     starts.Add(new Start(heading, null, appendix.Groups["letter"].Value, false));
@@ -315,7 +319,7 @@ public static partial class PdfChapterSplitter
                 }
 
                 starts.Add(new Start(heading, null, null, false, Chapter: false));
-                if (AppendixDivider().IsMatch(title) && nextLetter is null && appendices.Count == 0)
+                if (AppendixDivider().IsMatch(title) && appendices.Count == 0 && LetteredAppendicesFollow(headings, index))
                 {
                     // The references may come before the appendices; what follows this heading is the book again.
                     nextLetter = 'A';
@@ -343,6 +347,18 @@ public static partial class PdfChapterSplitter
         }
 
         return starts;
+    }
+
+    /// <summary>
+    /// "A …" directly under the heading and a "B …" somewhere after it. One of the two alone is a title that happens
+    /// to start with the article ("A Brief History") or a contents entry "Appendix" with the book still to come.
+    /// </summary>
+    private static bool LetteredAppendicesFollow(List<HeadingInfo> headings, int divider)
+    {
+        var next = headings.FindIndex(divider + 1, h => !Subsection().IsMatch(h.Title));
+        return next >= 0
+            && LetteredAppendix().Match(headings[next].Title) is { Success: true } first && first.Groups["letter"].Value == "A"
+            && headings.Skip(next + 1).Any(h => LetteredAppendix().Match(h.Title) is { Success: true } second && second.Groups["letter"].Value == "B");
     }
 
     private static bool ClosesChapter(List<HeadingInfo> headings, HeadingInfo heading, int lastChapter)
@@ -497,16 +513,21 @@ public static partial class PdfChapterSplitter
             return null;
         }
 
-        // The last pair of such a list has no marker after it, but it has a pair before it.
+        // The last pair of such a list has no marker after it, but it has the pair before it, one number lower. A
+        // marker that counts from the start again after a list is the first chapter behind the contents.
         var before = PreviousContentLine(lines, marker);
         if (before >= 0 && MarkdownSections.HeadingOf(lines[before].Text.Trim()) is not null
-            && PreviousContentLine(lines, before) is >= 0 and var earlier && IsChapterMarker(lines[earlier].Text))
+            && PreviousContentLine(lines, before) is >= 0 and var earlier && IsChapterMarker(lines[earlier].Text)
+            && !(MarkerNumber(lines[earlier].Text) >= MarkerNumber(lines[marker].Text)))
         {
             return null;
         }
 
         return (titleLine, title);
     }
+
+    private static int? MarkerNumber(string line) =>
+        int.TryParse(Digits().Match(line).Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     private static bool IsChapterMarker(string line) =>
         MarkdownSections.HeadingOf(line.Trim()) is { } heading && ChapterMarker().IsMatch(heading.Title);
@@ -633,6 +654,9 @@ public static partial class PdfChapterSplitter
 
     [GeneratedRegex(@"^(?:(?:chapter|appendix)\s+(?:\d{1,3}|[A-Z])|\d{1,3})$", RegexOptions.IgnoreCase)]
     private static partial Regex ChapterMarker();
+
+    [GeneratedRegex(@"\d+")]
+    private static partial Regex Digits();
 
     [GeneratedRegex(@"^(?<letter>[A-Z])\s+\S")]
     private static partial Regex LetteredAppendix();

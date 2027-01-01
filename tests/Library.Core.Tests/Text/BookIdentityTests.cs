@@ -134,6 +134,19 @@ public sealed class BookIdentityTests
     [InlineData("Designing for Developers", "Designing for Developer", true)]
     [InlineData("Search and Retrieval in Practice", "Search & Retrieval in Practice", true)]
     [InlineData("Principles of Colour", "Principles of Color", true)]
+    [InlineData("Pro Angular", "Pro AngularJS", false)]
+    [InlineData("Introduction to Algorithms", "Introduction to Algorithmics", false)]
+    [InlineData("Statistics for Machine Learning", "Statistical Machine Learning", false)]
+    [InlineData("C# in Depth, 4th Edition", "C# in Depth, Fourth Edition", true)]
+    [InlineData("Practical TLA+", "Practical TLA +", true)]
+    [InlineData("Practical TLA+", "Practical TLA", true)]
+    [InlineData("Specifying Systems: The TLA+ Language and Tools", "Specifying Systems: The TLA Language and Tools", true)]
+    // One copy carries more of the subtitle than the other.
+    [InlineData("Software Architecture: The Hard Parts", "Software Architecture: The Hard Parts: Modern Trade-Off Analyses for Distributed Architectures", true)]
+    [InlineData("Reinforcement Learning: An Introduction", "Reinforcement Learning: An Introduction (Adaptive Computation and Machine Learning)", true)]
+    [InlineData("Kubernetes: Up and Running", "Kubernetes: Up & Running: Dive into the Future of Infrastructure", true)]
+    [InlineData("Kubernetes: Up and Running", "Kubernetes: Patterns", false)]
+    [InlineData("The Art of Programming: Volume 1", "The Art of Programming: Volume 2", false)]
     public void Two_titles_are_one_book_only_when_their_words_are(string first, string second, bool same)
     {
         BookIdentity.From(first, ["A. Writer"], null).IsSameBookAs(BookIdentity.From(second, ["A. Writer"], null)).ShouldBe(same);
@@ -144,6 +157,6 @@ public sealed class BookIdentityTests
     public void Normalisation_drops_accents_punctuation_and_case()
     {
         BookIdentity.Normalise("  Déjà-Vu: The  Book! ").ShouldBe("deja vu the book");
-        BookIdentity.Normalise("C++ & C#: TLA+ + more #1").ShouldBe("c++ c# tla+ more 1");
+        BookIdentity.Normalise("C++ & C#: TLA+ + more #1").ShouldBe("c++ c# tla more 1");
     }
 }

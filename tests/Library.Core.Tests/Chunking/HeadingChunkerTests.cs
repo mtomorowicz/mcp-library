@@ -217,4 +217,42 @@ public sealed class HeadingChunkerTests
         chunks.Count.ShouldBe(2);
         chunks[1].HeadingPath.ShouldBe("Book › Chapter › Long");
     }
+
+    [Fact]
+    public void A_formula_whose_rows_start_with_a_sign_is_one_block_and_every_piece_of_a_long_one_is_a_formula()
+    {
+        var rows = Enumerable.Range(1, 400).Select(i => $"{(i % 2 == 0 ? "+" : "-")} x_{{{i}}} \\mathit{{step}}_{{{i}}} \\land y_{{{i}}}' = y_{{{i}}} \\\\");
+        var markdown = "# Maths\n\nA long derivation.\n\n$$\n" + string.Join("\n", rows) + "\n$$\n\nAnd after it.\n";
+
+        MarkdownSections.Blocks("before\n\n$$\n+ a\n\n- b\n$$\nafter").ShouldBe(["before", "$$\n+ a\n\n- b\n$$", "after"]);
+        var chunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Maths", markdown));
+
+        chunks.Count.ShouldBeGreaterThan(2);
+        chunks.ShouldAllBe(c => c.Tokens <= Options.MaxTokens);
+        foreach (var chunk in chunks.Where(c => c.Content.Contains("x_{", StringComparison.Ordinal)))
+        {
+            chunk.Content.Split("$$").Length.ShouldBe(3);
+            var formula = chunk.Content.Split("$$")[1].Trim('\n');
+            formula.ShouldNotContain("\n\n");
+            formula.Split('\n').ShouldAllBe(row => row.StartsWith('+') || row.StartsWith('-'));
+        }
+
+        string.Concat(chunks.Select(c => c.Content)).Split("x_{").Length.ShouldBe(401);
+    }
+
+    [Fact]
+    public void A_listing_is_not_cut_at_a_blank_line_inside_a_body_or_in_front_of_a_brace()
+    {
+        var python = Enumerable.Range(1, 120).Select(i => $"def function_{i}(value):\n    result = value + {i}\n\n    print(result)\n    return result");
+        var c = Enumerable.Range(1, 120).Select(i => $"static int\nfunction_{i}(int value)\n{{\n    int result = value + {i};\n    return result;\n}}");
+
+        var pythonChunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Code", "# Code\n\n```python\n" + string.Join("\n", python) + "\n```\n"));
+        var cChunks = Chunker.Chunk("slug", 1, MarkdownSections.Parse("Book", "Code", "# Code\n\n```c\n" + string.Join("\n\n", c) + "\n```\n"));
+
+        pythonChunks.Count.ShouldBeGreaterThan(1);
+        pythonChunks.Select(chunk => chunk.Content.Split('\n')[1]).ShouldAllBe(first => first.StartsWith("def function_"));
+        cChunks.Count.ShouldBeGreaterThan(1);
+        cChunks.Select(chunk => chunk.Content.Split('\n')[1]).ShouldAllBe(first => first == "static int");
+        cChunks.Select(chunk => chunk.Content.Split('\n')[^2]).ShouldAllBe(last => last == "}");
+    }
 }

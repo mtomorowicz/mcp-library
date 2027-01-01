@@ -170,7 +170,7 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
         {
             (head, tail, lines, code) = ([lines[0]], [lines[^1]], lines[1..^1], true);
         }
-        else if (lines.Length > 2 && lines[0].Trim() == "$$" && lines[^1].Trim() == "$$")
+        else if (lines.Length > 2 && MarkdownSections.IsFormulaDelimiter(lines[0]) && MarkdownSections.IsFormulaDelimiter(lines[^1]))
         {
             (head, tail, lines) = ([lines[0]], [lines[^1]], lines[1..^1]);
         }
@@ -218,40 +218,48 @@ public sealed class HeadingChunker(ChunkingOptions options, ITokenCounter tokens
 
     /// <summary>
     /// How many of the lines go into the piece that is full. All of them, unless its second half holds a better
-    /// place: a blank line, or in code a line that starts in the first column, where a new definition begins and
-    /// the indented lines of the one before have ended. A specification cut between a name and its body reads as
-    /// two broken definitions; cut between two definitions it reads as what it is.
+    /// place, in this order: a blank line with a line that starts in the first column after it, where one
+    /// definition has ended and the next begins; in code, such a line without the blank one; any blank line. A
+    /// specification cut between a name and its body reads as two broken definitions; cut between two definitions
+    /// it reads as what it is.
     /// </summary>
     private static int CutPoint(List<(string Text, int Tokens)> lines, int used, string next, bool code)
     {
-        if (string.IsNullOrWhiteSpace(next))
-        {
-            return lines.Count;
-        }
-
-        var opening = code && !char.IsWhiteSpace(next[0]) ? lines.Count : 0;
+        var between = 0;
+        var opening = 0;
+        var blank = 0;
         var before = used;
-        for (var i = lines.Count - 1; i > 0; i--)
+        for (var i = lines.Count; i > 0; i--)
         {
-            before -= lines[i].Tokens;
+            var line = i < lines.Count ? lines[i].Text : next;
+            var previous = lines[i - 1].Text;
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                blank = blank == 0 ? i : blank;
+            }
+            else if (Opens(line))
+            {
+                if (string.IsNullOrWhiteSpace(previous))
+                {
+                    between = i;
+                    break;
+                }
+
+                opening = opening == 0 && code ? i : opening;
+            }
+
+            before -= lines[i - 1].Tokens;
             if (before < used / 2)
             {
                 break;
             }
-
-            if (string.IsNullOrWhiteSpace(lines[i].Text))
-            {
-                return i;
-            }
-
-            if (opening == 0 && code && !char.IsWhiteSpace(lines[i].Text[0]))
-            {
-                opening = i;
-            }
         }
 
-        return opening > 0 ? opening : lines.Count;
+        return between > 0 ? between : opening > 0 ? opening : blank > 0 ? blank : lines.Count;
     }
+
+    /// <summary>A line in the first column that says something: not the brace that opens or closes a body.</summary>
+    private static bool Opens(string line) => !char.IsWhiteSpace(line[0]) && line.Any(char.IsLetterOrDigit);
 
     private Piece MakePiece(string[] path, List<(string Text, int Tokens)> blocks, int pieceTokens, List<(string Text, int Tokens)>? previous)
     {

@@ -100,6 +100,32 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
     }
 
     [Fact]
+    public async Task Lexical_keeps_an_excluded_phrase_whole_and_reads_no_exclusion_into_code()
+    {
+        int[] seeded = [alphaId, betaId];
+
+        var without = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra -\"painted overnight\"", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(without.Lexical, CancellationToken.None)).Single().Content.ShouldContain("Zebra stripes");
+
+        // "(-stripes)" and "f(x)-stripes" ask about the word; read as exclusions they returned everything but it.
+        foreach (var query in new[] { "zebra (-stripes)", "zebra f(x)-stripes" })
+        {
+            var hits = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, query, seeded, SearchMode.Lexical, CancellationToken.None);
+            (await backend.LoadChunksAsync(hits.Lexical, CancellationToken.None))[0].Content.ShouldContain("Zebra stripes", customMessage: query);
+        }
+
+        // The digit of an expression is not looked up: every seeded heading path holds a 1.
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "x' = x - 1", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+
+        // Forty rows of a pasted table were thousands of terms: seconds in the database, or an error above its limit.
+        var row = string.Join(',', Enumerable.Range(1, 300).Select(i => $"cell{i}"));
+        var table = string.Join(' ', Enumerable.Repeat(row, 40));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, table, seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task Hybrid_returns_both_lists_from_one_call_and_loads_chunks_in_the_requested_order()
     {
         var target = Embed("search-beta", 1, 0, "Zebra stripes confuse predators.");

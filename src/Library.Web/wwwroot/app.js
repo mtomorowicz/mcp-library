@@ -6,9 +6,10 @@ document.getElementById("components-reconnect-modal")?.addEventListener("compone
 });
 
 // Every address on a page is read from the root (base href), so a link that names only a place on the page, or
-// nothing at all, leads to the Shelf. These two mean this page.
+// nothing at all, leads to the Shelf. These mean this page. On the way down (capture), because Blazor's own click
+// listener on the document was registered first and would have navigated by the time this one ran.
 document.addEventListener("click", event => {
-    const link = event.target instanceof Element ? event.target.closest("a.skip, #components-reconnect-modal a") : null;
+    const link = event.target instanceof Element ? event.target.closest("a.skip, #components-reconnect-modal a, #blazor-error-ui a.reload") : null;
     if (!link) {
         return;
     }
@@ -21,7 +22,7 @@ document.addEventListener("click", event => {
     } else {
         location.reload();
     }
-});
+}, true);
 
 // Uploads. The listeners sit on the document because Blazor replaces the page content without loading this file again.
 const dropZone = event => event.target instanceof Element ? event.target.closest("form[data-upload]") : null;

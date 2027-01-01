@@ -32,31 +32,89 @@ public static partial class MarkerOutput
 
     /// <summary>
     /// Drops what the PDF carried but the book does not (link anchors, per-copy licence watermarks) and puts back
-    /// what typesetting took out of its formulas. Code blocks are left as they are.
+    /// what typesetting took out of its formulas. Code blocks are left as they are. A displayed formula, which
+    /// marker opens with <c>$$</c> at the start of a line and closes with <c>$$</c> at the end of one, gets each of
+    /// the two on a line of its own: that is the form the reader and the chunker know as a formula.
     /// </summary>
     public static List<PagedLine> Clean(IReadOnlyList<PagedLine> lines)
     {
         var result = new List<PagedLine>(lines.Count);
         var fence = default(MarkdownFence);
-        var display = false;
-        foreach (var line in lines)
+        for (var i = 0; i < lines.Count; i++)
         {
-            var text = Anchor().Replace(line.Text, "");
+            var text = Anchor().Replace(lines[i].Text, "");
             if (Watermark().IsMatch(text))
             {
                 continue;
             }
 
-            if (!fence.Read(text) && !fence.IsOpen)
+            if (fence.Read(text) || fence.IsOpen)
             {
-                text = TypesetMaths.Repair(text, ref display);
+                result.Add(new PagedLine(text, lines[i].Page));
+                continue;
             }
 
-            result.Add(new PagedLine(text, line.Page));
+            var close = FormulaEnd(lines, i);
+            if (close < 0)
+            {
+                result.Add(new PagedLine(TypesetMaths.Repair(text), lines[i].Page));
+                continue;
+            }
+
+            result.Add(new PagedLine("$$", lines[i].Page));
+            for (var row = i; row <= close; row++)
+            {
+                var content = lines[row].Text.Trim();
+                content = row == i ? content[2..] : content;
+                content = row == close ? content[..^2] : content;
+                if (!string.IsNullOrWhiteSpace(content))
+                {
+                    result.Add(new PagedLine(TypesetMaths.Tighten(content.Trim()), lines[row].Page));
+                }
+            }
+
+            result.Add(new PagedLine("$$", lines[close].Page));
+            i = close;
         }
 
         return result;
     }
+
+    /// <summary>
+    /// The line that closes the displayed formula opening at this line, or -1. Two dollar signs elsewhere in a line,
+    /// or at its start with no closing pair before the paragraph ends, are prices or a shell variable.
+    /// </summary>
+    private static int FormulaEnd(IReadOnlyList<PagedLine> lines, int open)
+    {
+        var first = lines[open].Text.AsSpan().Trim();
+        if (!first.StartsWith("$$"))
+        {
+            return -1;
+        }
+
+        if (first.Length > 4 && first.EndsWith("$$"))
+        {
+            return first[2..^2].Contains("$$", StringComparison.Ordinal) ? -1 : open;
+        }
+
+        for (var i = open + 1; i < lines.Count && i <= open + MaxFormulaLines; i++)
+        {
+            var line = lines[i].Text.AsSpan().Trim();
+            if (line.IsEmpty || line.StartsWith("$$"))
+            {
+                return line is "$$" && i > open + 1 ? i : -1;
+            }
+
+            if (line.EndsWith("$$"))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private const int MaxFormulaLines = 60;
 
     /// <summary>Image references marker writes next to the Markdown; relative names only.</summary>
     public static IReadOnlySet<string> ImageNames(string markdown) =>
