@@ -2,6 +2,13 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
+## Unreleased
+
+### Fixed
+
+- An EPUB table whose cells hold a line break, a list, a code block or more than one paragraph keeps its content. Such a table was replaced by the word `[TABLE]` and everything in it was lost, to search and to the reader; on a shelf of four books that was 96 tables of 121. A table inside another table still cannot be written, and the conversion log now names the chapter it is in.
+- Every code block of an EPUB is a fenced block. A block the book marks up as `<pre><code>` without a class came out indented, and an indented block could be cut in the middle when the chapter was split into passages. The language of a block is kept when the book names it on the inner element (`<code class="language-python">`) or after another class (`class="sourceCode zig"`), and TLA+, PlusCal, Alloy, Promela, Coq, Lean, Isabelle, OCaml, Prolog, Zig and Nim are languages the converter knows.
+
 ## v0.3.1 (2026-12-22)
 
 **Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds every book again, because the way chapters are cut into passages was corrected; until then the books keep their old passages and search works as before. The conversion fixes below reach a book that is on the shelf only when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again); books that convert well today need nothing.

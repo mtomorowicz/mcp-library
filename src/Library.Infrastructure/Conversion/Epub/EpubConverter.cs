@@ -49,7 +49,7 @@ internal sealed partial class EpubConverter(
                 var html = HtmlDocument.Decode(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false));
                 var folder = Path.GetDirectoryName(document) ?? "";
                 html = HtmlDocument.LocalSourcesOnly(html, source => PathInside(scratch.FullName, Path.Combine(folder, source)) is not null);
-                await File.WriteAllTextAsync(path, HtmlPrePass.Apply(html), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(path, HtmlTables.Flatten(HtmlPrePass.Apply(html)), cancellationToken).ConfigureAwait(false);
             }
 
             var navigation = package.Navigation;
@@ -83,6 +83,10 @@ internal sealed partial class EpubConverter(
                 await File.WriteAllTextAsync(Path.Combine(output, fileName), content, cancellationToken).ConfigureAwait(false);
                 chapters.Add(chapter);
                 Log.ChapterWritten(logger, slug, chapter.Ordinal, chapter.Title, chapter.Tokens);
+                if (markdown.Split(HtmlTables.Lost).Length - 1 is > 0 and var lost)
+                {
+                    Log.TablesLost(logger, slug, chapter.Ordinal, lost);
+                }
             }
 
             var language = package.Metadata.Language;
@@ -180,6 +184,9 @@ internal sealed partial class EpubConverter(
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "{Slug}: chapter {Ordinal} \"{Title}\" written ({Tokens} tokens)")]
         public static partial void ChapterWritten(ILogger logger, string slug, int ordinal, string title, int tokens);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: chapter {Ordinal} has {Count} table(s) that Markdown cannot hold; \"[TABLE]\" stands in their place")]
+        public static partial void TablesLost(ILogger logger, string slug, int ordinal, int count);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Slug}: the EPUB has no usable table of contents; chapters come from the first heading of each document ({Count} found)")]
         public static partial void NoTableOfContents(ILogger logger, string slug, int count);

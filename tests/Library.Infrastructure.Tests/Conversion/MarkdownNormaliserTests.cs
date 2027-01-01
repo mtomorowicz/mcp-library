@@ -19,6 +19,11 @@ public sealed class MarkdownNormaliserTests
     [InlineData("```Python", "```python")]
     [InlineData("``` {.python .numberLines}", "```python")]
     [InlineData("```", "```")]
+    [InlineData("```code", "```")]
+    [InlineData("``` tla", "```tla")]
+    [InlineData("```tlaplus", "```tla")]
+    [InlineData("``` {#listing-3 .programlisting .pluscal}", "```pluscal")]
+    [InlineData("~~~~ language-zig", "~~~~zig")]
     public void Keeps_only_real_languages_on_code_fences(string opener, string expected)
     {
         MarkdownNormaliser.Normalise(opener + "\nx\n```\n").ShouldBe(expected + "\nx\n```\n");
