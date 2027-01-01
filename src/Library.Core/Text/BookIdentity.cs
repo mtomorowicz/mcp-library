@@ -66,7 +66,7 @@ public sealed partial record BookIdentity(string Title, string? FirstAuthor, IRe
         }
 
         words.SymmetricExceptWith(otherWords);
-        return !words.Any(word => word is "edition" or "volume" or "vol" or "part");
+        return !words.Any(word => word is "edition" or "ed" or "edn" or "volume" or "vol" or "part");
     }
 
     private static (string Main, string? Subtitle) Parts(string title)

@@ -152,6 +152,7 @@ public sealed class BookIdentityTests
     [InlineData("Clean Code: A Handbook of Agile Software Craftsmanship", "Clean Code: A Handbook of Agile Software Craftsmanship, Second Edition", false)]
     [InlineData("Structure and Interpretation of Computer Programs", "Structure and Interpretation of Computer Programs: JavaScript Edition", false)]
     [InlineData("The Art of Programming", "The Art of Programming: Volume 2", false)]
+    [InlineData("Clean Code: A Handbook of Agile Software Craftsmanship", "Clean Code: A Handbook of Agile Software Craftsmanship, 2nd ed.", false)]
     // Words that differ where they begin are other words; a slip further in is a slip.
     [InlineData("The Reasoned Schemer", "The Seasoned Schemer", false)]
     [InlineData("Learning Python Programming", "Learning Cython Programming", false)]

@@ -42,6 +42,11 @@ internal sealed partial class EpubConverter(
         try
         {
             package.ExtractTo(scratch.FullName, options.Value.MaxUnpackedMb * 1024L * 1024L);
+            // pandoc writes the title of a link or a picture into the Markdown as it stands, quotes, brackets and
+            // line breaks included, so a title could hold a second picture of its own. The filter drops titles where
+            // pandoc itself has read them; the name of its file is one no book can have put there.
+            var filter = Path.Combine(scratch.FullName, $"mcp-library-{Guid.NewGuid():N}.lua");
+            await File.WriteAllTextAsync(filter, NoTitles, cancellationToken).ConfigureAwait(false);
             var pictures = new BookPictures(output);
             var deadline = new ConversionDeadline(TimeSpan.FromMinutes(options.Value.EpubTimeoutMinutes));
             var documents = package.Spine.Where(d => PathInside(scratch.FullName, d) is { } path && File.Exists(path)).ToList();
@@ -78,7 +83,7 @@ internal sealed partial class EpubConverter(
             string? sample = null;
             foreach (var planned in plan)
             {
-                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, output, pictures, planned, deadline, cancellationToken).ConfigureAwait(false);
+                var markdown = await RenderChapterAsync(pandoc, scratch.FullName, filter, output, pictures, planned, deadline, cancellationToken).ConfigureAwait(false);
                 sample ??= planned.SkipIndex ? null : markdown;
                 var fileName = ChapterFiles.NameFor(planned.Ordinal, planned.Title);
                 var chapter = new ConvertedChapter(planned.Ordinal, planned.Title, fileName, tokens.Count(markdown), planned.SkipIndex, SourcePages: null);
@@ -135,7 +140,7 @@ internal sealed partial class EpubConverter(
         }
     }
 
-    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string bookDirectory, BookPictures pictures, PlannedChapter planned, ConversionDeadline deadline, CancellationToken cancellationToken)
+    private async Task<string> RenderChapterAsync(string pandoc, string scratch, string filter, string bookDirectory, BookPictures pictures, PlannedChapter planned, ConversionDeadline deadline, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
         foreach (var document in planned.Documents)
@@ -146,7 +151,7 @@ internal sealed partial class EpubConverter(
                 continue;
             }
 
-            var result = await runner.RunAsync(pandoc, PandocArguments(path), bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
+            var result = await runner.RunAsync(pandoc, PandocArguments(path, filter), bookDirectory, TimeSpan.FromMinutes(options.Value.ToolTimeoutMinutes), cancellationToken).ConfigureAwait(false);
             result.EnsureSuccess();
             parts.Add(pictures.Settle(result.StandardOutput));
             deadline.Check();
@@ -157,7 +162,10 @@ internal sealed partial class EpubConverter(
     }
 
     // --sandbox: pandoc reads the page and nothing else, whatever the page names: no address, no other file.
-    internal static string[] PandocArguments(string path) => ["--sandbox", "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
+    internal static string[] PandocArguments(string path, string filter) =>
+        ["--sandbox", "--lua-filter", filter, "--from", "html", "--to", "gfm-raw_html", "--wrap=none", path];
+
+    internal const string NoTitles = "function Image(el) el.title = \"\" return el end\nfunction Link(el) el.title = \"\" return el end\n";
 
     // The file a page names as a picture, when it is a file of the unpacked book.
     internal static string? PictureFile(string scratch, string folder, string source) =>

@@ -235,6 +235,34 @@ public sealed class EpubConverterTests : IDisposable
     }
 
     [ConverterFact("pandoc")]
+    public async Task A_title_cannot_carry_a_picture_of_its_own_and_a_struck_out_tilde_opens_no_code_block()
+    {
+        var page = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>The Chapter</h1>" +
+            "<p><a href=\"#\" title=\"`\">t</a> <a href=\"#\" title='\") ![e](http://evil.example/p.png \"`'>u</a> " +
+            "<img src=\"x.png\" alt=\"a\" title='\") ![e](http://evil.example/q.png \"one&#10;two'/> " +
+            "<a href=\"#\" title='\") &lt;img src=http://evil.example/r.png&gt; (\"'>v</a></p>" +
+            "<ul><li><del>~/.config/old</del> is gone</li></ul><blockquote><p><del>~5 minutes</del> ten minutes</p></blockquote>" +
+            "<h2>Two</h2><p>After <img alt=\"dot\" src=\"data:image/gif;base64,R0lGODlhAQABAAAAACw=\" title=\"run `make`\"/>.</p></body></html>";
+        var source = OnePageEpub("titles.epub", "Titles", page);
+
+        var result = await Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None);
+
+        var chapter = await File.ReadAllTextAsync(Path.Combine(result.Directory, result.Manifest.Chapters.Single().RelativePath));
+        chapter.ShouldNotContain("evil.example");
+        chapter.ShouldNotContain("base64");
+        chapter.ShouldContain("/.config/old~~ is gone");
+        chapter.ShouldContain("ten minutes");
+        chapter.ShouldContain("\n## Two\n");
+        chapter.ShouldContain("After ![dot](assets/");
+        var fence = default(Library.Core.Chunking.MarkdownFence);
+        foreach (var line in chapter.Split('\n'))
+        {
+            fence.Read(line);
+            fence.IsOpen.ShouldBeFalse(line);
+        }
+    }
+
+    [ConverterFact("pandoc")]
     public async Task A_book_that_takes_longer_than_its_time_fails_and_leaves_no_folder()
     {
         var source = OnePageEpub("slow.epub", "Slow", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>One</h1><p>x</p></body></html>");

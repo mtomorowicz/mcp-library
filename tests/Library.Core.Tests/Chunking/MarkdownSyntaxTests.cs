@@ -61,6 +61,9 @@ public sealed class MarkdownSyntaxTests
     [InlineData("- text ```", false)]
     [InlineData("1.```", false)]
     [InlineData("--- ```", false)]
+    [InlineData("- ~~~/.config/old~~ is gone", false)]
+    [InlineData("> ~~~5 minutes~~ ten minutes", false)]
+    [InlineData("~~~ text", true)]
     [InlineData("``", false)]
     [InlineData("```inline``` code", false)]
     [InlineData("text ```", false)]
@@ -85,6 +88,23 @@ public sealed class MarkdownSyntaxTests
         }
 
         code.ShouldBe(codeLines);
+        fence.IsOpen.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_block_in_a_quotation_that_nothing_closes_ends_with_the_quotation()
+    {
+        var fence = default(MarkdownFence);
+        var code = new List<string>();
+        foreach (var line in new[] { "> ```", "> code", ">", "> more", "", "Prose after the quotation.", "", "```", "next", "```" })
+        {
+            if (!fence.Read(line) && fence.IsOpen)
+            {
+                code.Add(line);
+            }
+        }
+
+        code.ShouldBe(["> code", ">", "> more", "", "next"]);
         fence.IsOpen.ShouldBeFalse();
     }
 

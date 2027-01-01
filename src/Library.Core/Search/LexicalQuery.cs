@@ -19,6 +19,9 @@ public static class LexicalQuery
 
     private const int MaxWordLength = 200;
 
+    // Forty words of two hundred letters; whatever a query holds beyond that was never going to be looked up.
+    private const int MaxLength = 8000;
+
     private static readonly char[] SentenceEnd = ['?', '.', ',', ':', ';', '!'];
 
     // Signs a word may hold inside it: "k-means", "A/B", "don't", "C++17", "a_b", "x@y.z".
@@ -32,6 +35,7 @@ public static class LexicalQuery
     /// <returns>The text to parse with the websearch syntax, or null when the query has no word to look up.</returns>
     public static string? Prepare(string query)
     {
+        query = query.Length > MaxLength ? query[..MaxLength] : query;
         var code = LooksLikeCode(query);
         var items = new List<(string Text, bool Excluded)>();
         var i = 0;
@@ -61,7 +65,7 @@ public static class LexicalQuery
                 var quoted = query[(open + 1)..close].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 var phrase = quoted.Length == 1
                     ? Clean(quoted[0], code: false)
-                    : string.Join(' ', quoted.Select(word => WithoutLongRuns(word.TrimStart('-'))).Where(word => word.Any(char.IsLetterOrDigit)));
+                    : string.Join(' ', quoted.Select(word => WithoutLongRuns(word).TrimStart('-')).Where(word => word.Any(char.IsLetterOrDigit)));
                 if (phrase.Length > 0)
                 {
                     items.Add(('"' + phrase + '"', excluded));
@@ -140,7 +144,8 @@ public static class LexicalQuery
 
         return false;
 
-        static bool IsOneLetter(string token) => token.Length == 1 && char.IsLetterOrDigit(token[0]) && !IsCaseless(token[0]);
+        // Not the words of one letter: "Plan B - a guide", "R - A Language".
+        static bool IsOneLetter(string token) => token.Length == 1 && char.IsLetterOrDigit(token[0]) && !IsCaseless(token[0]) && token[0] is not ('a' or 'A' or 'I');
     }
 
     /// <summary>The part of a token that full-text search should see; empty when there is none.</summary>
@@ -238,6 +243,7 @@ public static class LexicalQuery
             else if (run.Length > MaxWordLength)
             {
                 whole = false;
+                letters = false;
             }
             else
             {
@@ -248,13 +254,22 @@ public static class LexicalQuery
             i = end;
         }
 
-        if (!whole)
+        if (letters)
         {
-            words.AddRange(parts.Where(part => part.Length > 1 || Stands(part, code)));
+            // "A/B" and "3-1" are words, and "1..N" goes as it is written: its parts are found side by side and
+            // not wherever a 1 stands. Beside notation all of them are arithmetic.
+            if (!code)
+            {
+                words.Add(lead + word);
+            }
         }
-        else if (!(code && letters))
+        else if (whole)
         {
             words.Add(lead + word);
+        }
+        else
+        {
+            words.AddRange(parts.Where(part => part.Length > 1 || Stands(part, code)));
         }
     }
 
@@ -297,25 +312,24 @@ public static class LexicalQuery
             return word;
         }
 
-        var text = new StringBuilder(word);
-        for (var start = 0; start < word.Length; start++)
+        var text = new StringBuilder(word.Length);
+        for (var start = 0; start < word.Length;)
         {
             var end = start;
-            while (end < word.Length && char.IsLetterOrDigit(word[end]))
+            while (end < word.Length && char.IsLetterOrDigit(word[end]) == char.IsLetterOrDigit(word[start]))
             {
                 end++;
             }
 
-            if (end - start > MaxWordLength)
+            if (end - start <= MaxWordLength || !char.IsLetterOrDigit(word[start]))
             {
-                text.Replace(word.Substring(start, end - start), " ", start, end - start);
-                return WithoutLongRuns(text.ToString());
+                text.Append(word, start, end - start);
             }
 
             start = end;
         }
 
-        return word;
+        return text.ToString();
     }
 
     private static bool IsCaseless(char c) => char.IsLetter(c) && !char.IsUpper(c) && !char.IsLower(c);

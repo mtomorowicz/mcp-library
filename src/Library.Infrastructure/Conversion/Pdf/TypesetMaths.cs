@@ -104,24 +104,37 @@ internal static partial class TypesetMaths
             }
         }
 
+        var operators = Operators.Sum(o => Count(title, o));
+        var tokens = title.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // A conjunct, or a line that goes on from the one above: "∧ let n ≜ Len(q) in q′ = Tail(q)", "in ∧ x′ = x + 1".
+        // The keywords are small capitals in print and lower case in the text.
+        if (operators > 0 && (title[0] is '∧' or '∨' || Continuations.Contains(tokens[0], StringComparer.Ordinal)) && tokens.Count(token => token.Any(char.IsLetter)) > 1)
+        {
+            return true;
+        }
+
         // Operators that a title names ("The ∧ and ∨ Operators", "Always (□) and Eventually (◇)") stand among
-        // words of a sentence; a formula has none, and the keywords of TLA+ are capitals.
-        if (title.Split(' ').Any(word => SentenceWords.Contains(word.Trim(',', ':', '(', ')'), StringComparer.Ordinal)))
+        // words of a sentence; a formula has none, and the keywords of TLA+ are capitals. A title may also list
+        // them behind one word ("Logic: ∧, ∨, ¬, ⇒", "¬ Negation"); a formula has something to operate on.
+        var words = tokens.Where(token => token.Any(char.IsLetter)).ToList();
+        if (tokens.Any(word => SentenceWords.Contains(word.Trim(',', ':', '(', ')'), StringComparer.Ordinal)) || (words.Count <= 1 && words.All(IsProse)))
         {
             return false;
         }
 
-        var operators = Operators.Sum(o => Count(title, o));
         return operators >= 2 || (operators == 1 && title[0] is '∧' or '∨' or '¬' or '∀' or '∃' or '□' or '◇');
     }
+
+    private static readonly string[] Continuations = ["in", "let", "if", "then", "else", "unchanged", "choose", "enabled"];
 
     private static readonly string[] SentenceWords =
         ["and", "or", "the", "The", "of", "for", "For", "to", "an", "An", "in", "In", "with", "With", "vs", "is", "are", "on", "On", "by", "from", "From", "as"];
 
-    // A PlusCal statement, as the books print them: "x := x + 1;", "goto l1;", "skip;". Not a sentence that ends
-    // with a semicolon.
+    // A PlusCal statement, as the books print them: "x := x + 1;", "goto l1;", "skip;", "end while;". Not a sentence
+    // that ends with a semicolon: that one starts with a capital.
     private static bool IsStatement(string title) =>
-        title.EndsWith(';') && (!title.Contains(' ', StringComparison.Ordinal) || title.AsSpan().ContainsAny(StatementSigns));
+        title.EndsWith(';') && (!title.Contains(' ', StringComparison.Ordinal) || title.AsSpan().ContainsAny(StatementSigns) || !title.Any(char.IsUpper));
 
     private static readonly System.Buffers.SearchValues<char> StatementSigns = System.Buffers.SearchValues.Create("=:()[]<>+*/\\'\"0123456789");
 

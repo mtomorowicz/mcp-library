@@ -13,9 +13,12 @@ public sealed class EpubConverterGuardsTests : IDisposable
     [Fact]
     public void Pandoc_is_run_so_that_it_reads_the_page_and_nothing_else()
     {
-        var arguments = EpubConverter.PandocArguments("page.xhtml");
+        var arguments = EpubConverter.PandocArguments("page.xhtml", "titles.lua");
 
         arguments[0].ShouldBe("--sandbox");
+        arguments.Skip(1).Take(2).ShouldBe(["--lua-filter", "titles.lua"]);
+        EpubConverter.NoTitles.ShouldContain("function Image(el) el.title = \"\"");
+        EpubConverter.NoTitles.ShouldContain("function Link(el) el.title = \"\"");
         arguments[^1].ShouldBe("page.xhtml");
         arguments.ShouldNotContain(argument => argument.StartsWith("--extract-media", StringComparison.Ordinal));
         arguments.ShouldContain("gfm-raw_html");

@@ -70,7 +70,7 @@ public static partial class HtmlTables
                         outer.Nested = true;
                     }
 
-                    if (table.IsListing(html))
+                    if (table.IsListing(html, tag.Index))
                     {
                         (listings ??= []).Add((table, tag.Index + tag.Length));
                     }
@@ -78,7 +78,7 @@ public static partial class HtmlTables
             }
             else if (open.TryPeek(out var table))
             {
-                table.Cell(closing, closing ? tag.Index : tag.Index + tag.Length);
+                table.Cell(closing, closing ? tag.Index : tag.Index + tag.Length, tag.Value);
             }
         }
 
@@ -103,6 +103,7 @@ public static partial class HtmlTables
         private (int From, int To) first = (-1, -1);
         private (int From, int To) second = (-1, -1);
         private int cells;
+        private string firstTag = "";
 
         public int Start => start;
 
@@ -110,7 +111,7 @@ public static partial class HtmlTables
 
         public (int From, int To) Code { get; private set; }
 
-        public void Cell(bool closing, int at)
+        public void Cell(bool closing, int at, string tag)
         {
             if (!closing)
             {
@@ -118,6 +119,7 @@ public static partial class HtmlTables
                 if (cells == 1)
                 {
                     first = (at, -1);
+                    firstTag = tag;
                 }
                 else if (cells == 2)
                 {
@@ -134,7 +136,9 @@ public static partial class HtmlTables
             }
         }
 
-        public bool IsListing(string html)
+        // Only when the cell that is kept is all the table says: a number beside the code may be a value, and text
+        // may stand in a second row or between the rows.
+        public bool IsListing(string html, int end)
         {
             if (Nested || first.To < 0 || cells is not (1 or 2))
             {
@@ -142,29 +146,79 @@ public static partial class HtmlTables
             }
 
             Code = cells == 1 ? first : second;
-            return Code.To >= 0
-                && html.AsSpan(Code.From, Code.To - Code.From).Contains("<pre", StringComparison.OrdinalIgnoreCase)
-                && (cells == 1 || IsLineNumbers(html.AsSpan(first.From, first.To - first.From)));
+            if (Code.To < 0 || !html.AsSpan(Code.From, Code.To - Code.From).Contains("<pre", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var head = html.AsSpan(contentStart, first.From - contentStart);
+            var caption = CaptionSpan(head);
+            if (!OnlyTags(head[..caption.From]) || !OnlyTags(head[caption.To..]) || !OnlyTags(html.AsSpan(Code.To, end - Code.To)))
+            {
+                return false;
+            }
+
+            return cells == 1
+                || (OnlyTags(html.AsSpan(first.To, second.From - first.To)) && IsLineNumbers(html.AsSpan(first.From, first.To - first.From), Lines(html.AsSpan(Code.From, Code.To - Code.From))));
         }
 
         public string Caption(string html)
         {
             var head = html.AsSpan(contentStart, first.From - contentStart);
-            var caption = head.IndexOf("<caption", StringComparison.OrdinalIgnoreCase);
-            if (caption < 0)
+            var caption = CaptionSpan(head);
+            if (caption.From == caption.To)
             {
                 return "";
             }
 
-            head = head[caption..];
-            var text = head.IndexOf('>') + 1;
-            var close = head.IndexOf("</caption", StringComparison.OrdinalIgnoreCase);
-            return text == 0 || close < text ? "" : $"<p>{head[text..close]}</p>";
+            var inner = head[caption.From..caption.To];
+            inner = inner[(inner.IndexOf('>') + 1)..];
+            return $"<p>{inner[..inner.LastIndexOf("</caption", StringComparison.OrdinalIgnoreCase)]}</p>";
         }
 
-        private static bool IsLineNumbers(ReadOnlySpan<char> cell)
+        // The caption element in what stands in front of the first cell, end tag included; empty when there is none.
+        private static (int From, int To) CaptionSpan(ReadOnlySpan<char> head)
         {
-            var digits = false;
+            var from = head.IndexOf("<caption", StringComparison.OrdinalIgnoreCase);
+            var close = from < 0 ? -1 : head[from..].IndexOf("</caption", StringComparison.OrdinalIgnoreCase);
+            var end = close < 0 ? -1 : head[(from + close)..].IndexOf('>');
+            return end < 0 || head[from..].IndexOf('>') > close ? (0, 0) : (from, from + close + end + 1);
+        }
+
+        private static bool OnlyTags(ReadOnlySpan<char> html)
+        {
+            var inTag = false;
+            foreach (var c in html)
+            {
+                if (inTag || c == '<')
+                {
+                    inTag = c != '>';
+                }
+                else if (!char.IsWhiteSpace(c))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int Lines(ReadOnlySpan<char> cell)
+        {
+            var pre = cell.IndexOf("<pre", StringComparison.OrdinalIgnoreCase);
+            var text = cell[pre..];
+            text = text[(text.IndexOf('>') + 1)..];
+            var close = text.IndexOf("</pre", StringComparison.OrdinalIgnoreCase);
+            text = (close < 0 ? text : text[..close]).TrimEnd();
+            return text.Count('\n') + 1;
+        }
+
+        // The numbers of the lines and nothing else: marked as such by the class of the cell, or counting up by one,
+        // one for each line of the listing. "5" beside "120" is a table of two values.
+        private bool IsLineNumbers(ReadOnlySpan<char> cell, int lines)
+        {
+            var numbers = new List<int>();
+            var number = -1;
             var inTag = false;
             foreach (var c in cell)
             {
@@ -174,15 +228,33 @@ public static partial class HtmlTables
                 }
                 else if (char.IsAsciiDigit(c))
                 {
-                    digits = true;
+                    number = Math.Min((Math.Max(number, 0) * 10) + (c - '0'), 100_000_000);
+                    continue;
                 }
                 else if (!char.IsWhiteSpace(c))
                 {
                     return false;
                 }
+
+                if (number >= 0)
+                {
+                    numbers.Add(number);
+                    number = -1;
+                }
             }
 
-            return digits;
+            if (number >= 0)
+            {
+                numbers.Add(number);
+            }
+
+            if (numbers.Count == 0)
+            {
+                return false;
+            }
+
+            return firstTag.Contains("lineno", StringComparison.OrdinalIgnoreCase) || firstTag.Contains("gutter", StringComparison.OrdinalIgnoreCase)
+                || (numbers.Count >= 2 && numbers.Count == lines && numbers.Zip(numbers.Skip(1)).All(pair => pair.Second == pair.First + 1));
         }
     }
 

@@ -17,6 +17,13 @@ public struct MarkdownFence
     /// <summary>True when the line opens or closes a block; every other line inside a block is code.</summary>
     public bool Read(string line)
     {
+        // A block opened in a quotation ends with the quotation, closed or not: without this a quoted block that
+        // nothing closes took the rest of the chapter.
+        if (IsOpen && quotes > 0 && !string.IsNullOrWhiteSpace(line) && Quotes(line) < quotes)
+        {
+            length = 0;
+        }
+
         if (!TryParse(line, out var lineMarker, out var lineLength, out var hasInfo, out var at))
         {
             return false;
@@ -97,8 +104,27 @@ public struct MarkdownFence
         var rest = line.AsSpan(end);
         hasInfo = !rest.IsWhiteSpace();
 
-        // "```code```" on one line is inline code, not a block.
-        return marker != '`' || !rest.Contains('`');
+        // "```code```" on one line is inline code, not a block, and "~~~/old~~ is gone" is a struck-out text that
+        // begins with a tilde: pandoc writes both, and neither converter writes a tilde in what follows a fence.
+        return !rest.Contains(marker);
+    }
+
+    private static int Quotes(string line)
+    {
+        var count = 0;
+        foreach (var c in line)
+        {
+            if (c == '>')
+            {
+                count++;
+            }
+            else if (c is not (' ' or '\t'))
+            {
+                break;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>The width of "- ", "* ", "+ ", "1. " or "1) " at this place, or 0.</summary>

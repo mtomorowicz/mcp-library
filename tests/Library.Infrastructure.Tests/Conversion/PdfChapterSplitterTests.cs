@@ -663,6 +663,9 @@ public sealed class PdfChapterSplitterTests
     [InlineData("constants of nature")]
     [InlineData("assume no failures")]
     [InlineData("theorem of Pythagoras")]
+    [InlineData("¬ Negation")]
+    [InlineData("Logic: ∧, ∨, ¬, ⇒")]
+    [InlineData("Operators ∧ ∨ ¬ ⇒ ≡")]
     public void A_title_that_mentions_an_operator_stays_a_heading(string title)
     {
         var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {title}\n\nMore.\n\n## 3 Last\n\nEnd.\n")));
@@ -694,6 +697,10 @@ public sealed class PdfChapterSplitterTests
     [InlineData("UNCHANGED <<x, y>>")]
     [InlineData("ok = TRUE")]
     [InlineData("goto l1;")]
+    [InlineData("end while;")]
+    [InlineData("await ready;")]
+    [InlineData("∧ let n ≜ Len(q) in q′ = Tail(q)")]
+    [InlineData("in ∧ x′ = x + 1 ∧ y′ = y")]
     public void A_line_with_the_shape_of_a_definition_or_a_formula_is_not_a_heading(string line)
     {
         var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines($"## 1 First\n\nText.\n\n## {line}\n\nMore.\n"))).Single();
@@ -746,6 +753,9 @@ public sealed class PdfChapterSplitterTests
     [Fact]
     public void Two_dollar_signs_that_open_no_formula_change_nothing_after_them()
     {
+        var shell = MarkerOutput.ReadLines("$$ is the PID\n```sh\necho $$\n```\n");
+        MarkerOutput.Clean(shell).Select(l => l.Text).ShouldBe(shell.Select(l => l.Text));
+
         var lines = MarkerOutput.ReadLines("Run `kill -9 $$` to stop the shell itself.\n\n$$$ is what it costs\nThe nodes A B C D form a ring and the bits 1 0 1 1 are sent.\n\nPlan B 2 is the x y plane.\n");
 
         MarkerOutput.Clean(lines).Select(l => l.Text).ShouldBe(lines.Select(l => l.Text));

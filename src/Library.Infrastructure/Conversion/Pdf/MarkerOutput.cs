@@ -101,6 +101,11 @@ public static partial class MarkerOutput
 
         for (var i = open + 1; i < lines.Count && i <= open + MaxFormulaLines; i++)
         {
+            if (MarkdownFence.IsFenceLine(lines[i].Text))
+            {
+                return -1;
+            }
+
             var line = lines[i].Text.AsSpan().Trim();
             if (line.IsEmpty || line.StartsWith("$$"))
             {

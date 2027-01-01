@@ -74,12 +74,29 @@ public sealed class HtmlTablesTests
     }
 
     [Theory]
-    [InlineData("<table><tr><td>one cell, no listing</td></tr></table>")]
-    [InlineData("<table><tr><td>call</td><td><pre>f(x)</pre></td></tr></table>")]
-    [InlineData("<table><tr><td>1</td><td><pre>a</pre></td></tr><tr><td>2</td><td><pre>b</pre></td></tr></table>")]
-    [InlineData("<table><tr><td><pre>never closed</td></tr>")]
-    public void A_real_table_with_code_in_it_stays_a_table(string html)
+    [InlineData("<table><tr><td>one cell, no listing</td></tr></table>", "one cell, no listing")]
+    [InlineData("<table><tr><td>call</td><td><pre>f(x)</pre></td></tr></table>", "call")]
+    [InlineData("<table><tr><td>1</td><td><pre>a</pre></td></tr><tr><td>2</td><td><pre>b</pre></td></tr></table>", "<td>2</td>")]
+    [InlineData("<table><tr><td><pre>never closed</td></tr>", "never closed")]
+    [InlineData("<table><tr><td><pre>5</pre></td><td><pre>120</pre></td></tr></table>", "5")]
+    [InlineData("<table><tr><td>404</td><td><pre>Not Found</pre></td></tr></table>", "404")]
+    [InlineData("<table><tr><td>2024</td></tr><tr><td><pre>x = 1</pre></td></tr></table>", "2024")]
+    [InlineData("<table><tr><th>3</th><td><p>Run this:</p><pre>make install</pre></td></tr></table>", "<th>3</th>")]
+    [InlineData("<table><tr><td><pre>a</pre></td></tr><p>Paragraph one.</p><h2>Heading</h2></table>", "Paragraph one.")]
+    [InlineData("<table><tr><td><pre>a</pre></td></tr><caption>Said after the rows</caption></table>", "Said after the rows")]
+    [InlineData("<table>stray<tr><td><pre>a</pre></td></tr></table>", "stray")]
+    [InlineData("<table><tr><td><pre>1\n3</pre></td><td><pre>a\nb</pre></td></tr></table>", "3")]
+    public void A_real_table_with_code_in_it_stays_a_table_and_keeps_what_it_says(string html, string kept)
     {
-        HtmlTables.Flatten(html).ShouldStartWith("<table><tr><td>");
+        var flattened = HtmlTables.Flatten(html);
+
+        flattened.ShouldStartWith("<table>");
+        flattened.ShouldContain(kept);
+    }
+
+    [Fact]
+    public void Line_numbers_without_a_class_are_known_by_counting_the_lines_of_the_listing()
+    {
+        HtmlTables.Flatten("<table><tr><td><pre>7\n8\n9</pre></td><td><pre>a\nb\nc\n</pre></td></tr></table>").ShouldBe("<pre>a\nb\nc\n</pre>");
     }
 }

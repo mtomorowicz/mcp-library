@@ -45,6 +45,8 @@ public sealed class SluggerTests
             Directory.CreateDirectory(Path.Combine(root, "emptied"));
             File.WriteAllText(Path.Combine(root, "emptied", "book.json"), "{}");
             Slugger.Unique(root, "Emptied", "sha-e").ShouldBe("emptied-2");
+            File.WriteAllText(Path.Combine(root, "emptied", "book.json"), "{ \"book\": {} }");
+            Slugger.Unique(root, "Emptied", "sha-e").ShouldBe("emptied-2");
         }
         finally
         {

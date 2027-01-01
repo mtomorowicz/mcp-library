@@ -50,6 +50,9 @@ public sealed class LexicalQueryTests
     [InlineData("the \"x' = x + 1\" action", "the \"x' x 1\" action")]
     [InlineData("zebra -k-means", "zebra -k-means")]
     [InlineData("n - 1 processes", "processes")]
+    [InlineData("Plan B - a guide", "Plan B guide")]
+    [InlineData("R - A Language and Environment", "R A Language and Environment")]
+    [InlineData("a range 1..N of processes", "range 1..N of processes")]
     [InlineData("s[i+1] index of file(s)", "index of file")]
     // The order stays, and an excluded phrase stays one.
     [InlineData("zebra -\"painted overnight\"", "zebra -\"painted overnight\"")]
@@ -96,8 +99,13 @@ public sealed class LexicalQueryTests
 
         prepared.ShouldBe(string.Join(' ', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")));
 
+        // A phrase of thousands of words that are too long is read in one pass; read word by word it ran out of stack.
+        var phrase = "\"" + string.Concat(Enumerable.Repeat(new string('a', 201) + "-", 100_000)) + " tail\"";
+        LexicalQuery.Prepare(phrase + " after")!.Length.ShouldBeLessThan(8100);
+        LexicalQuery.Prepare("\"" + string.Concat(Enumerable.Repeat(new string('a', 201) + "-", 30)) + "short word\"").ShouldBe("\"short word\"");
+
         // A number is a word as well, however long.
-        LexicalQuery.Prepare(string.Join(' ', Enumerable.Repeat(new string('7', 1500), 40)) + " digits").ShouldBe("digits");
+        LexicalQuery.Prepare(string.Join(' ', Enumerable.Repeat(new string('7', 1500), 4)) + " digits").ShouldBe("digits");
         LexicalQuery.Prepare("\"" + string.Join(' ', Enumerable.Range(1, 60).Select(i => $"w{i}")) + "\" tail")
             .ShouldBe("\"" + string.Join(' ', Enumerable.Range(1, LexicalQuery.MaxWords).Select(i => $"w{i}")) + "\"");
         LexicalQuery.Prepare(new string('a', 5000) + " word").ShouldBe("word");
