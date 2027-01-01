@@ -670,7 +670,7 @@ public static partial class PdfChapterSplitter
     [GeneratedRegex(@"^(?:#{1,6}\s+)?(?:this chapter covers|in this chapter|what this chapter covers|chapter objectives|learning objectives|in this chapter,? (?:you|we))\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex ChapterOpening();
 
-    [GeneratedRegex(@"^(?:references|notes|endnotes|bibliography|index|glossary)\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    [GeneratedRegex("^" + ChapterPlanner.BackMatterName + "(?:" + ChapterPlanner.Joined + ChapterPlanner.BackMatterName + ")*[.:]?$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex BackMatter();
 
     [GeneratedRegex(@"^(?:(?:brief\s+|detailed\s+)?contents|table\s+of\s+contents)$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]

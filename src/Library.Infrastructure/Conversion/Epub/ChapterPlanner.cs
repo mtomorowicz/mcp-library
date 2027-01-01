@@ -179,6 +179,23 @@ public static partial class ChapterPlanner
     [GeneratedRegex(@"^\s*(?<chapter>chapter\s+)?(?<num>\d{1,3}|[IVXLCivxlc]{1,7})(?:(?<after>[.:\u2013\u2014-])|(?=\s|$))", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex LeadingNumber();
 
-    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|(?:the\s+)?(?:full\s+)?project\s+gutenberg|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    // What closes a book. The name is the whole title, alone or joined to another ("Notes and References"): a title
+    // that only begins with one is a chapter. "References and Borrowing" and "Index Funds" were left out of the
+    // index, and in a PDF so was every chapter after them.
+    internal const string BackMatterName =
+        @"(?:(?:(?:subject|name|author|general)\s+)?index(?:\s+of\s+\w+)?|(?:(?:selected|annotated)\s+)?bibliography|references(?:\s+(?:and|&)\s+further\s+reading)?|(?:end)?notes|glossary(?:\s+of\s+(?:\w+\s+)?terms)?)";
+
+    internal const string Joined = @"(?:\s+and\s+|\s*[,&]\s*)";
+
+    private const string MatterName =
+        @"(?:cover(?:\s+(?:page|image))?|(?:half[\s-]*)?title\s*page|copyright(?:\s+(?:page|notice|information))?|credits|dedication|(?:(?:brief|detailed)\s+)?contents(?:\s+(?:in\s+detail|at\s+a\s+glance))?|table\s+of\s+contents|"
+        + BackMatterName + @"|acknowledge?ments?|front\s+matter|colophon|eula)";
+
+    // The second half are the titles that go on with a name: "Praise for …", "About the Author", "Copyright © 2024".
+    [GeneratedRegex(
+        "^(?:" + MatterName + "(?:" + Joined + MatterName + ")*[.:]?$"
+        + @"|copyright\s*(?:©|\(c\)|\d{4})|praise\s+for\b|about\s+the\s+(?:authors?|cover|technical)\b|end\s+user\s+licen[cs]e\b|(?:the\s+)?(?:full\s+)?project\s+gutenberg\b|connect\s+with\s+dummies\b|also\s+by\b|other\s+books\s+by\b)",
+        RegexOptions.IgnoreCase,
+        BookText.MatchTimeout)]
     private static partial Regex Skippable();
 }

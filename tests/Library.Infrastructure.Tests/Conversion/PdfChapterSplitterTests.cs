@@ -386,6 +386,19 @@ public sealed class PdfChapterSplitterTests
     }
 
     [Fact]
+    public void A_heading_that_only_begins_like_back_matter_does_not_end_the_book()
+    {
+        const string markdown = "# 1 Saving\n\nText.\n\n## 1.1 Why\n\nText.\n\n# Index Funds\n\nWhat an index fund is.\n\n# 2 Investing\n\nText.\n\n## 2.1 How\n\nText.\n\n"
+            + "# References and Borrowing\n\nBorrowed.\n\n# 3 Lifetimes\n\nText.\n\n## 3.1 Scope\n\nText.\n\n# Index\n\nfund, 3\n";
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Title, c.SkipIndex)).ShouldBe([("1 Saving", false), ("2 Investing", false), ("3 Lifetimes", false), ("Index", true)]);
+        chapters[0].Markdown.ShouldContain("What an index fund is.");
+        chapters[1].Markdown.ShouldContain("Borrowed.");
+    }
+
+    [Fact]
     public void References_closing_every_chapter_stay_inside_their_chapter()
     {
         const string markdown = "# 1 Introduction\n\nIntro.\n\n## 1.1 Scope\n\nScope.\n\n## References\n\n[1] A.\n\n# 2 Methods\n\nMethods.\n\n## 2.1 Data\n\nData.\n\n## References\n\n[2] B.\n\n# 3 Results\n\nResults.\n\n## 3.1 Numbers\n\nNumbers.\n\n## References\n\n[3] C.\n";
