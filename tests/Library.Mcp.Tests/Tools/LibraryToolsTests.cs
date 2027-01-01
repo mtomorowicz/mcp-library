@@ -98,6 +98,46 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         text.ShouldContain(Alice);
     }
 
+    [Fact]
+    public async Task Search_can_be_kept_to_the_books_with_a_tag_and_names_the_tags_in_use_for_one_no_book_has()
+    {
+        await SetTagsAsync("flatland", "maths", "fiction");
+        try
+        {
+            var query = "a long time ago in a great space";
+            var tagged = Structured(await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "Maths", ["topK"] = 6 }));
+            var hits = tagged.GetProperty("hits").EnumerateArray().ToList();
+            // One book is left, so its best passages are not capped at three.
+            hits.Count.ShouldBe(6);
+            hits.ShouldAllBe(h => h.GetProperty("book").GetString() == "flatland");
+
+            var both = Structured(await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "maths", ["books"] = new[] { "flatland", Alice } }));
+            both.GetProperty("hits").EnumerateArray().ShouldAllBe(h => h.GetProperty("book").GetString() == "flatland");
+
+            var neither = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "maths", ["books"] = new[] { Alice } });
+            neither.IsError.ShouldBe(true);
+            Text(neither).ShouldContain("None of the books given carries the tag 'maths'");
+
+            var unknown = await server.Client.CallToolAsync("search_library", new Dictionary<string, object?> { ["query"] = query, ["tag"] = "cooking" });
+            unknown.IsError.ShouldBe(true);
+            Text(unknown).ShouldContain("No book carries the tag 'cooking'; tags in use: fiction, maths");
+        }
+        finally
+        {
+            await SetTagsAsync("flatland");
+        }
+    }
+
+    private async Task SetTagsAsync(string slug, params string[] tags)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(server.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand("UPDATE book SET tags = @tags WHERE slug = @slug", connection);
+        command.Parameters.AddWithValue("tags", tags);
+        command.Parameters.AddWithValue("slug", slug);
+        (await command.ExecuteNonQueryAsync()).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData(LibraryMcpFactory.HashedEmbeddingClient.Outage)]
     [InlineData(LibraryMcpFactory.HashedEmbeddingClient.Hang)]

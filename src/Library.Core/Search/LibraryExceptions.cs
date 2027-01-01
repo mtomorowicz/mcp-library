@@ -14,6 +14,15 @@ public sealed class UnknownBookException(string slug, IReadOnlyList<string> sugg
             : $"Unknown book '{slug}'; closest slugs: {string.Join(", ", suggestions)}";
 }
 
+/// <summary>Thrown for a tag no book carries; the message names the tags in use.</summary>
+public sealed class UnknownTagException(string tag, IReadOnlyList<string> inUse)
+    : Exception(inUse.Count == 0
+        ? $"No book carries the tag '{tag}'; no book has tags yet"
+        : $"No book carries the tag '{tag}'; tags in use: {string.Join(", ", inUse)}")
+{
+    public string Tag { get; } = tag;
+}
+
 public sealed class UnknownChapterException(string slug, int chapter, IReadOnlyList<int> known)
     : Exception(BuildMessage(slug, chapter, known))
 {

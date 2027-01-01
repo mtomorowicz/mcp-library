@@ -29,7 +29,7 @@ public sealed partial class SearchService(
         var search = options.Value;
         var started = Stopwatch.GetTimestamp();
 
-        var bookIds = await ResolveBooksAsync(request.Books, cancellationToken).ConfigureAwait(false);
+        var bookIds = await ResolveBooksAsync(request.Books, request.Tag, cancellationToken).ConfigureAwait(false);
         var embedding = request.Mode == SearchMode.Lexical
             ? ReadOnlyMemory<float>.Empty
             : (await embeddings.EmbedAsync([request.Query], cancellationToken).ConfigureAwait(false))[0];
@@ -37,7 +37,7 @@ public sealed partial class SearchService(
         var candidates = await backend.FindCandidatesAsync(embedding, request.Query, bookIds, request.Mode, cancellationToken).ConfigureAwait(false);
         var fused = Rrf.Fuse([candidates.Dense, candidates.Lexical], search.RrfK, [1.0, request.LexicalWeight ?? search.LexicalWeight]);
         // A search already restricted to one book wants that book's best passages, not a cap.
-        var perBook = request.Books is { Count: 1 } ? 0 : search.MaxHitsPerBook;
+        var perBook = bookIds is { Count: 1 } ? 0 : search.MaxHitsPerBook;
         // The cap needs candidates beyond topK to fill from other books, so the unreranked pool is widened to the rerank size.
         var pool = fused.Take(request.Rerank || perBook > 0 ? Math.Max(request.TopK, search.RerankLimit) : request.TopK).ToList();
         var chunks = await backend.LoadChunksAsync(pool.Select(c => c.Id).ToList(), cancellationToken).ConfigureAwait(false);
@@ -102,20 +102,36 @@ public sealed partial class SearchService(
         return new SearchOutcome(hits, booksMatched, reranked, confidence);
     }
 
-    private async Task<IReadOnlyList<int>?> ResolveBooksAsync(IReadOnlyList<string>? slugs, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<int>?> ResolveBooksAsync(IReadOnlyList<string>? slugs, string? tag, CancellationToken cancellationToken)
     {
-        if (slugs is null || slugs.Count == 0)
+        List<int>? ids = null;
+        if (slugs is { Count: > 0 })
         {
-            return null;
+            ids = new List<int>(slugs.Count);
+            foreach (var slug in slugs)
+            {
+                var id = (await BookLookup.RequireAsync(store, slug, cancellationToken).ConfigureAwait(false)).Id;
+                if (!ids.Contains(id))
+                {
+                    ids.Add(id);
+                }
+            }
         }
 
-        var ids = new List<int>(slugs.Count);
-        foreach (var slug in slugs)
+        if (string.IsNullOrWhiteSpace(tag))
         {
-            ids.Add((await BookLookup.RequireAsync(store, slug, cancellationToken).ConfigureAwait(false)).Id);
+            return ids;
         }
 
-        return ids;
+        var tagged = await store.ListBooksAsync(null, tag, cancellationToken).ConfigureAwait(false);
+        if (tagged.Count == 0)
+        {
+            var inUse = (await store.ListBooksAsync(null, null, cancellationToken).ConfigureAwait(false)).SelectMany(b => b.Tags).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            throw new UnknownTagException(tag.Trim(), inUse);
+        }
+
+        var both = ids is null ? tagged.Select(b => b.Id).ToList() : ids.Where(id => tagged.Any(b => b.Id == id)).ToList();
+        return both.Count > 0 ? both : throw new ArgumentException($"None of the books given carries the tag '{tag.Trim()}'; leave out books or tag", nameof(tag));
     }
 
     private static partial class Log

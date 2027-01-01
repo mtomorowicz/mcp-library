@@ -10,6 +10,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 - A search hit links to its passage in the web UI. Set `WEB_URL` in `.env` to the address people open the web UI at (`http://<server>:8322`) and every hit over MCP carries `url`, so an agent can hand the reader a link that opens the chapter at the passage.
 
+- `search_library` takes `tag`, which keeps a search to the books on one subject, the same tags `list_books` filters by. A tag no book carries is answered with the tags in use.
+
 ### Changed
 
 - The excerpt of a search hit is the part of the passage where the words of the question stand, not its first 1,200 characters. It begins with "…" when it is not the start of the passage.

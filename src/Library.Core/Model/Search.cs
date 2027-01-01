@@ -8,13 +8,15 @@ public enum SearchMode
 }
 
 /// <param name="Rerank">False skips the cross-encoder and returns the fused order; used for evaluation, not by the MCP tool.</param>
+/// <param name="Tag">Only books carrying this subject tag; with <paramref name="Books"/>, the books that are in both.</param>
 public sealed record SearchRequest(
     string Query,
     int TopK = 8,
     IReadOnlyList<string>? Books = null,
     SearchMode Mode = SearchMode.Hybrid,
     bool Rerank = true,
-    double? LexicalWeight = null);
+    double? LexicalWeight = null,
+    string? Tag = null);
 
 public static class SearchConfidence
 {

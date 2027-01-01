@@ -27,6 +27,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         [Description("Number of hits to return, 1 to 20. Default 8.")] int topK = 8,
         [Description("Restrict to these book slugs (from list_books). Omit to search every book.")] string[]? books = null,
         [Description("hybrid (default: dense + lexical, reranked), dense (meaning only) or lexical (exact words only).")] string mode = "hybrid",
+        [Description("Restrict to the books carrying this subject tag (the server instructions list the tags in use). With books, only the books that are in both.")] string? tag = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -52,7 +53,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         SearchOutcome outcome;
         try
         {
-            outcome = await Domain(() => search.SearchWithBooksAsync(new SearchRequest(query, topK, books, parsed), cancellationToken)).ConfigureAwait(false);
+            outcome = await Domain(() => search.SearchWithBooksAsync(new SearchRequest(query, topK, books, parsed, Tag: string.IsNullOrWhiteSpace(tag) ? null : tag), cancellationToken)).ConfigureAwait(false);
         }
         catch (Exception ex) when (parsed != SearchMode.Lexical
             && (ex is HttpRequestException
@@ -121,7 +122,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         {
             return await action().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is UnknownBookException or UnknownChapterException or ArgumentException)
+        catch (Exception ex) when (ex is UnknownBookException or UnknownChapterException or UnknownTagException or ArgumentException)
         {
             throw new McpException(ex.Message, ex);
         }
