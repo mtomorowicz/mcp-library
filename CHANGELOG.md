@@ -2,7 +2,7 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
-## Unreleased
+## v0.3.2 (2027-01-01)
 
 **Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds every book again, because the way long listings and small sections are cut into passages changed; until then the books keep their old passages and search works as before. The conversion fixes below reach a book that is on the shelf only when it is [converted again](https://github.com/mtomorowicz/mcp-library/blob/main/docs/adding-books.md#converting-a-book-again); books that convert well today need nothing.
 
