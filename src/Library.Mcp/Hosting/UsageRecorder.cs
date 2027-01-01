@@ -68,10 +68,29 @@ internal sealed partial class UsageRecorder(IUsageLog log, IHttpContextAccessor 
             clientInfo is { ValueKind: JsonValueKind.Object } ? clientInfo.Value.GetRawText() : "{}", null, null, 0, false, protocolVersion));
     }
 
+    // The log says what was asked, it does not keep it: a request may be megabytes, and every call is a row.
+    private const int MaxRecordedText = 2000;
+
+    private static string Recorded(IEnumerable<KeyValuePair<string, JsonElement>> arguments)
+    {
+        var text = JsonSerializer.Serialize(arguments.ToDictionary(a => a.Key, a => a.Value));
+        if (text.Length <= MaxRecordedText * 4)
+        {
+            return text;
+        }
+
+        text = JsonSerializer.Serialize(arguments.ToDictionary(
+            a => a.Key,
+            a => a.Value.ValueKind == JsonValueKind.String && a.Value.GetString() is { Length: > MaxRecordedText } value
+                ? JsonSerializer.SerializeToElement(string.Concat(value.AsSpan(0, char.IsHighSurrogate(value[MaxRecordedText - 1]) ? MaxRecordedText - 1 : MaxRecordedText), "\u2026"))
+                : a.Value));
+        return text.Length <= MaxRecordedText * 4 ? text : "{\"truncated\":true}";
+    }
+
     private ToolCall Describe(RequestContext<CallToolRequestParams> context, CallToolResult? result, bool threw, DateTimeOffset at, int latencyMs)
     {
         var tool = context.Params?.Name ?? "?";
-        var arguments = context.Params?.Arguments is { } args ? JsonSerializer.Serialize(args) : "{}";
+        var arguments = context.Params?.Arguments is { } args ? Recorded(args) : "{}";
         int? size = result is null ? null : result.StructuredContent?.GetRawText().Length ?? result.Content.OfType<TextContentBlock>().Sum(t => t.Text.Length);
         string? books = null;
         if (tool == "search_library" && result?.StructuredContent is { ValueKind: JsonValueKind.Object } structured
