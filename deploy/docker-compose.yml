@@ -1,7 +1,7 @@
 # Server-side stack. Override files (local workstation, metrics, development) are listed in COMPOSE_FILE in .env.
 # LIBRARY_VERSION picks the application images; a release archive carries its own version here instead of the variable.
 # Host-specific values come from .env: LIBRARY_DATA_ROOT, TEI_MODELS, TEI_GPU (UUID from nvidia-smi -L),
-# BIND_ADDRESS (LAN interface the services listen on), TEI_BIND_ADDRESS (the model servers alone, which take no password)
+# BIND_ADDRESS (LAN interface the services listen on), TEI_BIND_ADDRESS (the model servers, which take no password: loopback in a new .env)
 # and PG_BIND_ADDRESS (loopback unless a workstation needs the database).
 name: mcp-library
 

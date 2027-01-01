@@ -4,6 +4,10 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ## Unreleased
 
+### Changed
+
+- A new install keeps the two model servers on the machine itself: the `.env` that `init` writes has `TEI_BIND_ADDRESS=127.0.0.1`. They take no password and listened on every interface, like the web UI. An existing `.env` is left as it is; add that line to it unless another machine uses ports 8081 and 8082, and [set the LAN address there](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#evaluation-from-a-workstation) for an evaluation run from a workstation.
+
 ### Fixed
 
 - An EPUB can no longer make the converter copy a file from outside the book into the book's pictures, or call an address. v0.3.1 emptied the links it recognised, but a `<base>` element in the page turned an innocent-looking picture name into any file the worker could read or any address, and a deliberately malformed tag was not recognised at all. pandoc now reads the page it is given and nothing else; the book's pictures are copied by the library itself.
