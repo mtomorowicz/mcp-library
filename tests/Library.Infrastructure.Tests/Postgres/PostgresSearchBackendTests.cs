@@ -83,8 +83,18 @@ public sealed class PostgresSearchBackendTests(PostgresFixture postgres) : IAsyn
         var phrase = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\"", seeded, SearchMode.Lexical, CancellationToken.None);
         (await backend.LoadChunksAsync(phrase.Lexical, CancellationToken.None)).Single().Content.ShouldContain("painted overnight");
         (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "\"painted overnight\" nothing", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
-        PostgresSearchBackend.UsesOperators("zebra -stripes").ShouldBeTrue();
-        PostgresSearchBackend.UsesOperators("zebra-striped horse").ShouldBeFalse();
+
+        // A minus that excludes nothing: arithmetic keeps both words, and a lone "-stripes" asks for the word.
+        var minus = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "zebra - stripes", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(minus.Lexical, CancellationToken.None))[0].Content.ShouldContain("Zebra stripes");
+        var flag = await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "-stripes", seeded, SearchMode.Lexical, CancellationToken.None);
+        (await backend.LoadChunksAsync(flag.Lexical, CancellationToken.None)).ShouldAllBe(c => c.Content.Contains("stripes", StringComparison.Ordinal));
+        flag.Lexical.ShouldNotBeEmpty();
+
+        // Operators and single letters are not words: nothing to look up, and no error. A pasted page is cut short.
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "[]<>P /\\ x' = y", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
+        var pasted = string.Join(' ', Enumerable.Range(1, 400).Select(i => $"word{i}")) + " zebra";
+        (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, pasted, seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
 
         (await backend.FindCandidatesAsync(ReadOnlyMemory<float>.Empty, "the", seeded, SearchMode.Lexical, CancellationToken.None)).Lexical.ShouldBeEmpty();
     }

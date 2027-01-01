@@ -23,7 +23,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     [McpServerTool(Name = "search_library", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
     [Description("Search the private book library and get the best-matching passages with their location. For a conceptual question on a subject the library covers (the server instructions list the subjects by group; library://index lists the books) call it before any web search or answer from memory; for current facts, versions and news the web is the right source. Hits are capped at a few per book so several books get a say; booksMatched lists every book that had a candidate, best first, so a follow-up search can be restricted with books. Then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite hits as 'Title, ch. N › heading'.")]
     public async Task<SearchResponse> SearchLibrary(
-        [Description("The question or topic, in natural language. Quoted phrases and -word exclusions are honoured.")] string query,
+        [Description("The question or topic, in natural language; code and notation can be part of it. Quoted phrases and -word exclusions are honoured, so quote a command-line flag that is to be found: \"-deadlock\".")] string query,
         [Description("Number of hits to return, 1 to 20. Default 8.")] int topK = 8,
         [Description("Restrict to these book slugs (from list_books). Omit to search every book.")] string[]? books = null,
         [Description("hybrid (default: dense + lexical, reranked), dense (meaning only) or lexical (exact words only).")] string mode = "hybrid",
@@ -42,6 +42,11 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
         if (!Enum.TryParse<SearchMode>(mode, ignoreCase: true, out var parsed))
         {
             throw new McpException("mode must be hybrid, dense or lexical");
+        }
+
+        if (parsed == SearchMode.Lexical && LexicalQuery.Prepare(query) is null)
+        {
+            throw new McpException("The query has no word to look up: lexical search matches words, not operators or single letters. Name what the notation means in words, or use mode = \"hybrid\", which also searches by meaning.");
         }
 
         SearchOutcome outcome;

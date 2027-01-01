@@ -21,7 +21,7 @@ docker compose run --rm library-ingest reindex --reason chunker
 `search` and [the web UI's Search page](web-ui.md#search) run the same retrieval `search_library` uses:
 
 1. The query is embedded.
-2. One SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work; the query is parsed with the text-search configuration of each language on the shelf and a chunk is matched in its own; chunks matching every term come first, then partial matches).
+2. One SQL round trip returns the 50 nearest chunks by cosine distance (HNSW) and the 50 best full-text matches (`websearch_to_tsquery`, so quotes, `-term` and `OR` work; a minus that is not directly in front of a word of two letters or more is not an exclusion, a query made of exclusions alone searches for those words, tokens that are one letter inside punctuation such as `x'` or `[]<>P` are left out, and only the first 40 words count; the query is parsed with the text-search configuration of each language on the shelf and a chunk is matched in its own; chunks matching every term come first, then partial matches).
 3. The two lists are fused by reciprocal rank fusion.
 4. The top 20 go through the bge-reranker-v2-m3 cross-encoder.
 5. The best `--top` hits come back with an excerpt.

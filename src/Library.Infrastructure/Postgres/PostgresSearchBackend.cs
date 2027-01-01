@@ -1,6 +1,7 @@
 using Dapper;
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Core.Search;
 using Library.Core.Text;
 using Library.Infrastructure.Configuration;
 using Microsoft.Extensions.Options;
@@ -29,6 +30,7 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
     // same query. A partial match must still contain at least two of the terms when there are three or more: the plain
     // OR form matches a quarter of a large shelf on a word like "model" and turns the GIN lookup into a sequential scan.
     // The rewrites are only built for plain word queries: a textual rewrite would turn "a -b" into "a OR not b".
+    // The text is what LexicalQuery.Prepare left of the query: at most forty words, no minus that is not an exclusion.
     // The query is parsed once for every text-search configuration the shelf uses, and each chunk is matched against
     // the query of its own language: a query stemmed as English ("procesy" becomes "procesi") finds nothing in chunks
     // stored unstemmed or stemmed as German.
@@ -65,7 +67,8 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
     {
         var search = options.Value;
         var dense = mode != SearchMode.Lexical;
-        var lexical = mode != SearchMode.Dense;
+        var lexicalText = mode == SearchMode.Dense ? null : LexicalQuery.Prepare(queryText);
+        var lexical = lexicalText is not null;
         if (dense && queryEmbedding.IsEmpty)
         {
             throw new ArgumentException("A query embedding is required for dense and hybrid search", nameof(queryEmbedding));
@@ -84,14 +87,21 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
         var parameters = new
         {
             q = dense ? HalfVectors.FromFloats(queryEmbedding) : null,
-            text = queryText,
+            text = lexicalText,
             configs = languages.Select(TextSearchConfig.For).Append(TextSearchConfig.Default).Distinct(StringComparer.Ordinal).ToArray(),
-            fallback = !UsesOperators(queryText),
+            fallback = lexicalText is not null && !LexicalQuery.UsesOperators(lexicalText),
             filter = bookIds is { Count: > 0 },
             bookIds = bookIds?.ToArray() ?? [],
             denseLimit = search.DenseLimit,
             lexicalLimit = search.LexicalLimit,
         };
+
+        // A query without a word (operators only, single letters) has a meaning to look for and no text.
+        if (!dense && !lexical)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new CandidateLists([], []);
+        }
 
         var sql = (dense, lexical) switch
         {
@@ -118,10 +128,6 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new CandidateLists(denseIds, lexicalIds);
     }
-
-    /// <summary>Quotes, a leading minus or an OR mean the caller is being precise; partial matches would only add noise.</summary>
-    internal static bool UsesOperators(string query) =>
-        query.Contains('"') || query.StartsWith('-') || query.Contains(" -", StringComparison.Ordinal) || query.Contains(" OR ", StringComparison.Ordinal);
 
     public async Task<IReadOnlyList<ChunkRecord>> LoadChunksAsync(IReadOnlyList<string> chunkIds, CancellationToken cancellationToken)
     {
