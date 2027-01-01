@@ -19,6 +19,18 @@ public class ChapterNumbersTests
     }
 
     [Fact]
+    public void A_number_far_above_the_last_counts_only_when_the_book_goes_on_from_it()
+    {
+        ChapterNumbers.Of(["Chapter 1", "Chapter 2", "24 Hours Later", "Chapter 3", "Chapter 4"]).ShouldBe([1, 2, null, 3, 4]);
+        ChapterNumbers.Of(["1 Basics", "2 TLS", "X.509 Certificates", "3 Keys"]).ShouldBe([1, 2, null, 3]);
+        ChapterNumbers.Of(["Opening", "100 Years of Solitude", "Closing"]).ShouldBe([null, null, null]);
+
+        // Chapters 3 to 6 are missing, and the book goes on with 8: 7 is a chapter number. One missing chapter needs no such proof.
+        ChapterNumbers.Of(["1 A", "2 B", "7 G", "8 H"]).ShouldBe([1, 2, 7, 8]);
+        ChapterNumbers.Of(["1 A", "3 C", "An Afterword"]).ShouldBe([1, 3, null]);
+    }
+
+    [Fact]
     public void Roman_and_spelled_chapters_count_and_a_book_may_start_late()
     {
         ChapterNumbers.Of(["CHAPTER I. Down the Rabbit-Hole", "CHAPTER II. The Pool of Tears", "THE FULL PROJECT GUTENBERG™ LICENSE"]).ShouldBe([1, 2, null]);

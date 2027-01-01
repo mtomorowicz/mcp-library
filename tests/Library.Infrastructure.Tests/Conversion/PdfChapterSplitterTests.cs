@@ -387,6 +387,35 @@ public sealed class PdfChapterSplitterTests
     }
 
     [Fact]
+    public void A_chapter_headed_by_its_number_alone_keeps_that_as_its_title()
+    {
+        var chapters = Split("# Chapter 1\n\nIt began in winter.\n\n# Chapter 2\n\nIt went on in spring.\n\n# Chapter 3\n\nIt ended in autumn.\n\n# Appendix A\n\nA table of dates.\n");
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(1, "Chapter 1"), (2, "Chapter 2"), (3, "Chapter 3"), (4, "Appendix A")]);
+    }
+
+    [Fact]
+    public void A_section_named_like_front_matter_does_not_cut_the_chapter()
+    {
+        var chapters = Split("# 1 Income Tax\n\n## 1.1 Rates\n\nWhat is owed.\n\n## Credits\n\nWhat comes off it.\n\n## 1.2 Deductions\n\nWhat is not counted.\n\n# 2 Sales Tax\n\n## 2.1 Rates\n\nWhat is added.\n");
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(1, "1 Income Tax"), (2, "2 Sales Tax")]);
+        chapters[0].Markdown.ShouldContain("What comes off it.");
+    }
+
+    [Theory]
+    [InlineData("Notes and Sources")]
+    [InlineData("Index of Names and Subjects")]
+    [InlineData("Bibliography and Further Reading")]
+    [InlineData("Notes to the Chapters")]
+    public void Back_matter_with_a_longer_title_still_closes_the_book(string title)
+    {
+        var chapters = Split($"# 1 One\n\n## 1.1 A\n\nText one.\n\n# 2 Two\n\n## 2.1 B\n\nText two.\n\n# {title}\n\nChapter 3\n\n## Chapter 3\n\nsmith, 12\n\n## Chapter 4\n\njones, 40\n");
+
+        chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe([(1, "1 One", false), (2, "2 Two", false), (3, title, true)]);
+    }
+
+    [Fact]
     public void A_chapter_numeral_that_was_read_into_the_heading_is_put_back_by_the_chapter_s_place()
     {
         // The numeral glued to the first word, once more on the second line, without its tens digit, and with its digits apart.

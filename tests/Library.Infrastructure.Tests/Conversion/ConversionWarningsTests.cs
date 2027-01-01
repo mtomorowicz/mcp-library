@@ -32,7 +32,8 @@ public class ConversionWarningsTests
     [Fact]
     public void A_chapter_number_that_is_missing_names_the_chapter_its_text_is_probably_in()
     {
-        ConversionWarnings.ForChapters([Front, Chapter(1, "1 A", 9_000), Chapter(2, "2 B", 9_000), Chapter(4, "4 D", 9_000), Chapter(8, "8 H", 9_000)]).ShouldBe([
+        // The book goes on with 9, so "8 H" is chapter 8 and not a title that begins with a number.
+        ConversionWarnings.ForChapters([Front, Chapter(1, "1 A", 9_000), Chapter(2, "2 B", 9_000), Chapter(4, "4 D", 9_000), Chapter(8, "8 H", 9_000), Chapter(9, "9 I", 9_000)]).ShouldBe([
             "Chapter 3 was not found between chapters 2 and 4; the text is probably at the end of chapter 2.",
             "Chapters 5 to 7 were not found between chapters 4 and 8; the text is probably at the end of chapter 4.",
         ]);

@@ -89,7 +89,7 @@ docker compose run --rm library-ingest resplit              # every PDF book, or
 docker compose run --rm library-ingest index
 ```
 
-`resplit` keeps the book's details as they are in `book.json`, a corrected language included, and its pictures. A book whose chapters come out the same is not touched. The chapter files are written anew, so a chapter edited by hand is put back to what marker's output gives. An EPUB has no `resplit`: `convert --force` does the same for it in seconds. With summaries set up, run `generate-index` after `index`.
+`resplit` keeps the book's details as they are in `book.json`, a corrected language included, and its pictures. A book whose chapters come out the same is not touched. The chapter files and the chapter list in `book.json` are written anew, so a chapter edited by hand is put back to what marker's output gives, and so is a `skip_index` changed by hand. An EPUB has no `resplit`: `convert --force` does the same for it in seconds. With summaries set up, run `generate-index` after `index`.
 
 ## Files that need metadata
 
@@ -124,7 +124,7 @@ A conversion that dropped or guessed something says so, one sentence each: under
 | Tables could not be kept as text | `[TABLE]` stands where they were; the chapters are named. |
 | Files of the reading order are not in the book | The EPUB names files it does not contain; that text is missing. |
 | No table of contents | The EPUB's chapters are cut at the first heading of each file. |
-| No chapter numbers (PDF) | The PDF is cut at its top-level headings. |
+| No chapter title has a number (PDF) | Where the chapters begin was judged from the headings alone: look at the chapter list. |
 | The language was read from the text, or could not be told | Correct `language` in `book.json` if it is wrong, then run `index`. |
 
 A book converted before v0.4.0 has no list; its page shows what its chapters alone tell, the first five rows. A note about the language is settled in `book.json`. The others describe the file the book came from: a better copy, such as an EPUB in place of a PDF, is what changes them.

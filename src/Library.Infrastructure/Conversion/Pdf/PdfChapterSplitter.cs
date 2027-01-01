@@ -88,13 +88,11 @@ public static partial class PdfChapterSplitter
         return result;
     }
 
-    /// <summary>
-    /// A chapter numeral set large beside a two-line heading is read by marker into the heading: glued to the first
-    /// word ("1Starting"), without its tens digit ("0Unification" for chapter 10), with its digits apart ("1 4Third")
-    /// or once more on the second line ("6 Combinatorial 6 algorithms"). The chapter's place says which number it
-    /// is. Such damage is the style of a whole book, so fewer than three damaged titles are left as they are: one
-    /// "3D Graphics" in third place is a title.
-    /// </summary>
+    // A chapter numeral set large beside a two-line heading is read by marker into the heading: glued to the first
+    // word ("1Starting"), without its tens digit ("0Unification" for chapter 10), with its digits apart ("1 4Third")
+    // or once more on the second line ("6 Combinatorial 6 algorithms"). The chapter's place says which number it
+    // is. Such damage is the style of a whole book, so fewer than three damaged titles are left as they are: one
+    // "3D Graphics" in third place is a title.
     internal static List<(string Title, int? Number)> RestoreNumerals(List<(string Title, int? Number)> chapters, int first)
     {
         var restored = new List<(string Title, int? Number)>(chapters.Count);
@@ -138,7 +136,8 @@ public static partial class PdfChapterSplitter
     {
         var title = start.Heading.Title;
         var marker = start.Appendix ?? number?.ToString(CultureInfo.InvariantCulture);
-        if (marker is not null && title.Length > marker.Length + 1 && title.EndsWith(" " + marker, StringComparison.Ordinal))
+        // "Chapter 3" alone is the title: the 3 is not a numeral typeset beside one.
+        if (marker is not null && title.Length > marker.Length + 1 && title.EndsWith(" " + marker, StringComparison.Ordinal) && !ChapterMarker().IsMatch(title))
         {
             title = title[..^(marker.Length + 1)].TrimEnd();
         }
@@ -356,7 +355,7 @@ public static partial class PdfChapterSplitter
                 continue;
             }
 
-            if (ChapterPlanner.IsDivider(title) || ChapterPlanner.IsSkippable(title))
+            if (ChapterPlanner.IsDivider(title) || (ChapterPlanner.IsSkippable(title) && !SectionName().IsMatch(title)))
             {
                 // "References" closing every chapter is a section of that chapter; only the last one, with no
                 // chapter after it, is the book's back matter.
@@ -699,6 +698,11 @@ public static partial class PdfChapterSplitter
     [GeneratedRegex(@"^(?<lead>\d(?: ?\d)?)(?<gap> ?)(?<rest>\p{Lu}.*)$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex DrawnNumeral();
 
+    // Front matter by its title in an EPUB, where a title is a file of its own; in a PDF every heading is a
+    // candidate, and this one is as often a section ("Credits" in a chapter about taxes).
+    [GeneratedRegex(@"^credits[.:]?$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    private static partial Regex SectionName();
+
     [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3})+\.?$", RegexOptions.None, BookText.MatchTimeout)]
     private static partial Regex NumberOnly();
 
@@ -720,7 +724,7 @@ public static partial class PdfChapterSplitter
     [GeneratedRegex(@"^(?:#{1,6}\s+)?(?:this chapter covers|in this chapter|what this chapter covers|chapter objectives|learning objectives|in this chapter,? (?:you|we))\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex ChapterOpening();
 
-    [GeneratedRegex("^" + ChapterPlanner.BackMatterName + "(?:" + ChapterPlanner.Joined + ChapterPlanner.BackMatterName + ")*[.:]?$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    [GeneratedRegex("^" + ChapterPlanner.BackMatterName + "(?:" + ChapterPlanner.Joined + ChapterPlanner.BackMatterName + ")*" + ChapterPlanner.TitleEnd, RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex BackMatter();
 
     [GeneratedRegex(@"^(?:(?:brief\s+|detailed\s+)?contents|table\s+of\s+contents)$", RegexOptions.IgnoreCase, BookText.MatchTimeout)]

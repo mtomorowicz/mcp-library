@@ -93,7 +93,8 @@ public sealed partial class PdfResplitter(ITokenCounter tokens, ILogger<PdfRespl
         // The note about the language was the conversion's: it read the whole text once, and nothing here reads it again.
         var undecided = manifest.Warnings?.Contains(ConversionWarnings.LanguageUndecided(manifest.Book.Language)) == true ? manifest.Book.Language : null;
         var warnings = PdfChapterFiles.Warnings(chapters, undecided);
-        var output = BookOutput.Stage(markdownRoot, slug);
+        // Under the folder's name: the slug in book.json is what somebody may have written there, and is not a path.
+        var output = BookOutput.Stage(markdownRoot, Path.GetFileName(directory));
         try
         {
             var old = manifest.Chapters.Select(c => c.RelativePath).Append(BookManifestFile.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -136,11 +137,23 @@ public sealed partial class PdfResplitter(ITokenCounter tokens, ILogger<PdfRespl
 
     private static string Describe(IReadOnlyList<ConvertedChapter> before, List<ConvertedChapter> after)
     {
+        if (before.Count != after.Count)
+        {
+            return $"{before.Count} chapters become {after.Count}";
+        }
+
         var titles = before.Select(c => (c.Ordinal, c.Title)).ToHashSet();
         var added = after.Count(c => !titles.Contains((c.Ordinal, c.Title)));
-        return before.Count != after.Count
-            ? $"{before.Count} chapters become {after.Count}"
-            : added > 0 ? $"{added} of {after.Count} chapters are numbered or named differently" : $"the text of the {after.Count} chapters changed";
+        if (added > 0)
+        {
+            return $"{added} of {after.Count} chapters are numbered or named differently";
+        }
+
+        var searched = before.Where(c => !c.SkipIndex).Select(c => c.Ordinal).ToHashSet();
+        var flipped = after.Count(c => searched.Contains(c.Ordinal) == c.SkipIndex);
+        return flipped > 0
+            ? $"{flipped} of {after.Count} chapters change between searched and not searched"
+            : $"the same {after.Count} chapters, with text that differs";
     }
 
     private static void CopyExcept(string from, string to, HashSet<string> topLevelFiles)

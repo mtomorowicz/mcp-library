@@ -89,7 +89,7 @@ public static class ConversionWarnings
 
     internal const string NoTableOfContents = "The book has no table of contents; its chapters are cut at the first heading of each file.";
 
-    internal const string NoChapterNumbers = "No chapter numbers were found; the book is cut at its top-level headings.";
+    internal const string NoChapterNumbers = "No chapter title has a number, so where the chapters begin was judged from the headings alone.";
 
     internal static string LanguageFromText(string language) =>
         $"The book does not name its language; \"{language}\" was read from its text. Correct \"language\" in book.json if that is wrong.";

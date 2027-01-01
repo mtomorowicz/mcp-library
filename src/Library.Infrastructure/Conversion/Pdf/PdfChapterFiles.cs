@@ -4,7 +4,7 @@ using Library.Infrastructure.Markdown;
 
 namespace Library.Infrastructure.Conversion.Pdf;
 
-/// <summary>From marker's Markdown to the chapter files of a book: the one way, for a conversion and for <c>resplit</c>.</summary>
+// From marker's Markdown to the chapter files of a book: the one way, for a conversion and for resplit.
 internal static class PdfChapterFiles
 {
     public const string MarkerMarkdown = "_marker.md";
@@ -26,7 +26,7 @@ internal static class PdfChapterFiles
         return files;
     }
 
-    /// <param name="languageUndecided">The language that was assumed because the text did not tell; null when it did.</param>
+    // languageUndecided: the language that was assumed because the text did not tell; null when it did.
     public static List<string> Warnings(IReadOnlyList<ConvertedChapter> chapters, string? languageUndecided)
     {
         var warnings = new List<string>();

@@ -99,7 +99,8 @@ public sealed class PdfResplitterTests : IDisposable
             b => b.Description.ShouldBe("Typed in by hand."));
         manifest.Converter.ShouldBe("marker 1.0");
         manifest.ConvertedAt.ShouldBeGreaterThan(new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero));
-        manifest.Warnings.ShouldNotBeNull().ShouldAllBe(w => w.Contains("has almost no text", StringComparison.Ordinal));
+        manifest.Warnings.ShouldBe(ConversionWarnings.ForChapters(manifest.Chapters));
+        manifest.Warnings.ShouldNotBeNull().ShouldNotBeEmpty();
 
         // The old chapter file is gone, the new ones are there, and what marker made is carried over.
         Directory.EnumerateFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal).ShouldBe([
@@ -141,7 +142,58 @@ public sealed class PdfResplitterTests : IDisposable
         await File.AppendAllTextAsync(Path.Combine(directory, "02-2-spending.md"), "\nA line added by hand.\n");
         var edited = (await Resplitter.ResplitAsync(root, null, dryRun: false, CancellationToken.None)).Single();
         edited.Outcome.ShouldBe(ResplitOutcome.Recut);
-        edited.Detail.ShouldBe("the text of the 4 chapters changed");
+        edited.Detail.ShouldBe("the same 4 chapters, with text that differs");
+
+        // So is a chapter that somebody took out of the search in book.json, and the run says that this is what changes.
+        var manifest = BookManifestFile.Read(manifestPath);
+        BookManifestFile.Write(directory, manifest with { Chapters = [.. manifest.Chapters.Select(c => c.Ordinal == 2 ? c with { SkipIndex = true } : c)] });
+        var flagged = (await Resplitter.ResplitAsync(root, null, dryRun: false, CancellationToken.None)).Single();
+        flagged.Detail.ShouldBe("1 of 4 chapters change between searched and not searched");
+        BookManifestFile.Read(manifestPath).Chapters.Single(c => c.Ordinal == 2).SkipIndex.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_slug_in_book_json_that_is_a_path_is_not_followed()
+    {
+        var markdownRoot = Directory.CreateDirectory(Path.Combine(root, "data", "md")).FullName;
+        var raw = Directory.CreateDirectory(Path.Combine(root, "data", "raw")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(raw, "precious.pdf"), "the only copy");
+        var directory = WriteOldBook(markdownRoot, "saving-and-spending");
+        var manifest = BookManifestFile.Read(Path.Combine(directory, "book.json"));
+        BookManifestFile.Write(directory, manifest with { Book = manifest.Book with { Slug = "../../raw" } });
+
+        var report = (await Resplitter.ResplitAsync(markdownRoot, null, dryRun: false, CancellationToken.None)).Single();
+
+        report.Outcome.ShouldBe(ResplitOutcome.Recut);
+        (await File.ReadAllTextAsync(Path.Combine(raw, "precious.pdf"))).ShouldBe("the only copy");
+        BookManifestFile.Read(Path.Combine(directory, "book.json")).Chapters.Count.ShouldBe(4);
+        File.Exists(Path.Combine(directory, "01-1-saving.md")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_book_folder_that_cannot_be_replaced_stays_as_it_was()
+    {
+        var directory = WriteOldBook(root, "saving-and-spending");
+        var before = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(directory, f)).Order(StringComparer.Ordinal).ToList();
+
+        // The new folder is not there to be moved in, which is as far as a replacement can get before it fails.
+        Should.Throw<IOException>(() => BookOutput.Commit(Path.Combine(root, ".staging", "saving-and-spending"), directory));
+
+        Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(directory, f)).Order(StringComparer.Ordinal).ShouldBe(before);
+        Directory.Exists(Path.Combine(root, ".staging", "saving-and-spending.replaced")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_book_folder_is_replaced_whole_and_nothing_of_the_old_one_is_left_behind()
+    {
+        var directory = WriteOldBook(root, "saving-and-spending");
+        var staging = BookOutput.Stage(root, "saving-and-spending");
+        File.WriteAllText(Path.Combine(staging, "new.md"), "# New\n");
+
+        BookOutput.Commit(staging, directory);
+
+        Directory.EnumerateFileSystemEntries(directory).Select(Path.GetFileName).ShouldBe(["new.md"]);
+        Directory.EnumerateFileSystemEntries(Path.Combine(root, ".staging")).ShouldBeEmpty();
     }
 
     [Fact]

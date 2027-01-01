@@ -86,7 +86,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     }
 
     [McpServerTool(Name = "get_toc", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("List the chapters of one book with ordinal, title, token count and chunk count. Use it to pick a chapter for read_section, which takes the ordinal, or to see how a book is organised; number is the chapter number printed in the book, absent where the book gives none. Chapters marked skip (front matter, index) have no searchable text.")]
+    [Description("List the chapters of one book with ordinal, title, token count and chunk count. Use it to pick a chapter for read_section, which takes the ordinal, or to see how a book is organised; number is the chapter number printed in the book, null where the book gives none. Chapters marked skip (front matter, index) have no searchable text.")]
     public async Task<TocResponse> GetToc(
         [Description("Book slug, as returned by list_books.")] string book,
         CancellationToken cancellationToken = default)
