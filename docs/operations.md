@@ -186,6 +186,8 @@ A lost database can also be rebuilt from `md/` with `reindex --reason chunker`; 
 | `eval/` | `queries.json`, `reports/`, `candidates-<date>.md` | host backup |
 | `raw-pdf/` | PDF copies of books held as EPUBs; a regression check for the duplicate probe only, never converted | none |
 
+The containers see only what they need of it. `library-ingest` and `library-worker`, which read the books people upload, get `raw/`, `md/`, `index/` and `eval/` and no privileges beyond writing there; `library-web` gets `raw/` and reads `md/` and `index/`; `library-mcp` has the whole root, read-only; only Postgres and the backup write `db/` and `backups/`. A file elsewhere reaches an ingest command with `-v`, as in [Adding books](adding-books.md).
+
 ## Metrics and dashboards
 
 Add `docker-compose.observability.yml` to `COMPOSE_FILE` to start an OpenTelemetry collector, Prometheus (90 days) and Grafana on port 3000 of `BIND_ADDRESS` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`), then run `docker compose up -d`. Grafana takes the password from `.env` only when it starts for the first time; later it is changed in Grafana itself. The `mcp-library` dashboard is provisioned from `grafana/dashboards/library.json`: search latency p50/p95 by mode, rerank latency, chunks per book, queries in the last 24 hours and per hour. Without an override `library-mcp` exports nothing. `library-web` and `library-worker` have no metrics here; their state is on the Status page.

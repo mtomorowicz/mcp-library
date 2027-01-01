@@ -110,4 +110,4 @@ The overrides are refused for a directory.
 
 - Without `pdftotext` on the PATH, a PDF is known by its Info dictionary alone, so duplicates by ISBN are not caught. The convert image carries it.
 - Slugs come from the main title, ASCII only; `C#` becomes `c-sharp` and `C++` becomes `c-plus-plus`. A publisher's build marker in a PDF Info title (`/ v2`, `- MEAP v10`) is cut.
-- `<data root>/raw-pdf/`, when present, holds PDF copies of books the shelf has as EPUBs. It is a regression check for the duplicate probe only (`convert --dry-run <data root>/raw-pdf` must report every file as a duplicate) and is never converted.
+- `<data root>/raw-pdf/`, when present, holds PDF copies of books the shelf has as EPUBs. It is a regression check for the duplicate probe only (`docker compose run --rm -v <data root>/raw-pdf:/books library-ingest convert --dry-run /books` must report every file as a duplicate) and is never converted.

@@ -8,6 +8,7 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 ### Changed
 
+- The containers that convert books (`library-worker`, and `library-ingest` for the commands) see only `raw/`, `md/`, `index/` and `eval/` of the data root, no longer the database folder and the dumps beside them, and run without the privileges a container gets by default. They read files anybody with the web password can upload. A command that was given a path elsewhere under `/data/library` now needs that folder passed with `-v`, like any other folder of the host.
 - A new install keeps the two model servers on the machine itself: the `.env` that `init` writes has `TEI_BIND_ADDRESS=127.0.0.1`. They take no password and listened on every interface, like the web UI. An existing `.env` is left as it is; add that line to it unless another machine uses ports 8081 and 8082, and [set the LAN address there](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#evaluation-from-a-workstation) for an evaluation run from a workstation.
 
 ### Added
