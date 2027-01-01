@@ -2,7 +2,7 @@
 
 What changed for people who run mcp-library, newest first. Each version's section is also the text of its [release](https://github.com/mtomorowicz/mcp-library/releases).
 
-## Unreleased
+## v0.4.0 (2027-01-01)
 
 **Upgrading:** run `docker compose run --rm library-ingest index` once. It embeds nothing and takes seconds: it reads each book's chapter numbers from its chapter titles. Until then citations name every chapter by its title.
 
