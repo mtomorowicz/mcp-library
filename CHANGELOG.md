@@ -27,6 +27,7 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - A picture a page names many times is read once; one larger than 64 MB is left out, with its description in its place.
 - A book folder whose `book.json` cannot be read (a typo after editing it by hand is enough) is no longer taken for the leftover of a failed run and replaced by the next book with that title or `--slug`. The new book gets the next free name, and `--slug` with that name is refused.
 - A code block with a one-letter CSS class such as `c` or `r` is no longer labelled as that language; `language-c` still is.
+- A listing an EPUB frames in a table of one cell, or sets beside a column of line numbers, is a code block with its lines. It used to become one line of inline code in a table, with the line numbers as a second one.
 - An EPUB whose table of contents is not well-formed XML (an `&nbsp;` is enough) or whose manifest names one id twice is converted; its chapters come from the other table of contents or from its headings. It used to fail.
 - An EPUB whose table of contents points at an anchor with a space or a non-English letter in its name is cut into chapters there. The chapters used to run together under the title of the first.
 - An EPUB whose reading order names no file of the book fails with a message saying so, instead of becoming a book with no chapters.

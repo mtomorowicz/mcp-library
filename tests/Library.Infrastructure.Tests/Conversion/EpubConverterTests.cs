@@ -245,7 +245,7 @@ public sealed class EpubConverterTests : IDisposable
     }
 
     [ConverterFact("pandoc")]
-    public async Task Code_in_a_numbered_step_a_nested_list_or_a_quotation_is_a_code_block_and_the_text_after_it_is_not()
+    public async Task Code_in_a_numbered_step_a_nested_list_a_quotation_or_a_numbered_listing_is_a_code_block_and_the_text_after_it_is_not()
     {
         const string page = """
             <html xmlns="http://www.w3.org/1999/xhtml"><body>
@@ -255,6 +255,9 @@ public sealed class EpubConverterTests : IDisposable
             <ul><li>outer<ul><li>inner<pre>z = 3
             ![in code](http://example.org/x.png)</pre></li></ul></li></ul>
             <blockquote><pre>quoted = 4</pre></blockquote>
+            <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>1
+            2</pre></div></td><td class="code"><div class="highlight"><pre><span class="n">Init</span> == x = 0
+            Spec == Init</pre></div></td></tr></table>
             <p>Write <code>![logo](logo.png)</code> in the README.</p>
             <p>After the steps.</p>
             </body></html>
@@ -278,7 +281,7 @@ public sealed class EpubConverterTests : IDisposable
             }
         }
 
-        code.ShouldBe(["y = 2", "# no heading", "Next == x' = x + 1", "z = 3", "![in code](http://example.org/x.png)", "quoted = 4"]);
+        code.ShouldBe(["y = 2", "# no heading", "Next == x' = x + 1", "z = 3", "![in code](http://example.org/x.png)", "quoted = 4", "Init == x = 0", "Spec == Init"]);
         fence.IsOpen.ShouldBeFalse();
     }
 

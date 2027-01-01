@@ -13,7 +13,7 @@ public sealed class HtmlTablesTests
     [InlineData("<TD class=\"a\"><P>x</P></TD>", "<TD class=\"a\">x</TD>")]
     public void A_cell_keeps_its_content_and_loses_its_blocks(string cell, string expected)
     {
-        HtmlTables.Flatten($"<table><tr>{cell}</tr></table>").ShouldBe($"<table><tr>{expected}</tr></table>");
+        HtmlTables.Flatten($"<table><tr><td>name</td>{cell}</tr></table>").ShouldBe($"<table><tr><td>name</td>{expected}</tr></table>");
     }
 
     [Theory]
@@ -53,5 +53,33 @@ public sealed class HtmlTablesTests
         HtmlTables.Flatten(html);
 
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData(
+        "<p>a</p><table class=\"listing\"><tbody><tr><td><pre class=\"code\"><code>def f():\n    return 1\n</code></pre></td></tr></tbody></table><p>b</p>",
+        "<p>a</p><pre class=\"code\"><code>def f():\n    return 1\n</code></pre><p>b</p>")]
+    [InlineData(
+        "<table><caption>Listing 2. The <em>clock</em></caption><tr><td><pre>x</pre></td></tr></table>",
+        "<p>Listing 2. The <em>clock</em></p><pre>x</pre>")]
+    [InlineData(
+        "<table class=\"highlighttable\"><tr><td class=\"linenos\"><div class=\"linenodiv\"><pre>1\n2</pre></div></td><td class=\"code\"><div class=\"highlight\"><pre>Init == x = 0\nNext == x' = x + 1</pre></div></td></tr></table>",
+        "<div class=\"highlight\"><pre>Init == x = 0\nNext == x' = x + 1</pre></div>")]
+    [InlineData(
+        "<table><tr><td>note</td><td><table><tr><td><pre>inner\ncode</pre></td></tr></table></td></tr></table>",
+        "<table><tr><td>note</td><td><code>inner code</code></td></tr></table>")]
+    public void A_table_that_only_frames_a_listing_gives_way_to_the_listing(string html, string expected)
+    {
+        HtmlTables.Flatten(html).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("<table><tr><td>one cell, no listing</td></tr></table>")]
+    [InlineData("<table><tr><td>call</td><td><pre>f(x)</pre></td></tr></table>")]
+    [InlineData("<table><tr><td>1</td><td><pre>a</pre></td></tr><tr><td>2</td><td><pre>b</pre></td></tr></table>")]
+    [InlineData("<table><tr><td><pre>never closed</td></tr>")]
+    public void A_real_table_with_code_in_it_stays_a_table(string html)
+    {
+        HtmlTables.Flatten(html).ShouldStartWith("<table><tr><td>");
     }
 }
