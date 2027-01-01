@@ -15,6 +15,8 @@ internal static class CodeLanguages
         "sql", "plsql", "graphql", "html", "xml", "css", "scss", "less", "markdown", "md", "latex", "tex", "text", "txt",
         "diff", "http", "nginx", "terraform", "hcl", "protobuf", "proto", "cuda", "asm", "mermaid", "csv", "env", "properties",
         "tla", "pluscal", "cfg", "alloy", "promela", "coq", "lean", "isabelle", "ocaml", "prolog", "zig", "nim", "matlab", "wasm",
+        // pandoc's label for a displayed MathML formula, which it writes as a fenced block of LaTeX.
+        "math",
     };
 
     private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)

@@ -20,6 +20,9 @@ internal static class BookMarkdown
         .DisableHtml()
         .UsePipeTables()
         .UseTaskLists()
+        // $…$ and $$…$$ are taken whole: as plain text, the underscores of one formula open an emphasis that the next
+        // one closes, and every backslash in front of a brace or another backslash is lost.
+        .UseMathematics()
         .UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough)
         .Build();
 

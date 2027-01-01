@@ -44,7 +44,7 @@ Tags come from a closed vocabulary in `config/tags.json` next to the binaries; `
 | Group | Tags |
 |---|---|
 | AI | `agents`, `rag`, `search`, `llm-fundamentals`, `prompting`, `fine-tuning`, `reasoning`, `rl`, `evaluation`, `mlops`, `ml-systems`, `deep-learning`, `classic-ai`, `causal`, `interpretability`, `security`, `governance`, `ethics-society`, `ai-strategy`, `product`, `coding`, `conversational-ai`, `enterprise-platforms`, `cloud`, `data`, `time-series`, `generative-media`, `productivity` |
-| Software | `csharp`, `dotnet`, `algorithms`, `data-structures`, `testing`, `software-architecture`, `databases`, `distributed-systems`, `performance`, `concurrency`, `functional-programming`, `application-security` |
+| Software | `csharp`, `dotnet`, `algorithms`, `data-structures`, `testing`, `software-architecture`, `databases`, `distributed-systems`, `performance`, `concurrency`, `functional-programming`, `application-security`, `formal-methods` |
 
 The model picks one to four tags per book; anything outside the list is dropped. The group is what the server instructions summarise the shelf by.
 

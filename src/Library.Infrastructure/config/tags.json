@@ -38,5 +38,6 @@
   { "tag": "performance", "group": "Software", "about": "profiling, memory and CPU efficiency, benchmarking, low-level optimisation" },
   { "tag": "concurrency", "group": "Software", "about": "threads, async programming, parallelism, lock-free and actor models" },
   { "tag": "functional-programming", "group": "Software", "about": "immutability, higher-order functions, type systems, category theory in code" },
-  { "tag": "application-security", "group": "Software", "about": "secure coding, authentication, cryptography in practice, vulnerabilities" }
+  { "tag": "application-security", "group": "Software", "about": "secure coding, authentication, cryptography in practice, vulnerabilities" },
+  { "tag": "formal-methods", "group": "Software", "about": "formal specification and verification: TLA+, PlusCal, model checking, temporal logic, invariants, proofs about programs and protocols" }
 ]

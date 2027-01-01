@@ -8,6 +8,11 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 - A new install keeps the two model servers on the machine itself: the `.env` that `init` writes has `TEI_BIND_ADDRESS=127.0.0.1`. They take no password and listened on every interface, like the web UI. An existing `.env` is left as it is; add that line to it unless another machine uses ports 8081 and 8082, and [set the LAN address there](https://github.com/mtomorowicz/mcp-library/blob/main/docs/operations.md#evaluation-from-a-workstation) for an evaluation run from a workstation.
 
+### Added
+
+- A `formal-methods` tag (TLA+, PlusCal, model checking, temporal logic, proofs about programs and protocols) in the "Software" group, so such books are grouped in what agents are told about the shelf. A new book gets it when it is added; `generate-index` without `--book` tags the whole shelf again against the new list (one model call per book, chapter summaries are kept).
+- The web reader shows a formula (`$…$`, `$$…$$`) as the book wrote it. Read as ordinary text, the underscores of one formula turned the text up to the next one into italics, and backslashes in front of braces were lost. Formulas are shown as LaTeX source, not typeset.
+
 ### Fixed
 
 - An EPUB can no longer make the converter copy a file from outside the book into the book's pictures, or call an address. v0.3.1 emptied the links it recognised, but a `<base>` element in the page turned an innocent-looking picture name into any file the worker could read or any address, and a deliberately malformed tag was not recognised at all. pandoc now reads the page it is given and nothing else; the book's pictures are copied by the library itself.
@@ -24,6 +29,8 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 - Search reads code in a question as code. A minus counted as "without the next word" wherever it stood, so `x' = x - 1` left out every passage with a 1 in it, and `-deadlock` on its own returned fifty arbitrary passages that do not mention it. Now a minus excludes only directly in front of a word (`zebra -stripes`), and a question made of excluded words alone looks for those words. To find a command-line flag next to other words, quote it: `TLC "-deadlock"`.
 - A question made of operators or single letters (`[]<>P`, `<<a, b>>`) no longer pulls in passages that merely contain a lone "p" or "b". It is answered by meaning, and `search_library` with `mode="lexical"` says that there is no word to look up instead of returning nothing.
 - A whole page pasted as a question can no longer fail the search: the exact-word half reads its first 40 words.
+- Two books whose titles begin alike are two books. "Programming Rust" and "Programming Ruby", "C How to Program" and "C++ How to Program", or the C-syntax and P-syntax editions of one manual counted as the same book when the author matched or neither file named one, and the second was reported as a duplicate and never converted. Titles now match only when their words do; a long word may still be spelled a little differently.
+- A displayed formula of an EPUB (MathML) keeps the label `math` on its block.
 - An EPUB table whose cells hold a line break, a list, a code block or more than one paragraph keeps its content. Such a table was replaced by the word `[TABLE]` and everything in it was lost, to search and to the reader; on a shelf of four books that was 96 tables of 121. A table inside another table still cannot be written, and the conversion log now names the chapter it is in.
 - Every code block of an EPUB is a fenced block. A block the book marks up as `<pre><code>` without a class came out indented, and an indented block could be cut in the middle when the chapter was split into passages. The language of a block is kept when the book names it on the inner element (`<code class="language-python">`) or after another class (`class="sourceCode zig"`), and TLA+, PlusCal, Alloy, Promela, Coq, Lean, Isabelle, OCaml, Prolog, Zig and Nim are languages the converter knows.
 

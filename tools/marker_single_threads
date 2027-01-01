@@ -13,6 +13,7 @@ import time
 
 import indra_ocr
 import marker.builders.ocr as ocr
+import marker.builders.structure as structure
 import marker.ocr.indra as indra
 import marker.processors.marginalia as marginalia
 
@@ -32,6 +33,23 @@ def init_with_threads(self, *args, **kwargs):
 
 indra.IndraRecognitionPredictor.__init__ = init_with_threads
 pdf_figures.supply_to(ocr.OcrBuilder, indra_ocr.Converter, marginalia.MarginaliaProcessor)
+
+# A page with nothing on it (the blank back of a title page) leaves the indra path without a list of blocks; marker's
+# own layout builder gives such a page an empty one. The first processor that walks the blocks then fails the
+# whole book with "'NoneType' object is not iterable".
+build_structure = structure.StructureBuilder.__call__
+
+
+def structure_with_blocks(self, document):
+    for page in document.pages:
+        if page.children is None:
+            page.children = []
+        if page.structure is None:
+            page.structure = []
+    return build_structure(self, document)
+
+
+structure.StructureBuilder.__call__ = structure_with_blocks
 
 # indra opens the PDF afresh for every page (for consistent glyph boxes), and an open costs 3 ms from a local
 # disk but 165 ms from a Docker Desktop bind mount: 528 pages took 222 s from the mount and 118 s from a copy

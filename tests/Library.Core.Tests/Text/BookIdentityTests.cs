@@ -117,9 +117,33 @@ public sealed class BookIdentityTests
         Isbn.FindAll("nothing here 2031 or 1000000").ShouldBeEmpty();
     }
 
+    [Theory]
+    // A shared beginning is not a shared title.
+    [InlineData("Programming Rust", "Programming Ruby", false)]
+    [InlineData("Learning SQL", "Learning MySQL", false)]
+    [InlineData("Head First Java", "Head First JavaScript", false)]
+    [InlineData("Thinking in Java", "Thinking in C++", false)]
+    [InlineData("C How to Program", "C++ How to Program", false)]
+    [InlineData("C# in Depth", "C++ in Depth", false)]
+    [InlineData("A PlusCal User's Manual: C-Syntax Version 1.8", "A PlusCal User's Manual: P-Syntax Version 1.8", false)]
+    [InlineData("Practical TLA+", "Practical TLC", false)]
+    // The same title written another way.
+    [InlineData("Practical TLA+: Planning Driven Development", "Practical TLA+ - Planning Driven Development", true)]
+    [InlineData("Specifying Systems", "SPECIFYING SYSTEMS", true)]
+    [InlineData("The Pragmatic Programer", "The Pragmatic Programmer", true)]
+    [InlineData("Designing for Developers", "Designing for Developer", true)]
+    [InlineData("Search and Retrieval in Practice", "Search & Retrieval in Practice", true)]
+    [InlineData("Principles of Colour", "Principles of Color", true)]
+    public void Two_titles_are_one_book_only_when_their_words_are(string first, string second, bool same)
+    {
+        BookIdentity.From(first, ["A. Writer"], null).IsSameBookAs(BookIdentity.From(second, ["A. Writer"], null)).ShouldBe(same);
+        BookIdentity.From(second, [], null).IsSameBookAs(BookIdentity.From(first, [], null)).ShouldBe(same);
+    }
+
     [Fact]
     public void Normalisation_drops_accents_punctuation_and_case()
     {
         BookIdentity.Normalise("  Déjà-Vu: The  Book! ").ShouldBe("deja vu the book");
+        BookIdentity.Normalise("C++ & C#: TLA+ + more #1").ShouldBe("c++ c# tla+ more 1");
     }
 }
