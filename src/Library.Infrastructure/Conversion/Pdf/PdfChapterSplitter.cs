@@ -98,7 +98,8 @@ public static partial class PdfChapterSplitter
 
         if (start.Appendix is not null && !Appendix().IsMatch(title))
         {
-            return $"Appendix {start.Appendix} {title}";
+            var lettered = title.StartsWith(start.Appendix + " ", StringComparison.Ordinal) ? title[(start.Appendix.Length + 1)..].TrimStart() : title;
+            return $"Appendix {start.Appendix} {lettered}";
         }
 
         if (number is not null && !start.Explicit && !StartsWithDigit(title))
@@ -134,7 +135,7 @@ public static partial class PdfChapterSplitter
                 continue;
             }
 
-            var hasStart = starts.Any(s => s.Heading.Line > previousUnitEnd && s.Heading.Line < heading.Line);
+            var hasStart = starts.Any(s => s.Chapter && s.Heading.Line > previousUnitEnd && s.Heading.Line < heading.Line);
             if (!hasStart && !known.Contains(unit))
             {
                 var candidate = headings.LastOrDefault(h =>
@@ -180,7 +181,10 @@ public static partial class PdfChapterSplitter
                 continue;
             }
 
-            if (inContents && (IsContentsEntry(title) || (ChapterPlanner.IsDivider(title) && i + 1 < headings.Count && IsContentsEntry(headings[i + 1].Title))))
+            // A title directly under a bare number that was an entry is the rest of that entry.
+            var underNumber = i > 0 && drop[i - 1] && BareNumber().IsMatch(headings[i - 1].Title)
+                && WordCount(lines, headings[i - 1].Line + 1, headings[i].Line) == 0;
+            if (inContents && (IsContentsEntry(title) || underNumber || (ChapterPlanner.IsDivider(title) && i + 1 < headings.Count && IsContentsEntry(headings[i + 1].Title))))
             {
                 drop[i] = true;
                 continue;
@@ -254,11 +258,22 @@ public static partial class PdfChapterSplitter
         var last = 0;
         var appendices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var inBackMatter = false;
+        char? nextLetter = null;
         foreach (var heading in headings)
         {
             var title = heading.Title;
             if (Subsection().IsMatch(title))
             {
+                continue;
+            }
+
+            // Under a heading "Appendix" the appendices are "A The Grammar", "B The Translation": a letter and a
+            // title, in order. Read as a chapter number "C" would be the hundredth chapter and "I" the first.
+            if (nextLetter is not null && LetteredAppendix().Match(title) is { Success: true } lettered && lettered.Groups["letter"].Value[0] == nextLetter)
+            {
+                appendices.Add(lettered.Groups["letter"].Value);
+                starts.Add(new Start(heading, null, lettered.Groups["letter"].Value, false));
+                nextLetter = (char)(nextLetter.Value + 1);
                 continue;
             }
 
@@ -300,7 +315,18 @@ public static partial class PdfChapterSplitter
                 }
 
                 starts.Add(new Start(heading, null, null, false, Chapter: false));
-                inBackMatter = inBackMatter || (last > 0 && BackMatter().IsMatch(title));
+                if (AppendixDivider().IsMatch(title) && nextLetter is null && appendices.Count == 0)
+                {
+                    // The references may come before the appendices; what follows this heading is the book again.
+                    nextLetter = 'A';
+                    inBackMatter = false;
+                }
+                else
+                {
+                    nextLetter = BackMatter().IsMatch(title) ? null : nextLetter;
+                    inBackMatter = inBackMatter || (last > 0 && BackMatter().IsMatch(title));
+                }
+
                 continue;
             }
 
@@ -395,8 +421,22 @@ public static partial class PdfChapterSplitter
             }
 
             var title = heading.Title;
+            if (TypesetMaths.IsFormula(title))
+            {
+                // A line of a specification set on its own is not the title of what follows it.
+                lines[i] = new PagedLine(title, lines[i].Page);
+                continue;
+            }
+
             var hashes = new string('#', heading.Level);
             var merged = false;
+            if (ChapterMarker().IsMatch(title) && TitleOfChapterMarker(lines, i) is var (titleLine, chapterTitle))
+            {
+                title = title + " " + chapterTitle;
+                lines.RemoveRange(i + 1, titleLine - i);
+                merged = true;
+            }
+
             while (NumberOnly().IsMatch(title) || title.EndsWith(':') || title.EndsWith(','))
             {
                 var nextIndex = NextContentLine(lines, i);
@@ -433,12 +473,66 @@ public static partial class PdfChapterSplitter
     }
 
     /// <summary>
+    /// "Chapter 1" or a bare "1" set as a heading of its own, with the chapter's title as the heading under it. A
+    /// list of such pairs is a table of contents, whose numbers are left for the contents rules to drop.
+    /// </summary>
+    private static (int Line, string Title)? TitleOfChapterMarker(List<PagedLine> lines, int marker)
+    {
+        var titleLine = NextContentLine(lines, marker);
+        if (titleLine < 0 || MarkdownSections.HeadingOf(lines[titleLine].Text.Trim()) is not { } next)
+        {
+            return null;
+        }
+
+        var title = next.Title;
+        if (char.IsAsciiDigit(title[0]) || ChapterMarker().IsMatch(title) || TypesetMaths.IsFormula(title)
+            || ChapterPlanner.IsDivider(title) || ChapterPlanner.IsSkippable(title) || ChapterOpening().IsMatch(title))
+        {
+            return null;
+        }
+
+        var after = NextContentLine(lines, titleLine);
+        if (after >= 0 && IsChapterMarker(lines[after].Text))
+        {
+            return null;
+        }
+
+        // The last pair of such a list has no marker after it, but it has a pair before it.
+        var before = PreviousContentLine(lines, marker);
+        if (before >= 0 && MarkdownSections.HeadingOf(lines[before].Text.Trim()) is not null
+            && PreviousContentLine(lines, before) is >= 0 and var earlier && IsChapterMarker(lines[earlier].Text))
+        {
+            return null;
+        }
+
+        return (titleLine, title);
+    }
+
+    private static bool IsChapterMarker(string line) =>
+        MarkdownSections.HeadingOf(line.Trim()) is { } heading && ChapterMarker().IsMatch(heading.Title);
+
+    private static int PreviousContentLine(List<PagedLine> lines, int before)
+    {
+        for (var i = before - 1; i >= 0 && i >= before - 4; i--)
+        {
+            if (!string.IsNullOrWhiteSpace(lines[i].Text))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// A wrapped title continues as a few plain words. A fence, list item, table row, image or quote after a heading
     /// that ends in a colon is what the heading introduces, not the rest of its title.
     /// </summary>
     private static bool ContinuesTitle(string text) =>
         text.Length <= 40
         && !text.Contains(". ", StringComparison.Ordinal)
+        && !text.Contains('=', StringComparison.Ordinal)
+        && !TypesetMaths.IsFormula(text)
         && !MarkdownFence.IsFenceLine(text)
         && !BlockStart().IsMatch(text);
 
@@ -536,6 +630,15 @@ public static partial class PdfChapterSplitter
 
     [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3})+\.?$")]
     private static partial Regex NumberOnly();
+
+    [GeneratedRegex(@"^(?:(?:chapter|appendix)\s+(?:\d{1,3}|[A-Z])|\d{1,3})$", RegexOptions.IgnoreCase)]
+    private static partial Regex ChapterMarker();
+
+    [GeneratedRegex(@"^(?<letter>[A-Z])\s+\S")]
+    private static partial Regex LetteredAppendix();
+
+    [GeneratedRegex(@"^appendi(?:x|ces|xes)$", RegexOptions.IgnoreCase)]
+    private static partial Regex AppendixDivider();
 
     [GeneratedRegex(@"^appendix\s+(?<letter>[A-Z]|\d{1,2})\b", RegexOptions.IgnoreCase)]
     private static partial Regex Appendix();

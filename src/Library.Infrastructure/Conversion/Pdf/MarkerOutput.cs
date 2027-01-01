@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Library.Core.Chunking;
 
 namespace Library.Infrastructure.Conversion.Pdf;
 
@@ -29,16 +30,26 @@ public static partial class MarkerOutput
         return lines;
     }
 
-    /// <summary>Drops what the PDF carried but the book does not: link anchors and per-copy licence watermarks.</summary>
+    /// <summary>
+    /// Drops what the PDF carried but the book does not (link anchors, per-copy licence watermarks) and puts back
+    /// what typesetting took out of its formulas. Code blocks are left as they are.
+    /// </summary>
     public static List<PagedLine> Clean(IReadOnlyList<PagedLine> lines)
     {
         var result = new List<PagedLine>(lines.Count);
+        var fence = default(MarkdownFence);
+        var display = false;
         foreach (var line in lines)
         {
             var text = Anchor().Replace(line.Text, "");
             if (Watermark().IsMatch(text))
             {
                 continue;
+            }
+
+            if (!fence.Read(text) && !fence.IsOpen)
+            {
+                text = TypesetMaths.Repair(text, ref display);
             }
 
             result.Add(new PagedLine(text, line.Page));

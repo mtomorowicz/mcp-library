@@ -424,4 +424,185 @@ public sealed class PdfChapterSplitterTests
         chapters.Select(c => c.Title).ShouldBe(["1 One", "2 Two"]);
         chapters[0].Markdown.ShouldContain("# 2 Not a chapter");
     }
+
+    [Fact]
+    public void A_chapter_number_set_above_its_title_is_one_chapter_heading()
+    {
+        const string markdown = """
+            ## Contents
+
+            Some Maths 1
+
+            ## Chapter 1
+
+            ## A Little Simple Maths
+
+            ## 1.1 Propositional Logic
+
+            Logic it is.
+
+            ## 2
+
+            ## Specifying a Clock
+
+            A clock, then.
+
+            ## 2.1 Behaviours
+
+            More of it.
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "Chapter 1 A Little Simple Maths"), (2, "2 Specifying a Clock")]);
+        chapters[1].Markdown.ShouldStartWith("# Chapter 1 A Little Simple Maths\n\n## 1.1 Propositional Logic");
+        chapters[2].Markdown.ShouldNotContain("## Specifying a Clock");
+    }
+
+    [Fact]
+    public void Numbers_and_titles_listed_in_turn_are_a_table_of_contents_not_chapters()
+    {
+        const string markdown = """
+            ## Contents
+
+            ## 1
+
+            ## A Little Simple Maths
+
+            ## 2
+
+            ## Specifying a Clock
+
+            ## 1 A Little Simple Maths
+
+            Logic it is.
+
+            ## 2 Specifying a Clock
+
+            A clock, then.
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title)).ShouldBe([(0, "Front matter"), (1, "1 A Little Simple Maths"), (2, "2 Specifying a Clock")]);
+        chapters[1].Markdown.ShouldContain("Logic it is.");
+    }
+
+    [Fact]
+    public void Appendices_named_by_a_letter_under_an_appendix_heading_are_chapters_even_after_the_references()
+    {
+        const string markdown = """
+            ## 1 Introduction
+
+            Text of the first.
+
+            ## 2 The Language
+
+            Text of the second.
+
+            ## References
+
+            [1] A paper.
+
+            ## Appendix
+
+            ## A The Grammar
+
+            The grammar in full.
+
+            ## B The Translation
+
+            ## B.1 An Algorithm
+
+            Its translation.
+
+            ## C Translator Options
+
+            Every option.
+
+            ## Index
+
+            ## assert statement, 25
+            """;
+
+        var chapters = Split(markdown);
+
+        chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe(
+        [
+            (1, "1 Introduction", false), (2, "2 The Language", false), (3, "References", true),
+            (4, "Appendix A The Grammar", false), (5, "Appendix B The Translation", false), (6, "Appendix C Translator Options", false),
+            (7, "Index", true),
+        ]);
+        chapters[3].Markdown.ShouldContain("The grammar in full.");
+        chapters[5].Markdown.ShouldContain("Every option.");
+        chapters[6].Markdown.ShouldContain("assert statement, 25");
+    }
+
+    [Fact]
+    public void A_heading_that_starts_with_a_letter_is_an_appendix_only_under_an_appendix_heading()
+    {
+        var chapters = Split("## 1 Basics\n\nText.\n\n## A Closer Look\n\nStill the first chapter.\n\n## 2 More\n\nText.\n");
+
+        chapters.Select(c => c.Title).ShouldBe(["1 Basics", "2 More"]);
+        chapters[0].Markdown.ShouldContain("## A Closer Look");
+    }
+
+    [Fact]
+    public void A_line_of_a_specification_marker_took_for_a_heading_is_text_again()
+    {
+        const string markdown = """
+            ## 1 A Clock
+
+            It starts with
+
+            ## module HourClock
+
+            and then defines
+
+            ## HCini ∆= hr ∈ (1 . . 12)
+
+            ## (8.8) ✷✸(¬enabled hAiv ) ∨ ✷✸hAiv
+
+            ## INIT Init
+
+            ## 1.1 The Next Step:
+
+            HCnxt == hr' = hr + 1
+
+            ## NEXT STEPS
+
+            Done.
+            """;
+
+        var chapter = PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines(markdown))).Single();
+
+        chapter.Markdown.Split('\n').Where(l => l.StartsWith('#')).ShouldBe(["# 1 A Clock", "## 1.1 The Next Step:", "## NEXT STEPS"]);
+        chapter.Markdown.ShouldContain("\nmodule HourClock\n");
+        chapter.Markdown.ShouldContain("\nHCini ≜ hr ∈ (1 . . 12)\n");
+        chapter.Markdown.ShouldContain("\n(8.8) □◇(¬enabled hAiv ) ∨ □◇hAiv\n");
+        chapter.Markdown.ShouldContain("\nINIT Init\n");
+    }
+
+    [Theory]
+    [InlineData("HCnxt ∆= hr 0 = if hr 6= 12 then hr + 1 else 1", "HCnxt ≜ hr 0 = if hr ≠ 12 then hr + 1 else 1")]
+    [InlineData("NoVal ∆= choose v : v ∈/ Val", "NoVal ≜ choose v : v ∉ Val")]
+    [InlineData("[i ∈ 1.. N 7→ FALSE]", "[i ∈ 1.. N ↦ FALSE]")]
+    [InlineData("x6=y and 16= 2 and a 7→b", "x6=y and 16= 2 and a 7→b")]
+    [InlineData(@"the actual  $\mathrm { T L A ^ { + } }$  specification", @"the actual  $\mathrm { TLA ^ { + } }$  specification")]
+    [InlineData(@"such as  $[ h r = 1 ] \rightarrow [ h r = 1 2 ]$ , is a step", @"such as  $[ hr = 1 ] \rightarrow [ hr = 12 ]$ , is a step")]
+    [InlineData(@"$$\forall x \in S , y \in T : F \quad \text { m e a n s } \quad x$$", @"$$\forall x \in S , y \in T : F \quad \text { means } \quad x$$")]
+    [InlineData("it costs $5 a b or $6 here", "it costs $5 a b or $6 here")]
+    [InlineData(@"a price of \$5 = x and \$6", @"a price of \$5 = x and \$6")]
+    public void Clean_puts_back_what_typesetting_took_out_of_a_formula(string line, string expected) =>
+        MarkerOutput.Clean([new PagedLine(line, 1)]).Single().Text.ShouldBe(expected);
+
+    [Fact]
+    public void Clean_repairs_a_formula_over_several_lines_and_leaves_code_alone()
+    {
+        var lines = MarkerOutput.ReadLines("$$( x \\in S ) \\equiv\n( h r = 1 2 )$$\n\nafter a b c\n\n```\nx 6= y a b\n```\n");
+
+        var text = string.Join('\n', MarkerOutput.Clean(lines).Select(l => l.Text));
+
+        text.ShouldBe("$$( x \\in S ) \\equiv\n( hr = 12 )$$\n\nafter a b c\n\n```\nx 6= y a b\n```\n");
+    }
 }
