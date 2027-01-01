@@ -147,7 +147,7 @@ public sealed class BookPicturesTests : IDisposable
         ];
         foreach (var written in lines)
         {
-            Growth.ShouldBeLinear(5_000, size =>
+            Growth.ShouldBeLinear(10_000, size =>
             {
                 var line = written(size);
                 return () => new BookPictures(root).Settle(line).ShouldBe(line);
