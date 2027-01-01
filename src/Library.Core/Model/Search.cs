@@ -56,6 +56,7 @@ public readonly record struct RerankScore(int Index, double Score);
 /// <summary>A contiguous run of chunks from one chapter, rendered as Markdown with no overlap between chunks.</summary>
 /// <param name="FromChunk">Null when the chapter (or the requested range) has no chunks.</param>
 /// <param name="TruncatedAtChunk">Ordinal of the first chunk left out because of the token cap; null when nothing was cut.</param>
+/// <param name="Skip">True for a chapter kept out of search (front matter, references, index): read from its file, with chunks cut for this answer.</param>
 public sealed record Section(
     string Book,
     string BookTitle,
@@ -65,4 +66,5 @@ public sealed record Section(
     int? ToChunk,
     int Tokens,
     int? TruncatedAtChunk,
-    string Markdown);
+    string Markdown,
+    bool Skip = false);

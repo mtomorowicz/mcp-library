@@ -3,7 +3,10 @@ using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Core.Search;
 using Library.Infrastructure;
+using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Indexing;
 using Library.Infrastructure.Search;
+using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
@@ -14,7 +17,7 @@ namespace Library.Mcp.Tools;
 /// Domain errors become <see cref="McpException"/> so the model reads the reason and the suggestions instead of a generic failure.
 /// </summary>
 [McpServerToolType]
-internal sealed class LibraryTools(SearchService search, SectionReader reader, ILibraryStore store)
+internal sealed class LibraryTools(SearchService search, SectionReader reader, ILibraryStore store, IOptions<LibraryOptions> library)
 {
     public const int MaxTopK = 20;
     public const int DefaultSectionTokens = 6_000;
@@ -68,7 +71,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     }
 
     [McpServerTool(Name = "read_section", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("Read the Markdown text of a chapter, or of a chunk range inside it, from the library. Give book and chapter from a search hit or get_toc; add fromChunk/toChunk to read around a hit, or headingPath to read one section by its heading. Long chapters are cut at maxTokens and truncatedAtChunk tells where to continue.")]
+    [Description("Read the Markdown text of a chapter, or of a chunk range inside it, from the library. Give book and chapter from a search hit or get_toc; add fromChunk/toChunk to read around a hit, or headingPath to read one section by its heading. Long chapters are cut at maxTokens and truncatedAtChunk tells where to continue. A chapter that get_toc marks skip (a preface, the references, the index) is read the same way, although search never returns it.")]
     public async Task<Section> ReadSection(
         [Description("Book slug, as returned by search_library or list_books.")] string book,
         [Description("Chapter ordinal: chapter of a search hit, or ordinal from get_toc.")] int chapter,
@@ -87,14 +90,20 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     }
 
     [McpServerTool(Name = "get_toc", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("List the chapters of one book with ordinal, title, token count and chunk count. Use it to pick a chapter for read_section, which takes the ordinal, or to see how a book is organised; number is the chapter number printed in the book, null where the book gives none. Chapters marked skip (front matter, index) have no searchable text.")]
+    [Description("List the chapters of one book with ordinal, title, token count, chunk count and a one-line summary where the library has one. Use it to pick a chapter for read_section, which takes the ordinal, or to see how a book is organised; number is the chapter number printed in the book, null where the book gives none. Chapters marked skip (front matter, references, index) are kept out of search; read_section still reads them.")]
     public async Task<TocResponse> GetToc(
         [Description("Book slug, as returned by list_books.")] string book,
         CancellationToken cancellationToken = default)
     {
         var found = await Domain(() => BookLookup.RequireAsync(store, book, cancellationToken)).ConfigureAwait(false);
         var toc = await store.GetTocAsync(found.Slug, cancellationToken).ConfigureAwait(false);
-        return new TocResponse(found.Slug, found.Title, toc);
+
+        // The book page generate-index writes is the one place chapter summaries are kept.
+        var page = Path.Combine(library.Value.DataRoot, BookPage.RelativePath(found.Slug));
+        var summaries = File.Exists(page)
+            ? BookPage.ReadSummaries(await File.ReadAllTextAsync(page, cancellationToken).ConfigureAwait(false), toc)
+            : new Dictionary<int, string>();
+        return new TocResponse(found.Slug, found.Title, toc.Select(c => new TocChapter(c.Ordinal, c.Title, c.Tokens, c.ChunkCount, c.Skip, c.Number, summaries.GetValueOrDefault(c.Ordinal))).ToList());
     }
 
     [McpServerTool(Name = "list_books", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
@@ -133,6 +142,9 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
 /// <param name="Confidence">high, medium or low; null when not reranked or nothing was found.</param>
 public sealed record SearchResponse(string Query, string Mode, IReadOnlyList<SearchHit> Hits, IReadOnlyList<BookMatch> BooksMatched, bool Reranked, string? Confidence);
 
-public sealed record TocResponse(string Book, string Title, IReadOnlyList<TocEntry> Chapters);
+public sealed record TocResponse(string Book, string Title, IReadOnlyList<TocChapter> Chapters);
+
+/// <param name="Summary">One line from <c>generate-index</c>; null until it has run for the book, and for a chapter kept out of search.</param>
+public sealed record TocChapter(int Ordinal, string Title, int Tokens, int ChunkCount, bool Skip, int? Number, string? Summary);
 
 public sealed record BookSummary(string Slug, string Title, IReadOnlyList<string> Authors, int? Year, string Language, IReadOnlyList<string> Tags, string? Summary, int Chapters, DateTimeOffset? IndexedAt);

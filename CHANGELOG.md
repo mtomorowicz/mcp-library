@@ -12,6 +12,10 @@ What changed for people who run mcp-library, newest first. Each version's sectio
 
 - `search_library` takes `tag`, which keeps a search to the books on one subject, the same tags `list_books` filters by. A tag no book carries is answered with the tags in use.
 
+- `get_toc` gives each chapter's one-line summary where `generate-index` has written one, so an agent picks a chapter from one call.
+
+- `read_section` reads the chapters that are kept out of search: a preface, the references, the index. It used to answer with an empty text. The answer says `skip: true`, and a long one is continued with `fromChunk` like any chapter.
+
 ### Changed
 
 - The excerpt of a search hit is the part of the passage where the words of the question stand, not its first 1,200 characters. It begins with "…" when it is not the start of the passage.
