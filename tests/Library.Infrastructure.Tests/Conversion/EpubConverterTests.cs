@@ -238,6 +238,57 @@ public sealed class EpubConverterTests : IDisposable
         Directory.Exists(Path.Combine(root, "md", "empty")).ShouldBeFalse();
     }
 
+    [ConverterFact("pandoc")]
+    public async Task A_page_about_a_specification_keeps_its_module_its_algorithm_its_operators_and_its_table()
+    {
+        const string page = """
+            <html xmlns="http://www.w3.org/1999/xhtml"><body>
+            <h1>A Clock</h1>
+            <p>The next-state relation is <code>HCnxt == hr' = IF hr # 12 THEN hr + 1 ELSE 1</code>, and the
+            specification <code>[][HCnxt]_hr</code> says every step is one. In prose: P /\ Q, []&lt;&gt;P and &lt;&lt;a, b&gt;&gt;.</p>
+            <pre class="tla"><code>---- MODULE HourClock ----
+            EXTENDS Naturals
+            VARIABLE hr
+
+            HCini == hr \in (1 .. 12)
+            HCnxt == hr' = IF hr # 12 THEN hr + 1 ELSE 1
+            HC == HCini /\ [][HCnxt]_hr
+            ====</code></pre>
+            <pre><code class="language-pluscal">--algorithm Euclid {
+              variables u = 24; v \in 1 .. N;
+              { while (u # 0) { if (u &lt; v) { u := v || v := u }; u := u - v } }
+            }</code></pre>
+            <pre>SPECIFICATION HC
+            INVARIANT TypeOK</pre>
+            <table>
+              <tr><th>Typeset</th><th>ASCII</th></tr>
+              <tr><td><p>conjunction</p></td><td><p><code>/\</code></p></td></tr>
+              <tr><td><p>always</p></td><td><p><code>[]</code></p><p>a box</p></td></tr>
+              <tr><td><p>a definition</p></td><td><pre>Init == x = 0
+            Next == x' = x + 1</pre></td></tr>
+            </table>
+            </body></html>
+            """;
+        var source = OnePageEpub("clock.epub", "A Clock", page);
+
+        var result = await Converter.ConvertAsync(source, Path.Combine(root, "md"), null, CancellationToken.None);
+
+        var markdown = (await File.ReadAllTextAsync(Path.Combine(result.Directory, result.Manifest.Chapters.Single().RelativePath))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        markdown.ShouldContain("```tla\n---- MODULE HourClock ----\nEXTENDS Naturals\nVARIABLE hr\n\nHCini == hr \\in (1 .. 12)\nHCnxt == hr' = IF hr # 12 THEN hr + 1 ELSE 1\nHC == HCini /\\ [][HCnxt]_hr\n====\n```");
+        markdown.ShouldContain("```pluscal\n--algorithm Euclid {\n  variables u = 24; v \\in 1 .. N;\n  { while (u # 0) { if (u < v) { u := v || v := u }; u := u - v } }\n}\n```");
+        markdown.ShouldContain("```\nSPECIFICATION HC\nINVARIANT TypeOK\n```");
+        markdown.ShouldContain("`HCnxt == hr' = IF hr # 12 THEN hr + 1 ELSE 1`");
+        markdown.ShouldContain("`[][HCnxt]_hr`");
+        // Outside code the operators are escaped for Markdown; the reader shows them as the book printed them.
+        markdown.ShouldContain(@"In prose: P /\\ Q, \[\]\<\>P and \<\<a, b\>\>.");
+        markdown.ShouldNotContain("[TABLE]");
+        var rows = markdown.Split('\n').Where(l => l.StartsWith('|')).ToList();
+        rows.Count.ShouldBe(5);
+        rows.ShouldContain(r => r.Contains("conjunction") && r.Contains("`/\\`"));
+        rows.ShouldContain(r => r.Contains("always") && r.Contains("`[]`") && r.Contains("a box"));
+        rows.ShouldContain(r => r.Contains("Init == x = 0") && r.Contains("Next == x' = x + 1"));
+    }
+
     private string OnePageEpub(string name, string title, string page, string spine = "a", params (string Name, byte[] Content)[] files)
     {
         var source = Path.Combine(root, name);
