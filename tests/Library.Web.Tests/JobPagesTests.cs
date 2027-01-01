@@ -1,6 +1,7 @@
 using System.Net;
 using Library.Core.Abstractions;
 using Library.Core.Model;
+using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Pipeline;
 using Library.Web.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -301,4 +302,29 @@ public sealed class JobPagesTests(WebFixture web) : IAsyncLifetime
 
     private Task<HttpResponseMessage> PostAsync(string page, params (string Name, string Value)[] fields) =>
         WebFactory.PostFormAsync(shelf.Browser, page, page, [("_handler", page.Contains("/fix", StringComparison.Ordinal) ? "fix" : "remove"), .. fields]);
+
+    [Fact]
+    public async Task What_a_conversion_dropped_or_guessed_is_under_the_book_in_the_job_and_on_the_book_s_page()
+    {
+        await FinishedAsync(
+            new IngestBookReport("flatland.epub", IngestOutcome.Added, "flatland", Warnings: ["2 tables could not be kept as text.", "The book has no table of contents."]),
+            new IngestBookReport("alice.epub", IngestOutcome.Added, WebFixture.Alice));
+
+        var jobs = await PageAsync("/add");
+
+        jobs.Split("<details class=\"notes\">").Length.ShouldBe(2);
+        jobs.ShouldContain("<summary>2 conversion notes</summary>");
+        jobs.ShouldContain("<li>2 tables could not be kept as text.</li>");
+        jobs.ShouldContain("<li>The book has no table of contents.</li>");
+
+        // The book's page reads book.json: a list written by the conversion, or for an older book what its chapters show.
+        (await PageAsync("/books/flatland")).ShouldNotContain("conversion note");
+        var manifest = Path.Combine(shelf.DataRoot, "md", "flatland", BookManifestFile.FileName);
+        BookManifestFile.Write(Path.GetDirectoryName(manifest)!, BookManifestFile.Read(manifest) with { Warnings = ["1 file of the book's reading order is not in the book."] });
+
+        var page = await PageAsync("/books/flatland");
+
+        page.ShouldContain("<summary>1 conversion note</summary>");
+        page.ShouldContain("<li>1 file of the book's reading order is not in the book.</li>");
+    }
 }

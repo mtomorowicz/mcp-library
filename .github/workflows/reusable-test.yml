@@ -41,11 +41,28 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
-      # Eval needs indexed books and the TEI stack, Converter needs pandoc, pdftotext or marker on PATH.
+      # The pandoc of the conversion image, by the version and checksum its Dockerfile names, so the EPUB tests read
+      # what a release reads. pdftotext is the runner's own build of Poppler.
+      - name: Install pandoc and pdftotext
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^ARG PANDOC_VERSION=//p' tools/convert.Dockerfile)"
+          checksum="$(sed -n 's/^ARG PANDOC_SHA256=//p' tools/convert.Dockerfile)"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/pandoc.deb" "https://github.com/jgm/pandoc/releases/download/${version}/pandoc-${version}-1-amd64.deb"
+          echo "${checksum}  $RUNNER_TEMP/pandoc.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/pandoc.deb"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          pandoc --version
+          pdftotext -v
+
+      # Eval needs indexed books and the TEI stack. The Converter tests that need marker skip: it is not installed.
       - name: Test
+        env:
+          LIBRARY_TEST_REQUIRED_TOOLS: pandoc,pdftotext
         run: >
           dotnet test --no-build --configuration Release
-          --filter "Category!=Eval&Category!=Converter"
+          --filter "Category!=Eval"
           --logger "trx;LogFileName=results.trx"
           --results-directory TestResults
           --collect:"XPlat Code Coverage"

@@ -72,7 +72,7 @@ public sealed partial class StatusTests(WebFixture web)
         using (var early = await browser.GetAsync("/"))
         {
             early.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
-            (await early.Content.ReadAsStringAsync()).ShouldContain("this release needs 006_ingest_worker_hardware");
+            (await early.Content.ReadAsStringAsync()).ShouldContain("this release needs 007_chapter_number");
         }
 
         States(await browser.GetStringAsync("/status"))["schema"].ShouldBe("down");

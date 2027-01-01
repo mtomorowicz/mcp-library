@@ -32,6 +32,10 @@ internal sealed class BookFiles(IOptions<LibraryOptions> library)
         return first.StartsWith('#') && first.TrimStart('#').Trim() == chapter.Title ? body[first.Length..] : body;
     }
 
+    /// <summary>What the conversion of the book dropped or guessed; nothing when its manifest cannot be read.</summary>
+    public IReadOnlyList<string> ConversionNotes(string slug) =>
+        FindManifest(slug) is { } path && BookManifestFile.TryRead(path) is { } manifest ? ConversionWarnings.Of(manifest) : [];
+
     /// <returns>An image of the book with its content type, or null for anything else.</returns>
     public (string Path, string ContentType)? FindAsset(string slug, string name) =>
         Find(Markdown, slug, "assets", name) is { } path && ContentTypes.TryGetContentType(path, out var type) && type.StartsWith("image/", StringComparison.Ordinal)

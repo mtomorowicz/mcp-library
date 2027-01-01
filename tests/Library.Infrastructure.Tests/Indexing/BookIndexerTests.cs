@@ -1,7 +1,11 @@
 using Library.Core.Chunking;
+using Library.Core.Model;
+using Library.Core.Search;
 using Library.Core.Tokenization;
 using Library.Infrastructure.Configuration;
+using Library.Infrastructure.Conversion;
 using Library.Infrastructure.Indexing;
+using Library.Infrastructure.Markdown;
 using Library.Infrastructure.Postgres;
 using Library.Infrastructure.Tests.Conversion;
 using Library.Infrastructure.Tests.Postgres;
@@ -66,11 +70,24 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         sizes.Select(c => c.Slug).Distinct().ShouldBe((await store.ListBooksAsync(null, null, CancellationToken.None)).Select(b => b.Slug));
         sizes.Where(c => c.Slug == "alice-s-adventures-in-wonderland").Select(c => (c.Ordinal, c.Tokens, c.Skip)).ShouldBe(toc.Select(t => (t.Ordinal, t.Tokens, t.Skip)));
 
+        // The book's own chapter numbers, apart from the ordinals; Flatland calls its chapters sections, so it has none.
+        toc.Select(t => t.Number).ShouldBe([null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, null]);
+        (await store.GetTocAsync("flatland", CancellationToken.None)).ShouldAllBe(t => t.Number == null);
+        var passage = (await store.ReadChunksAsync("alice-s-adventures-in-wonderland", 7, 0, 0, CancellationToken.None)).Single();
+        (passage.ChapterNumber, passage.ChapterTitle).ShouldBe((7, "CHAPTER VII. A Mad Tea-Party"));
+
+        // A shelf indexed before the column existed has no numbers: the next run fills them and embeds nothing.
+        await using (var command = dataSource.CreateCommand("UPDATE chapter SET number = NULL"))
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+
         var before = embedder.TextsEmbedded;
         var second = await indexer.IndexAsync(null, force: false, CancellationToken.None);
         second.Sum(r => r.Embedded).ShouldBe(0);
         second[0].Unchanged.ShouldBe(alice.Chunks);
         embedder.TextsEmbedded.ShouldBe(before);
+        (await store.GetTocAsync("alice-s-adventures-in-wonderland", CancellationToken.None)).Select(t => t.Number).ShouldBe(toc.Select(t => t.Number));
 
         // Edit one paragraph of chapter 2: only the chunks whose text changed are embedded again, ids stay.
         var chapterTwo = Path.Combine(dataRoot, "md", "alice-s-adventures-in-wonderland", "02-chapter-ii-the-pool-of-tears.md");
@@ -113,6 +130,48 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         failed.Error.ShouldContain("FileNotFoundException");
         reports.Where(r => r.Slug != "broken").ShouldAllBe(r => r.Error == null && r.Chunks > 0);
         (await store.GetBookAsync("flatland", CancellationToken.None))!.IndexedAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_chapter_s_number_is_the_book_s_and_never_the_one_of_the_chapter_that_had_its_address_before()
+    {
+        // The unnumbered interlude takes address 2, so the book's chapter 2 has address 3.
+        WriteBook("shifted", [(1, "1 Types"), (2, "An Interlude"), (3, "2 Methods"), (4, "Appendix A Setup")]);
+
+        (await Indexer("bge-m3").IndexAsync("shifted", force: false, CancellationToken.None)).Single().Error.ShouldBeNull();
+
+        (await store.GetTocAsync("shifted", CancellationToken.None)).Select(t => (t.Ordinal, t.Number)).ShouldBe([(1, 1), (2, null), (3, 2), (4, null)]);
+        var chunk = (await store.ReadChunksAsync("shifted", 3, null, null, CancellationToken.None))[0];
+        chunk.ShouldSatisfyAllConditions(c => c.ChapterTitle.ShouldBe("2 Methods"), c => c.ChapterNumber.ShouldBe(2));
+        Citation.Of("Shifted", chunk.ChapterNumber, chunk.ChapterTitle, chunk.HeadingPath).ShouldBe("Shifted, ch. 2");
+
+        // The book is cut again and the run stops at the last chapter: the chapters it did reach have their own numbers.
+        var directory = WriteBook("shifted", [(1, "1 Types"), (2, "2 Methods"), (3, "An Epilogue"), (4, "Appendix A Setup")]);
+        File.Delete(Path.Combine(directory, ChapterFiles.NameFor(4, "Appendix A Setup")));
+
+        (await Indexer("bge-m3").IndexAsync("shifted", force: false, CancellationToken.None)).Single().Error.ShouldNotBeNull();
+
+        (await store.GetTocAsync("shifted", CancellationToken.None)).Take(3).Select(t => (t.Ordinal, t.Title, t.Number)).ShouldBe([(1, "1 Types", 1), (2, "2 Methods", 2), (3, "An Epilogue", null)]);
+    }
+
+    private string WriteBook(string slug, (int Ordinal, string Title)[] chapters)
+    {
+        var directory = Path.Combine(dataRoot, "md", slug);
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        Directory.CreateDirectory(directory);
+        var converted = chapters.Select(c => new ConvertedChapter(c.Ordinal, c.Title, ChapterFiles.NameFor(c.Ordinal, c.Title), 20, false, null)).ToList();
+        foreach (var chapter in converted)
+        {
+            File.WriteAllText(Path.Combine(directory, chapter.RelativePath), ChapterFrontMatter.For(slug, chapter).Render($"# {chapter.Title}\n\nWhat {chapter.Title} has to say about the matter.\n"));
+        }
+
+        BookManifestFile.Write(directory, new BookManifest(
+            new BookMetadata(slug, "Shifted", ["A. Writer"], 1900, "en", null, "shifted.epub", "sha-of-shifted"), BookFormat.Epub, "test", DateTimeOffset.UnixEpoch, converted));
+        return directory;
     }
 
     private BookIndexer Indexer(string model)

@@ -62,6 +62,10 @@ public sealed class EpubConverterTests : IDisposable
             b => b.SourceSha256.ShouldBe(result.Manifest.Book.SourceSha256));
         reread.Chapters.ShouldBe(result.Manifest.Chapters);
         reread.ConvertedAt.ShouldBe(result.Manifest.ConvertedAt);
+
+        // Nothing was dropped or guessed, and the manifest says so with an empty list rather than none.
+        result.Manifest.Warnings.ShouldBe([]);
+        reread.Warnings.ShouldBe([]);
     }
 
     [ConverterFact("pandoc")]
@@ -131,6 +135,8 @@ public sealed class EpubConverterTests : IDisposable
         var result = await Converter.ConvertAsync(source, root, null, CancellationToken.None);
 
         result.Manifest.Chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex)).ShouldBe([(1, "The Fox", false), (2, "The Crow", false)]);
+        result.Manifest.Warnings.ShouldNotBeNull().ShouldContain(ConversionWarnings.NoTableOfContents);
+        result.Manifest.Warnings.ShouldContain(w => w.StartsWith("Chapter 1 \"The Fox\" has almost no text", StringComparison.Ordinal));
         (await File.ReadAllTextAsync(Path.Combine(result.Directory, result.Manifest.Chapters[0].RelativePath))).ShouldContain("goes on");
 
         static void Write(ZipArchive zip, string name, string content)

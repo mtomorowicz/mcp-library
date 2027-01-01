@@ -12,6 +12,9 @@ internal static class FakeBooks
     /// <summary>A book with this title fails to convert.</summary>
     public const string Broken = "BROKEN";
 
+    /// <summary>What the conversion of a book with "Guessed" in its title reports.</summary>
+    public const string Warning = "The book has no table of contents; its chapters are cut at the first heading of each file.";
+
     /// <param name="title">Empty for a book that needs metadata.</param>
     public static void Write(string directory, string file, string title)
     {
@@ -62,7 +65,8 @@ internal static class FakeBooks
             var sha = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(sourcePath, cancellationToken)));
             var manifest = new BookManifest(
                 new BookMetadata(manual.Slug!, title, manual.Authors ?? probe.Authors, 2000, "en", null, Path.GetFileName(sourcePath), sha),
-                BookFormat.Epub, "fake", DateTimeOffset.UtcNow, [new ConvertedChapter(1, "Chapter One", "01.md", 12, false, null)]);
+                BookFormat.Epub, "fake", DateTimeOffset.UtcNow, [new ConvertedChapter(1, "Chapter One", "01.md", 12, false, null)],
+                title.Contains("Guessed", StringComparison.Ordinal) ? [Warning] : []);
             BookManifestFile.Write(directory, manifest);
             return new ConversionResult(manifest, directory);
         }

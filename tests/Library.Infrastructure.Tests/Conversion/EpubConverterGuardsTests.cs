@@ -70,4 +70,15 @@ public sealed class EpubConverterGuardsTests : IDisposable
 
         Should.Throw<InvalidDataException>(() => new ConversionDeadline(TimeSpan.FromTicks(-1)).Check()).Message.ShouldContain("longer than");
     }
+
+    [Theory]
+    [InlineData("pandoc", "pandoc,pdftotext", true)]
+    [InlineData("pdftotext", " pandoc , PDFTOTEXT ", true)]
+    [InlineData("marker_single", "pandoc,pdftotext", false)]
+    [InlineData("pandoc", "", false)]
+    [InlineData("pandoc", null, false)]
+    public void A_tool_named_as_required_is_not_skipped_when_it_is_missing(string tool, string? required, bool expected)
+    {
+        ConverterFactAttribute.IsRequired(tool, required).ShouldBe(expected);
+    }
 }

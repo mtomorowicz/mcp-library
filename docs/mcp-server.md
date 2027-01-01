@@ -16,15 +16,16 @@ docker compose logs library-mcp         # when it does not answer
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score and excerpt, at most `Search:MaxHitsPerBook` (3) per book unless `books` names one book; `booksMatched` lists every book that had a candidate with its best score and hit count |
+| `search_library` | `query`, `topK` (1–20, default 8), `books` (slugs), `mode` (`hybrid`, `dense`, `lexical`) | ranked hits with book, chapter, heading path, chunk ordinal, score, excerpt and citation, at most `Search:MaxHitsPerBook` (3) per book unless `books` names one book; `booksMatched` lists every book that had a candidate with its best score and hit count |
 | `read_section` | `book`, `chapter`, optional `fromChunk`/`toChunk` or `headingPath`, `maxTokens` (default 6,000, max 30,000) | the chapter Markdown, or the requested slice, with `truncatedAtChunk` when cut |
-| `get_toc` | `book` | chapters with ordinal, title, tokens and chunk count |
+| `get_toc` | `book` | chapters with ordinal, the book's own chapter number where it has one, title, tokens and chunk count |
 | `list_books` | optional `query` substring, optional `tag` | slug, title, authors, year, tags, summary, chapter count, indexed time |
 
 Resources: `library://index` is the shelf in one line per book; `library://index/{slug}` is one book with its chapters. Both serve the files `generate-index` writes. The shelf is checked against the database each time it is read: a book indexed since the file was written is listed without waiting for a summary, and a removed one is not.
 
 Notes:
 
+- `chapter` in a hit and `ordinal` in `get_toc` are the chapter's address, which `read_section` takes. It is the book's chapter number for most chapters, not for all: an appendix has no number, and a chapter without one pushes the later ones up. A hit's `citation` names the chapter the way the book does: `Title, ch. 6 › heading`, or `Title, Appendix A Setup › heading` where the book gives no number.
 - Arguments are camelCase. Results are structured JSON; `read_section` carries the chapter Markdown with a `<!-- chunk N · heading path -->` comment per chunk.
 - Errors the model can act on come back as readable tool errors: an unknown slug lists the three nearest, an unknown chapter gives the valid range, an embedding-server outage says to retry in lexical mode.
 - Reranking is best effort; if the reranker is down the fused order is returned.
@@ -90,7 +91,7 @@ Then close every VS Code window, open it again so that it sees the variable, and
 
 ## Server instructions
 
-The instructions sent to the client on every session describe the shelf by tag group, for example "AI (52 books): agents, rag, ..." and "Software (5 books): csharp, algorithms, ...", and state the rule: for conceptual questions on these subjects call `search_library` first; for current facts, versions and news use the web. They give the search-then-read pattern and the citation form (`Title, ch. N › heading`), and point at the two resources.
+The instructions sent to the client on every session describe the shelf by tag group, for example "AI (52 books): agents, rag, ..." and "Software (5 books): csharp, algorithms, ...", and state the rule: for conceptual questions on these subjects call `search_library` first; for current facts, versions and news use the web. They give the search-then-read pattern, tell the agent to cite with the hit's `citation`, and point at the two resources.
 
 - They never list titles or per-tag counts, so they stay under 300 tokens however large the shelf grows; a test enforces it.
 - They are re-read from the database at most once a minute, so a newly indexed or tagged book shows up without a restart.

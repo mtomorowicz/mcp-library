@@ -89,6 +89,18 @@ public sealed partial class BookIndexer(
             .ToLookup(h => h.Chapter);
         var textSearchConfig = TextSearchConfig.For(manifest.Book.Language);
 
+        // Before the chapters as well as after them: a chapter that takes the address of another would keep that
+        // one's number until the end of the book, and for good when the run stops half-way.
+        var inBookOrder = manifest.Chapters.OrderBy(c => c.Ordinal).ToList();
+        var numbers = ChapterNumbers.Of(inBookOrder.Select(c => c.Title).ToList());
+        var byOrdinal = new Dictionary<int, int?>();
+        for (var i = 0; i < inBookOrder.Count; i++)
+        {
+            byOrdinal[inBookOrder[i].Ordinal] = numbers[i];
+        }
+
+        await store.SetChapterNumbersAsync(bookId, byOrdinal, cancellationToken).ConfigureAwait(false);
+
         var totalChunks = 0;
         var embedded = 0;
         var unchangedTotal = 0;
@@ -137,6 +149,9 @@ public sealed partial class BookIndexer(
         }
 
         await store.DeleteChaptersExceptAsync(bookId, manifest.Chapters.Select(c => c.Ordinal).ToList(), cancellationToken).ConfigureAwait(false);
+
+        // For every chapter, also one whose text did not change: a book indexed before the column existed has none.
+        await store.SetChapterNumbersAsync(bookId, byOrdinal, cancellationToken).ConfigureAwait(false);
         await store.MarkIndexedAsync(bookId, embedModel, chunker.Version, cancellationToken).ConfigureAwait(false);
 
         var removed = Math.Max(0, existing.Sum(g => g.Count()) - unchangedTotal);

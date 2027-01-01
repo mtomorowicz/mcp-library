@@ -5,7 +5,7 @@ namespace Library.Core.Tests.Eval;
 
 public sealed class EvalScoringTests
 {
-    private static SearchHit Hit(string book, int chapter, double score = 0.5) => new(book, book, chapter, "h", 0, score, "…");
+    private static SearchHit Hit(string book, int chapter, double score = 0.5) => new(book, book, chapter, "h", 0, score, "…", book);
 
     [Fact]
     public void Rank_counts_raw_hits_while_book_and_chapter_ranks_count_distinct_entries()

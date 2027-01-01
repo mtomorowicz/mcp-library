@@ -23,4 +23,6 @@ public sealed record ChunkRecord(
     int Ordinal,
     string HeadingPath,
     string Content,
-    int Tokens);
+    int Tokens,
+    string ChapterTitle,
+    int? ChapterNumber);

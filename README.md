@@ -203,10 +203,10 @@ pandoc converts EPUBs and marker converts PDFs, on the CPU. The services are wri
 You need the .NET 10 SDK and Docker. To run the stack from a checkout, work in `deploy/`: make `.env` there with `init` of the latest release as in [Install](#install), then set `LIBRARY_VERSION=dev` and add `docker-compose.dev.yml` to the end of `COMPOSE_FILE`. Then `docker compose up -d` builds the images from your source.
 
 ```
-dotnet test --filter "Category!=Eval&Category!=Converter"
+dotnet test --filter "Category!=Eval"
 ```
 
-runs what CI runs. The `Converter` tests also need `pandoc`, `pdftotext` or marker on the `PATH`, and the `Eval` tests need a running stack with books; without them they skip.
+runs what CI runs. The `Converter` tests among them need `pandoc`, `pdftotext` or marker on the `PATH` and skip without the tool they name; CI installs pandoc and `pdftotext`, so there only the marker tests skip. The `Eval` tests need a running stack with books.
 
 ```text
 src/Library.Core            domain, contracts, chunking (no I/O)

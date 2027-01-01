@@ -21,7 +21,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     public const int MaxSectionTokens = 30_000;
 
     [McpServerTool(Name = "search_library", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("Search the private book library and get the best-matching passages with their location. For a conceptual question on a subject the library covers (the server instructions list the subjects by group; library://index lists the books) call it before any web search or answer from memory; for current facts, versions and news the web is the right source. Hits are capped at a few per book so several books get a say; booksMatched lists every book that had a candidate, best first, so a follow-up search can be restricted with books. Then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite hits as 'Title, ch. N › heading'.")]
+    [Description("Search the private book library and get the best-matching passages with their location. For a conceptual question on a subject the library covers (the server instructions list the subjects by group; library://index lists the books) call it before any web search or answer from memory; for current facts, versions and news the web is the right source. Hits are capped at a few per book so several books get a say; booksMatched lists every book that had a candidate, best first, so a follow-up search can be restricted with books. Then call read_section with a hit's book, chapter and chunk to read the full text around it. Cite a hit with its citation: chapter is the hit's address, which is not always the chapter number printed in the book.")]
     public async Task<SearchResponse> SearchLibrary(
         [Description("The question or topic, in natural language; code and notation can be part of it. Quoted phrases and -word exclusions are honoured, so quote a command-line flag that is to be found: \"-deadlock\".")] string query,
         [Description("Number of hits to return, 1 to 20. Default 8.")] int topK = 8,
@@ -70,7 +70,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     [Description("Read the Markdown text of a chapter, or of a chunk range inside it, from the library. Give book and chapter from a search hit or get_toc; add fromChunk/toChunk to read around a hit, or headingPath to read one section by its heading. Long chapters are cut at maxTokens and truncatedAtChunk tells where to continue.")]
     public async Task<Section> ReadSection(
         [Description("Book slug, as returned by search_library or list_books.")] string book,
-        [Description("Chapter ordinal from a search hit or get_toc.")] int chapter,
+        [Description("Chapter ordinal: chapter of a search hit, or ordinal from get_toc.")] int chapter,
         [Description("First chunk ordinal to include. Omit for the start of the chapter.")] int? fromChunk = null,
         [Description("Last chunk ordinal to include. Omit for the end of the chapter.")] int? toChunk = null,
         [Description("Read only the contiguous run of chunks whose heading path contains this text (case-insensitive).")] string? headingPath = null,
@@ -86,7 +86,7 @@ internal sealed class LibraryTools(SearchService search, SectionReader reader, I
     }
 
     [McpServerTool(Name = "get_toc", ReadOnly = true, Idempotent = true, UseStructuredContent = true)]
-    [Description("List the chapters of one book with ordinal, title, token count and chunk count. Use it to pick a chapter for read_section or to see how a book is organised; chapters marked skip (front matter, index) have no searchable text.")]
+    [Description("List the chapters of one book with ordinal, title, token count and chunk count. Use it to pick a chapter for read_section, which takes the ordinal, or to see how a book is organised; number is the chapter number printed in the book, null where the book gives none. Chapters marked skip (front matter, index) have no searchable text.")]
     public async Task<TocResponse> GetToc(
         [Description("Book slug, as returned by list_books.")] string book,
         CancellationToken cancellationToken = default)

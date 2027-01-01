@@ -19,7 +19,8 @@ public enum ConversionOutcome
 }
 
 /// <param name="Note">What happened beyond the outcome: the slug a duplicate repeats, the PDF an EPUB replaced, or the slug a dry run would write.</param>
-public sealed record ConversionReport(string Source, ConversionOutcome Outcome, string? Slug, int Chapters, string? Error, string? Note = null);
+/// <param name="Warnings">What this conversion dropped or guessed; null for a file that was not converted in this run.</param>
+public sealed record ConversionReport(string Source, ConversionOutcome Outcome, string? Slug, int Chapters, string? Error, string? Note = null, IReadOnlyList<string>? Warnings = null);
 
 /// <summary>
 /// Drives <c>convert</c>. Every source is hashed and probed first (cheap, sequential), so an unchanged file is skipped and a
@@ -223,7 +224,7 @@ public sealed partial class LibraryConverter(IEnumerable<IConverter> converters,
         {
             Log.Converting(logger, plan.Source, plan.Converter.Format);
             var result = await plan.Converter.ConvertAsync(plan.Source, markdownRoot, plan.Overrides, cancellationToken).ConfigureAwait(false);
-            return new ConversionReport(plan.Source, ConversionOutcome.Converted, result.Manifest.Book.Slug, result.Manifest.Chapters.Count, null, plan.Note);
+            return new ConversionReport(plan.Source, ConversionOutcome.Converted, result.Manifest.Book.Slug, result.Manifest.Chapters.Count, null, plan.Note, result.Manifest.Warnings);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

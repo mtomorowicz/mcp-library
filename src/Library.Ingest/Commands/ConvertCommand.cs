@@ -71,6 +71,10 @@ internal static class ConvertCommand
                 _ => report.Error ?? "failed",
             };
             Console.WriteLine($"{report.Outcome,-12} {Path.GetFileName(report.Source),-50} {detail}");
+            foreach (var warning in report.Warnings ?? [])
+            {
+                Console.WriteLine($"{"",-12} ! {warning}");
+            }
         }
     }
 }

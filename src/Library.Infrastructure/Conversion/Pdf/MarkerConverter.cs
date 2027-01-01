@@ -2,7 +2,6 @@ using Library.Core.Abstractions;
 using Library.Core.Model;
 using Library.Core.Text;
 using Library.Infrastructure.Conversion.Epub;
-using Library.Infrastructure.Markdown;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -61,7 +60,7 @@ internal sealed partial class MarkerConverter(
             var metaPath = Path.ChangeExtension(markdownFile, null) + "_meta.json";
 
             output = BookOutput.Stage(markdownRoot, slug);
-            var assets = Path.Combine(output, "assets");
+            var assets = Path.Combine(output, PdfChapterFiles.Assets);
             foreach (var image in MarkerOutput.ImageNames(markdown))
             {
                 var produced = Path.Combine(outputDirectory, image);
@@ -73,27 +72,25 @@ internal sealed partial class MarkerConverter(
             }
 
             // marker's raw output stays beside the chapters: the splitter's heuristics are judged against it.
-            File.Copy(markdownFile, Path.Combine(output, "_marker.md"), overwrite: true);
+            File.Copy(markdownFile, Path.Combine(output, PdfChapterFiles.MarkerMarkdown), overwrite: true);
             if (File.Exists(metaPath))
             {
-                File.Copy(metaPath, Path.Combine(output, "_marker_meta.json"), overwrite: true);
+                File.Copy(metaPath, Path.Combine(output, PdfChapterFiles.MarkerMeta), overwrite: true);
             }
 
-            markdown = MarkerOutput.RewriteImageLinks(markdown, "assets");
             var chapters = new List<ConvertedChapter>();
-            foreach (var chapter in PdfChapterSplitter.Split(MarkerOutput.Clean(MarkerOutput.ReadLines(markdown))))
+            foreach (var (converted, content) in PdfChapterFiles.Cut(slug, markdown, tokens))
             {
-                var body = MarkdownNormaliser.EnsureTitleHeading(MarkdownNormaliser.Normalise(chapter.Markdown), chapter.Title);
-                var chapterFile = ChapterFiles.NameFor(chapter.Ordinal, chapter.Title);
-                var converted = new ConvertedChapter(chapter.Ordinal, chapter.Title, chapterFile, tokens.Count(body), chapter.SkipIndex, chapter.SourcePages.Length > 0 ? chapter.SourcePages : null);
-                await File.WriteAllTextAsync(Path.Combine(output, chapterFile), ChapterFrontMatter.For(slug, converted).Render(body), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(output, converted.RelativePath), content, cancellationToken).ConfigureAwait(false);
                 chapters.Add(converted);
                 Log.ChapterWritten(logger, slug, converted.Ordinal, converted.Title, converted.Tokens, converted.SourcePages ?? "?");
             }
 
             // A PDF carries no language field; the text decides, and the manifest can be corrected by hand.
-            var language = LanguageGuess.Guess(markdown) ?? "en";
+            var guess = LanguageGuess.Guess(markdown);
+            var language = guess ?? "en";
             Log.LanguageGuessed(logger, slug, language);
+            var warnings = PdfChapterFiles.Warnings(chapters, guess is null ? language : null);
             var metadata = new BookMetadata(
                 slug,
                 title,
@@ -103,7 +100,7 @@ internal sealed partial class MarkerConverter(
                 Isbn: probe.Isbns.Count > 0 ? probe.Isbns[0] : null,
                 Path.GetFileName(sourcePath),
                 sha256);
-            var manifest = new BookManifest(metadata, BookFormat.Pdf, $"marker {options.Value.MarkerVersion}", DateTimeOffset.UtcNow, chapters);
+            var manifest = new BookManifest(metadata, BookFormat.Pdf, $"marker {options.Value.MarkerVersion}", DateTimeOffset.UtcNow, chapters, warnings);
             BookManifestFile.Write(output, manifest);
             BookOutput.Commit(output, bookDirectory);
             return new ConversionResult(manifest, bookDirectory);

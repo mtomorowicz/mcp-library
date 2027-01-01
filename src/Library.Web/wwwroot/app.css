@@ -335,6 +335,10 @@ load-chart :is(th, td) { padding-block: .4rem; }
 .job li chip-die { width: 2.6rem; }
 .job .file { font-weight: 600; }
 .job button { margin-top: .7rem; }
+/* What a conversion dropped or guessed: under the book in a job, and on the book's page. */
+.notes { flex-basis: 100%; }
+.notes ul { margin: 0; padding-left: 1.2rem; list-style: disc; }
+.notes li { display: list-item; padding: .15rem 0; }
 .job[data-status=running] { border-color: var(--edge); }
 .steps { display: inline-flex; gap: .25rem; margin-left: auto; }
 .steps i { width: 3.4rem; height: .25rem; background: var(--high); }

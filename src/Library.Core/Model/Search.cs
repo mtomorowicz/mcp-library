@@ -16,6 +16,8 @@ public sealed record SearchRequest(
     bool Rerank = true,
     double? LexicalWeight = null);
 
+/// <param name="Chapter">The chapter's address (its ordinal), not the number the book gives it.</param>
+/// <param name="Citation">How to cite the passage, with the book's own chapter number: "Title, ch. 6 › heading".</param>
 public sealed record SearchHit(
     string Book,
     string Title,
@@ -23,7 +25,8 @@ public sealed record SearchHit(
     string HeadingPath,
     int ChunkOrdinal,
     double Score,
-    string Excerpt);
+    string Excerpt,
+    string Citation);
 
 /// <summary>Ranked chunk ids per retrieval channel, best first. A channel not used by the mode is empty.</summary>
 /// <summary>A book that had candidates in the reranked pool, whether or not any of them survived the per-book cap.</summary>

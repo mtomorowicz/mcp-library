@@ -75,7 +75,7 @@ internal sealed class IngestTracker(IReadOnlyList<string> sources, Action<Ingest
                 // A file converted by an earlier run that stopped before the index is new to the shelf now.
                 var outcome = converted.Outcome == ConversionOutcome.Converted || entry.Index.Embedded > 0 ? IngestOutcome.Added : IngestOutcome.Unchanged;
                 var incomplete = entry.Summary is { } s && (s.Failed > 0 || s.Entry == EntrySource.Failed);
-                return new IngestBookReport(file, outcome, converted.Slug, converted.Note, incomplete);
+                return new IngestBookReport(file, outcome, converted.Slug, converted.Note, incomplete, converted.Warnings is { Count: > 0 } ? converted.Warnings : null);
             default:
                 return new IngestBookReport(file, IngestOutcome.Failed, null, entry.Conversion.Error);
         }

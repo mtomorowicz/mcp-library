@@ -179,6 +179,34 @@ public static partial class ChapterPlanner
     [GeneratedRegex(@"^\s*(?<chapter>chapter\s+)?(?<num>\d{1,3}|[IVXLCivxlc]{1,7})(?:(?<after>[.:\u2013\u2014-])|(?=\s|$))", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
     private static partial Regex LeadingNumber();
 
-    [GeneratedRegex(@"^(?:cover|title\s*page|copyright|dedication|(?:brief\s+)?contents|table\s+of\s+contents|index|bibliography|references|notes|glossary|acknowledg\w*|praise\s+for|about\s+the\s+(?:authors?|cover|technical)|front\s+matter|colophon|end\s+user\s+licen[cs]e|eula|(?:the\s+)?(?:full\s+)?project\s+gutenberg|connect\s+with\s+dummies|also\s+by|other\s+books\s+by)\b", RegexOptions.IgnoreCase, BookText.MatchTimeout)]
+    // What closes a book. The name is the whole title, alone or joined to another ("Notes and References"): a title
+    // that only begins with one is a chapter. "References and Borrowing" and "Index Funds" were left out of the
+    // index, and in a PDF so was every chapter after them. The longer forms are listed, not guessed: "Index of
+    // Names and Subjects" closes a book and "Index of Economic Freedom" is a chapter.
+    private const string Reading = @"(?:\s+(?:and|&)\s+(?:further|suggested|recommended)\s+reading)?";
+
+    internal const string BackMatterName =
+        @"(?:(?:(?:subject|name|author|general)\s+)?index(?:\s+(?:of|to)\s+(?:first\s+lines|volume\s+\w+|\w+(?:\s+and\s+\w+)?))?"
+        + @"|(?:(?:selected|annotated)\s+)?bibliography" + Reading
+        + @"|references" + Reading
+        + @"|(?:end)?notes(?:\s+(?:and|&)\s+sources|\s+to\s+(?:the\s+)?chapters?(?:\s+\w+)?)?"
+        + @"|glossary(?:\s+of\s+(?:(?:\w+\s+)?terms|symbols|notation|acronyms|abbreviations))?)";
+
+    internal const string Joined = @"(?:,?\s+and\s+|\s*[,&/]\s*)";
+
+    // A footnote mark or the page number of a contents line may follow the name.
+    internal const string TitleEnd = @"(?:\s*[*†‡]|\s+\d{1,4})?[.:]?$";
+
+    private const string MatterName =
+        @"(?:cover(?:\s+(?:page|image))?|(?:half[\s-]*)?title\s*page|copyright(?:\s+(?:page|notice|information|(?:and|&)\s+permissions))?|credits|dedication"
+        + @"|(?:(?:brief|detailed)\s+)?contents(?:\s+(?:in\s+detail|in\s+brief|at\s+a\s+glance))?|table\s+of\s+contents|"
+        + BackMatterName + @"|acknowledge?ments?(?:\s+(?:for|to)\s+the\s+\w+\s+edition)?|front\s+matter|colophon|eula)";
+
+    // The second half are the titles that go on with a name: "Praise for …", "About the Author", "Copyright © 2024".
+    [GeneratedRegex(
+        "^(?:" + MatterName + "(?:" + Joined + MatterName + ")*" + TitleEnd
+        + @"|copyright[\s,]*(?:©|\(c\)|\d{4})|praise\s+for\b|about\s+the\s+(?:authors?|cover|technical)\b|end\s+user\s+licen[cs]e\b|(?:the\s+)?(?:full\s+)?project\s+gutenberg\b|connect\s+with\s+dummies\b|also\s+by\b|other\s+books\s+by\b)",
+        RegexOptions.IgnoreCase,
+        BookText.MatchTimeout)]
     private static partial Regex Skippable();
 }

@@ -41,7 +41,7 @@ When the search model is down, the page says so and looks for the exact words on
 
 ![A book's page: its chip, with the chapters as named blocks](images/web-ui-book.webp)
 
-A book's page shows its chip, with a block for each chapter as large as its text, and the chapters as a list. Point at a block or a chapter to find one from the other. With summaries set up, there is one for the book and a line for each chapter. **Not searched** marks the cover, the index and similar pages: you can read them, but no search finds them.
+A book's page shows its chip, with a block for each chapter as large as its text, and the chapters as a list. Point at a block or a chapter to find one from the other. With summaries set up, there is one for the book and a line for each chapter. **Not searched** marks the cover, the index and similar pages: you can read them, but no search finds them. **Conversion notes**, when a book has any, say what its conversion dropped or guessed; [Adding books](adding-books.md#conversion-notes) lists what each means.
 
 ![A chapter with a figure, and the chapters of the book beside it](images/web-ui-reader.webp)
 
@@ -49,7 +49,7 @@ The text is the converted Markdown, the same your agent reads, with its tables, 
 
 ## Adding and removing books
 
-**Add books** takes EPUBs and PDFs by drag and drop, as many at once as you like, and shows for each whether it is being read, indexed or summarised. Once the upload is through, you can close the page; the server goes on. [Adding books](adding-books.md#in-the-browser) explains what to do when a file needs details, is on the shelf already or fails. The page lists the newest twenty jobs; **Show older jobs** under them brings the earlier ones.
+**Add books** takes EPUBs and PDFs by drag and drop, as many at once as you like, and shows for each whether it is being read, indexed or summarised. Once the upload is through, you can close the page; the server goes on. [Adding books](adding-books.md#in-the-browser) explains what to do when a file needs details, is on the shelf already or fails. A book that was added with **conversion notes** is on the shelf; the notes say what to look at. The page lists the newest twenty jobs; **Show older jobs** under them brings the earlier ones.
 
 **Remove this book…** is at the bottom of the book's page. The file is kept; see [Removing a book](adding-books.md#removing-a-book).
 

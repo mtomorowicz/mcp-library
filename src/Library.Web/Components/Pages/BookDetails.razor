@@ -1,6 +1,8 @@
 @page "/books/{Slug}"
 @inject ILibraryStore Store
 @inject IndexGenerator Index
+@using Library.Web.Reading
+@inject BookFiles Files
 @inject NavigationManager Navigation
 
 @if (book is null)
@@ -39,6 +41,18 @@
     <details>
         <summary>Publisher's description</summary>
         <p>@book.Description</p>
+    </details>
+}
+@if (notes.Count > 0)
+{
+    <details class="notes">
+        <summary>@Show.Count(notes.Count, "conversion note")</summary>
+        <ul>
+            @foreach (var note in notes)
+            {
+                <li>@note</li>
+            }
+        </ul>
     </details>
 }
 
@@ -81,6 +95,7 @@
     private Book? book;
     private IReadOnlyList<TocEntry> chapters = [];
     private IReadOnlyDictionary<int, string> summaries = new Dictionary<int, string>();
+    private IReadOnlyList<string> notes = [];
 
     [Parameter]
     public string Slug { get; set; } = "";
@@ -95,6 +110,7 @@
         }
 
         chapters = await Store.GetTocAsync(book.Slug, default);
+        notes = Files.ConversionNotes(book.Slug);
         var page = Index.BookPagePath(book.Slug);
         if (File.Exists(page))
         {

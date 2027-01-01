@@ -77,7 +77,15 @@ public sealed partial class SearchService(
             .ToList();
 
         var hits = BookDiversity.Cap(rankedList, h => h.Chunk.Book, perBook, request.TopK)
-            .Select(h => new SearchHit(h.Chunk.Book, h.Chunk.BookTitle, h.Chunk.Chapter, h.Chunk.HeadingPath, h.Chunk.Ordinal, h.Score, Excerpt.Of(h.Chunk.Content, search.ExcerptChars)))
+            .Select(h => new SearchHit(
+                h.Chunk.Book,
+                h.Chunk.BookTitle,
+                h.Chunk.Chapter,
+                h.Chunk.HeadingPath,
+                h.Chunk.Ordinal,
+                h.Score,
+                Excerpt.Of(h.Chunk.Content, search.ExcerptChars),
+                Citation.Of(h.Chunk.BookTitle, h.Chunk.ChapterNumber, h.Chunk.ChapterTitle, h.Chunk.HeadingPath)))
             .ToList();
 
         var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

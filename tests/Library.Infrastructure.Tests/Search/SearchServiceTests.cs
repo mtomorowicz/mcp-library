@@ -33,6 +33,8 @@ public sealed class SearchServiceTests
         hits[0].Title.ShouldBe("Alpha");
         hits[0].Excerpt.Length.ShouldBeLessThanOrEqualTo(100);
         hits[0].Excerpt.ShouldEndWith(Excerpt.Ellipsis);
+        // The fake chapter has a title and no number of its own, so it is cited by the title.
+        hits[0].Citation.ShouldBe("Alpha, 1 › c1");
     }
 
     [Fact]
@@ -172,7 +174,7 @@ public sealed class SearchServiceTests
             {
                 var ordinal = int.Parse(id[1..], System.Globalization.CultureInfo.InvariantCulture);
                 var (slug, title) = id[0] == 'b' ? ("beta", "Beta") : ("alpha", "Alpha");
-                return new ChunkRecord(id, slug, title, 1, ordinal, $"{title} › 1 › {id}", $"## {id}\n\n" + string.Join(' ', Enumerable.Repeat("text about " + id, 30)), 50);
+                return new ChunkRecord(id, slug, title, 1, ordinal, $"{title} › 1 › {id}", $"## {id}\n\n" + string.Join(' ', Enumerable.Repeat("text about " + id, 30)), 50, "1", null);
             }).ToList());
     }
 
@@ -206,6 +208,7 @@ public sealed class SearchServiceTests
         public Task DeleteChunksAsync(int bookId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> DeleteBookAsync(string slug, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task SetChapterNumbersAsync(int bookId, IReadOnlyDictionary<int, int?> numbers, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task MarkIndexedAsync(int bookId, string embedModel, int chunkerVersion, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(string slug, int chapter, int? fromOrdinal, int? toOrdinal, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

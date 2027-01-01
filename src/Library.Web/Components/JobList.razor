@@ -69,6 +69,18 @@ else if (!workerUp)
                         {
                             <span>searchable, but some summaries are missing</span>
                         }
+                        @if (book.Warnings is { Count: > 0 } warnings)
+                        {
+                            <details class="notes">
+                                <summary>@Show.Count(warnings.Count, "conversion note")</summary>
+                                <ul>
+                                    @foreach (var warning in warnings)
+                                    {
+                                        <li>@warning</li>
+                                    }
+                                </ul>
+                            </details>
+                        }
                         @if (JobSteps.TakenUpAgain(job, book.File, jobs))
                         {
                             <span class="hint">queued again</span>

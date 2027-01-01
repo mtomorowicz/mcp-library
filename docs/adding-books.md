@@ -81,6 +81,16 @@ docker compose run --rm library-ingest index
 
 `index` embeds only the passages that changed. If you typed in the title or the authors when you added the book, give them again with `--title`, `--author` and `--slug`, as below; the slug is the last part of the book's address in the web UI.
 
+A PDF does not need marker a second time when only its chapters are to be cut again, for instance after a release that improved how chapters are found. A conversion keeps marker's output beside the chapters as `_marker.md`, and `resplit` cuts the book from it in seconds, without a GPU:
+
+```bash
+docker compose run --rm library-ingest resplit --dry-run   # Planned: would change; Unchanged: comes out the same
+docker compose run --rm library-ingest resplit              # every PDF book, or --book <slug> for one
+docker compose run --rm library-ingest index
+```
+
+`resplit` keeps the book's details as they are in `book.json`, a corrected language included, and its pictures. A book whose chapters come out the same is not touched. The chapter files and the chapter list in `book.json` are written anew, so a chapter edited by hand is put back to what marker's output gives, and so is a `skip_index` changed by hand. An EPUB has no `resplit`: `convert --force` does the same for it in seconds. With summaries set up, run `generate-index` after `index`.
+
 ## Files that need metadata
 
 A PDF with no Info title and no ISBN is reported as `NeedsMetadata`, because a title guessed from the first page makes a stray slug. Push such a file through by hand:
@@ -95,10 +105,29 @@ The overrides are refused for a directory.
 
 - An EPUB is cut into chapters by its table of contents. When several entries point into one file, the file is cut at their anchors, so each chapter gets its own text; a numbered section such as "1.1" never starts a chapter. A part divider ("Part 2") opens the chapter after it, together with the epigraph under it, unless the book has nothing but parts or calls its chapters "Section 1", "Section 2": then those are the chapters. With no usable table of contents, the first heading of each document names a chapter, and a warning in the log says so.
 - A PDF is cut at its numbered chapters, at appendices ("Appendix A", or "A …", "B …" under a heading "Appendix") and at headings followed by "This chapter covers". A chapter number printed above the title ("Chapter 1", then "A Little Simple Math") is joined with it. A PDF with none of these is cut at its top-level headings. "References" at the end of every chapter stays inside the chapter; only the last one, with no chapter after it, is back matter.
-- Front and back matter that the table of contents names as such (cover, title page, copyright, dedication, contents, acknowledgements, praise, about the author, index, bibliography, references, notes, glossary, licence pages, "also by" lists) is kept as a chapter but not indexed. In a PDF, contents pages whose lines marker renders as headings are folded into the front matter instead of becoming one stub chapter per entry.
+- Front and back matter that the table of contents names as such (cover, title page, copyright, dedication, contents, acknowledgements, praise, about the author, index, bibliography, references, notes, glossary, licence pages, "also by" lists) is kept as a chapter but not indexed. The name has to be the title, alone or joined to another ("Notes and References", "Index of Terms"); "Index Funds" or "References and Borrowing" is a chapter like any other. In a PDF, contents pages whose lines marker renders as headings are folded into the front matter instead of becoming one stub chapter per entry.
 - A book of formulas or specifications converts best from an EPUB. In a PDF, a typeset specification arrives as paragraphs, not as a code block, because the page shows no code; its formulas are kept as LaTeX between `$` signs, a displayed one between two lines of `$$`, and a line marker took for a heading is turned back into text when it has the shape of a definition, a declaration or a formula (`Init ≜ x = 0`, `module HourClock`, a line with two logical operators). A title that only mentions an operator stays a heading.
 - The language comes from the EPUB's `dc:language`. When it is missing, and for PDFs, a stop-word vote over the text decides and a warning says so; `en` when undecided. It is written to `book.json`, where it can be corrected, and `index` uses it to pick the PostgreSQL text-search configuration (`english`, `german`, ... or `simple` for languages without a stemmer), so each book's chunks are stemmed in their own language. A query is parsed once for each language on the shelf and matched against each book in that book's language. `status` shows the language per book.
 - The year of a PDF is the latest four-digit year on a copyright line of the page that carries the ISBN; other pages are ignored. EPUBs use their metadata date.
+
+## Conversion notes
+
+A conversion that dropped or guessed something says so, one sentence each: under the book in the output of `convert` and `add` (lines that start with `!`), under the book in the job on the **Add books** page, and on the book's own page. They are kept in the book's `book.json` as `warnings`. A note is a reason to look at the book, not a failure: the book is on the shelf and searchable.
+
+| Note | What to check |
+|---|---|
+| The first numbered chapter is not chapter 1 | The earlier chapters are probably in the front matter, which is not searched. Not said when searched chapters without a number come before it: those are the earlier chapters. |
+| A chapter number is missing between two others | Its text is probably at the end of the chapter before it. Common in a PDF whose chapter heading was drawn as a picture. When a chapter without a number stands between the two, the note says that this chapter may be the missing one. |
+| The front matter is more than a fifth of the book | A chapter without a number, such as an introduction, may be inside it. |
+| No chapters were found, or nothing is searched | The book is one chapter, or every chapter title reads as front or back matter. |
+| A chapter has almost no text | Under 100 tokens: a page of pictures, or text that did not come through. |
+| Tables could not be kept as text | `[TABLE]` stands where they were; the chapters are named. |
+| Files of the reading order are not in the book | The EPUB names files it does not contain; that text is missing. |
+| No table of contents | The EPUB's chapters are cut at the first heading of each file. |
+| No chapter title has a number (PDF) | Where the chapters begin was judged from the headings alone: look at the chapter list. |
+| The language was read from the text, or could not be told | Correct `language` in `book.json` if it is wrong, then run `index`. |
+
+A book converted before v0.4.0 has no list; its page shows what its chapters alone tell, the first five rows. A note about the language is settled in `book.json`. The others describe the file the book came from: a better copy, such as an EPUB in place of a PDF, is what changes them.
 
 ## Removing a book
 

@@ -24,7 +24,7 @@ public sealed class ShelfInstructionsTests
         text.ShouldNotContain("Not Yet Indexed");
         text.ShouldNotContain("mlops");
         text.ShouldContain("For conceptual questions on these subjects call search_library first; for current facts, versions and news use the web.");
-        text.ShouldContain("cite as 'Title, ch. N › heading'");
+        text.ShouldContain("cite with the hit's citation");
         text.ShouldContain("library://index/{slug}");
     }
 

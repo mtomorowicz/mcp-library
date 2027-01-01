@@ -60,6 +60,9 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         hits.ShouldAllBe(h => h.GetProperty("book").GetString() == Alice);
         hits.ShouldContain(h => h.GetProperty("chapter").GetInt32() == 1 && h.GetProperty("headingPath").GetString()!.Contains("Rabbit", StringComparison.Ordinal));
         hits.ShouldAllBe(h => h.GetProperty("chunkOrdinal").GetInt32() >= 0 && h.GetProperty("score").ValueKind == JsonValueKind.Number);
+        hits.Single(h => h.GetProperty("chapter").GetInt32() == 1 && h.GetProperty("chunkOrdinal").GetInt32() == 0)
+            .GetProperty("citation").GetString().ShouldBe("Alice's Adventures in Wonderland, ch. 1");
+        hits.ShouldAllBe(h => h.GetProperty("citation").GetString()!.StartsWith("Alice's Adventures in Wonderland, ch. " + h.GetProperty("chapter").GetInt32(), StringComparison.Ordinal));
         hits.ShouldAllBe(h => h.GetProperty("excerpt").GetString()!.Length <= 1_201);
         var matched = json.GetProperty("booksMatched").EnumerateArray().ToList();
         matched.ShouldContain(b => b.GetProperty("slug").GetString() == Alice && b.GetProperty("hits").GetInt32() >= hits.Count);
@@ -171,6 +174,8 @@ public sealed class LibraryToolsTests(McpServerFixture server)
         var chapters = toc.GetProperty("chapters").EnumerateArray().ToList();
         chapters.Count.ShouldBe(14);
         chapters.Single(c => c.GetProperty("ordinal").GetInt32() == 1).GetProperty("chunkCount").GetInt32().ShouldBeGreaterThan(0);
+        chapters.Select(c => c.GetProperty("number")).Select(n => n.ValueKind == JsonValueKind.Null ? (int?)null : n.GetInt32())
+            .ShouldBe([null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, null]);
 
         var books = Structured(await server.Client.CallToolAsync("list_books", new Dictionary<string, object?>()));
         var list = books.EnumerateArray().ToList();

@@ -269,6 +269,8 @@ public sealed partial class CommandTests(IngestCliFixture cli)
     {
         if (ToolLocator.Find("pandoc") is null)
         {
+            // Where pandoc has to be there (CI installs it and says so), passing without it would hide a broken install.
+            (Environment.GetEnvironmentVariable("LIBRARY_TEST_REQUIRED_TOOLS") ?? "").ShouldNotContain("pandoc", Case.Insensitive);
             return;
         }
 
@@ -306,4 +308,57 @@ public sealed partial class CommandTests(IngestCliFixture cli)
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Columns();
+
+    [Fact]
+    public async Task Resplit_cuts_a_pdf_book_again_from_marker_s_output_and_leaves_the_others_alone()
+    {
+        const string slug = "saving-and-spending";
+        var directory = Directory.CreateDirectory(Path.Combine(cli.DataRoot, "md", slug)).FullName;
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(directory, "_marker.md"),
+                "# Saving and Spending\n\nA small book.\n\n{1}------------------------------------------------\n\n# 1 Saving\n\nPut money aside.\n\n## 1.1 Why\n\nThe roof will leak.\n\n"
+                + "{2}------------------------------------------------\n\n# 2 Spending\n\nSpend less than comes in.\n\n## 2.1 How\n\nWrite down every coin.\n");
+            await File.WriteAllTextAsync(Path.Combine(directory, "01-text.md"), "# Text\n\nEverything in one chapter.\n");
+            BookManifestFile.Write(directory, new BookManifest(
+                new BookMetadata(slug, "Saving and Spending", ["A. Thrifty"], 1921, "en", null, "saving.pdf", "sha-of-the-pdf"),
+                BookFormat.Pdf, "marker 1.0", DateTimeOffset.UnixEpoch, [new ConvertedChapter(1, "Text", "01-text.md", 9, false, null)]));
+
+            var (exit, output) = await cli.RunAsync("resplit", "--dry-run");
+            exit.ShouldBe(0, output);
+            output.ShouldContain("Planned");
+            output.ShouldContain("1 chapters become 3");
+            output.ShouldNotContain("flatland");
+            File.Exists(Path.Combine(directory, "01-text.md")).ShouldBeTrue();
+
+            (exit, output) = await cli.RunAsync("resplit");
+            exit.ShouldBe(0, output);
+            output.ShouldContain("Recut");
+            output.ShouldContain("! Chapter 1 \"1 Saving\" has almost no text");
+            output.ShouldContain("Run index to bring search up to date");
+            BookManifestFile.Read(Path.Combine(directory, "book.json")).Chapters.Select(c => (c.Ordinal, c.Title, c.SkipIndex))
+                .ShouldBe([(0, "Front matter", true), (1, "1 Saving", false), (2, "2 Spending", false)]);
+            File.Exists(Path.Combine(directory, "01-text.md")).ShouldBeFalse();
+            File.Exists(Path.Combine(directory, "02-2-spending.md")).ShouldBeTrue();
+
+            (exit, output) = await cli.RunAsync("resplit", "--book", slug);
+            exit.ShouldBe(0, output);
+            output.ShouldContain("Unchanged");
+            output.ShouldNotContain("Run index");
+
+            // An EPUB has no marker output: naming one is a mistake, and the command says what to use.
+            (exit, output) = await cli.RunAsync("resplit", "--book", "flatland");
+            exit.ShouldBe(1, output);
+            output.ShouldContain("not a PDF; an EPUB is cut again with convert --force");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        var (none, said) = await cli.RunAsync("resplit");
+        none.ShouldBe(0, said);
+        said.ShouldContain("No PDF books under md/");
+    }
 }
