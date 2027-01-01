@@ -122,7 +122,7 @@ public sealed class BookMarkdownTests
     public void Without_a_hit_in_the_chapter_nothing_is_marked(int? hit) =>
         BookMarkdown.ToHtml("flatland", [Chunk(0, "text")], hit, Here).ShouldNotContain("hit");
 
-    private static ChunkRecord Chunk(int ordinal, string content) => new($"id{ordinal}", "flatland", "Flatland", 2, ordinal, "Flatland", content, 10);
+    private static ChunkRecord Chunk(int ordinal, string content) => new($"id{ordinal}", "flatland", "Flatland", 2, ordinal, "Flatland", content, 10, "Section 2", null);
 
     [Fact]
     public void A_formula_keeps_its_underscores_braces_and_backslashes()

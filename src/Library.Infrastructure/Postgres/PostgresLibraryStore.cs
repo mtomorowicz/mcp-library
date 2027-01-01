@@ -45,7 +45,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var rows = await connection.QueryAsync<TocRow>(new CommandDefinition(
             """
-            SELECT ch.ordinal AS Ordinal, ch.title AS Title, ch.tokens AS Tokens, ch.skip AS Skip,
+            SELECT ch.ordinal AS Ordinal, ch.title AS Title, ch.tokens AS Tokens, ch.skip AS Skip, ch.number AS Number,
                    (SELECT count(*) FROM chunk c WHERE c.chapter_id = ch.id) AS ChunkCount
             FROM chapter ch JOIN book b ON b.id = ch.book_id
             WHERE b.slug = @slug
@@ -53,7 +53,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             """,
             new { slug },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return rows.Select(r => new TocEntry(r.Ordinal, r.Title, r.Tokens, (int)r.ChunkCount, r.Skip)).ToList();
+        return rows.Select(r => new TocEntry(r.Ordinal, r.Title, r.Tokens, (int)r.ChunkCount, r.Skip, r.Number)).ToList();
     }
 
     public async Task<int> UpsertBookAsync(BookMetadata book, CancellationToken cancellationToken)
@@ -199,13 +199,27 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    public async Task SetChapterNumbersAsync(int bookId, IReadOnlyDictionary<int, int?> numbers, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE chapter ch SET number = v.number
+            FROM unnest(@ordinals, @values) AS v(ordinal, number)
+            WHERE ch.book_id = @bookId AND ch.ordinal = v.ordinal AND ch.number IS DISTINCT FROM v.number
+            """,
+            new { bookId, ordinals = numbers.Keys.ToArray(), values = numbers.Values.ToArray() },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<ChunkRecord>> ReadChunksAsync(string slug, int chapter, int? fromOrdinal, int? toOrdinal, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var rows = await connection.QueryAsync<ChunkRow>(new CommandDefinition(
             """
             SELECT c.id AS Id, b.slug AS Book, b.title AS BookTitle, ch.ordinal AS Chapter, c.ordinal AS Ordinal,
-                   c.heading_path AS HeadingPath, c.content AS Content, c.tokens AS Tokens
+                   c.heading_path AS HeadingPath, c.content AS Content, c.tokens AS Tokens,
+                   ch.title AS ChapterTitle, ch.number AS ChapterNumber
             FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id JOIN book b ON b.id = ch.book_id
             WHERE b.slug = @slug AND ch.ordinal = @chapter
               AND (@fromOrdinal IS NULL OR c.ordinal >= @fromOrdinal)
@@ -214,7 +228,7 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
             """,
             new { slug, chapter, fromOrdinal, toOrdinal },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return rows.Select(r => new ChunkRecord(r.Id, r.Book, r.BookTitle, r.Chapter, r.Ordinal, r.HeadingPath, r.Content, r.Tokens)).ToList();
+        return rows.Select(r => new ChunkRecord(r.Id, r.Book, r.BookTitle, r.Chapter, r.Ordinal, r.HeadingPath, r.Content, r.Tokens, r.ChapterTitle, r.ChapterNumber)).ToList();
     }
 
     public async Task<IReadOnlyList<BookIndexStatus>> GetIndexStatusAsync(CancellationToken cancellationToken)
@@ -298,6 +312,8 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
 
         public bool Skip { get; set; }
 
+        public int? Number { get; set; }
+
         public long ChunkCount { get; set; }
     }
 
@@ -336,6 +352,10 @@ internal sealed class PostgresLibraryStore(NpgsqlDataSource dataSource) : ILibra
         public string Content { get; set; } = "";
 
         public int Tokens { get; set; }
+
+        public string ChapterTitle { get; set; } = "";
+
+        public int? ChapterNumber { get; set; }
     }
 
     private sealed class StatusRow

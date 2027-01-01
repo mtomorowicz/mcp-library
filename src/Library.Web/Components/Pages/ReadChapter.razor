@@ -24,7 +24,7 @@
     </ol>
 </aside>
 <div>
-<p class="by crumb"><a href="/books/@book.Slug">@book.Title</a>, ch. @chapter.Ordinal</p>
+<p class="by crumb"><a href="/books/@book.Slug">@book.Title</a>@(chapter.Number is { } number ? $", ch. {number}" : "")</p>
 <h1>@chapter.Title</h1>
 @if (html is null)
 {

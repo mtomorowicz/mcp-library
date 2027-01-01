@@ -43,9 +43,10 @@ public sealed class MigrationTests(PostgresFixture pg)
         columns.ShouldContain("content_sha256");
         columns.ShouldContain("lang");
         columns.ShouldContain("tsv");
+        (await connection.QueryAsync<string>("select column_name from information_schema.columns where table_name = 'chapter'")).ShouldContain("number");
 
         var journal = await connection.ExecuteScalarAsync<long>("select count(*) from schemaversions");
-        journal.ShouldBe(6);
+        journal.ShouldBe(7);
     }
 
     [Fact]

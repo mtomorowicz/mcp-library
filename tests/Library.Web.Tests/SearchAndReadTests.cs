@@ -24,6 +24,7 @@ public sealed partial class SearchAndReadTests(WebFixture web)
 
         expected.Hits.ShouldNotBeEmpty();
         HitLinks(html).ShouldBe(expected.Hits.Select(h => $"/books/{h.Book}/{h.Chapter}?chunk={h.ChunkOrdinal}#hit"));
+        expected.Hits.ShouldAllBe(h => html.Contains($"<p class=\"facts\"><span>{h.Citation}</span>", StringComparison.Ordinal));
         MatchedBooks().Matches(html).Select(m => m.Groups[1].Value).ShouldBe(expected.BooksMatched.Select(b => b.Slug));
     }
 
@@ -70,6 +71,9 @@ public sealed partial class SearchAndReadTests(WebFixture web)
         var html = await PageAsync(link);
 
         link.ShouldStartWith($"/books/{WebFixture.Alice}/");
+        // Alice numbers its chapters, so the page says which; Flatland's sections are named by the heading below alone.
+        html.ShouldContain($"</a>, ch. {chapter}</p>");
+        Crumb().Match(await PageAsync("/books/flatland/18")).Value.ShouldEndWith("</a></p>");
         html.ShouldContain($"<article class=\"text\" lang=\"en\">");
         html.Split("id=\"hit\"").Length.ShouldBe(2);
         var marked = html[html.IndexOf("id=\"hit\"", StringComparison.Ordinal)..];
@@ -190,6 +194,9 @@ public sealed partial class SearchAndReadTests(WebFixture web)
 
     [GeneratedRegex(@"/books/([a-z0-9-]+)/(\d+)\?chunk=(\d+)#hit")]
     private static partial Regex HitLink();
+
+    [GeneratedRegex("<p class=\"by crumb\">.*?</p>")]
+    private static partial Regex Crumb();
 
     [GeneratedRegex("<a [^>]*data-book=\"([^\"]+)\"")]
     private static partial Regex MatchedBooks();

@@ -34,6 +34,9 @@ public interface ILibraryStore
     /// <summary>Drops every chunk of a book and clears its index stamp; the next index run rebuilds from scratch.</summary>
     Task DeleteChunksAsync(int bookId, CancellationToken cancellationToken);
 
+    /// <summary>Stores the number the book gives each chapter, by chapter ordinal; null for a chapter it does not number.</summary>
+    Task SetChapterNumbersAsync(int bookId, IReadOnlyDictionary<int, int?> numbers, CancellationToken cancellationToken);
+
     Task MarkIndexedAsync(int bookId, string embedModel, int chunkerVersion, CancellationToken cancellationToken);
 
     /// <summary>Removes the book with its chapters and chunks; false when no book has that slug.</summary>

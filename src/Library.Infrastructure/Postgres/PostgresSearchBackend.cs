@@ -140,7 +140,8 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
         var rows = await connection.QueryAsync<ChunkRow>(new CommandDefinition(
             """
             SELECT c.id AS Id, b.slug AS Book, b.title AS BookTitle, ch.ordinal AS Chapter, c.ordinal AS Ordinal,
-                   c.heading_path AS HeadingPath, c.content AS Content, c.tokens AS Tokens
+                   c.heading_path AS HeadingPath, c.content AS Content, c.tokens AS Tokens,
+                   ch.title AS ChapterTitle, ch.number AS ChapterNumber
             FROM chunk c JOIN chapter ch ON ch.id = c.chapter_id JOIN book b ON b.id = ch.book_id
             WHERE c.id = ANY(@ids)
             """,
@@ -154,7 +155,7 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
         {
             if (byId.TryGetValue(id, out var r))
             {
-                result.Add(new ChunkRecord(r.Id, r.Book, r.BookTitle, r.Chapter, r.Ordinal, r.HeadingPath, r.Content, r.Tokens));
+                result.Add(new ChunkRecord(r.Id, r.Book, r.BookTitle, r.Chapter, r.Ordinal, r.HeadingPath, r.Content, r.Tokens, r.ChapterTitle, r.ChapterNumber));
             }
         }
 
@@ -171,5 +172,7 @@ internal sealed class PostgresSearchBackend(NpgsqlDataSource dataSource, IOption
         public string HeadingPath { get; set; } = "";
         public string Content { get; set; } = "";
         public int Tokens { get; set; }
+        public string ChapterTitle { get; set; } = "";
+        public int? ChapterNumber { get; set; }
     }
 }

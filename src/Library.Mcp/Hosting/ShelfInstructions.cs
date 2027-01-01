@@ -20,7 +20,7 @@ internal sealed partial class ShelfInstructions(ILibraryStore store, TagVocabula
 
     private const string Rules =
         "For conceptual questions on these subjects call search_library first; for current facts, versions and news use the web. " +
-        "Then read_section on the best hit's book, chapter and chunk before quoting; cite as 'Title, ch. N › heading'. " +
+        "Then read_section on the best hit's book, chapter and chunk before quoting; cite with the hit's citation. " +
         "Resource library://index lists every book in one line (slug, tags, summary), library://index/{slug} gives a book's chapters, " +
         "and list_books takes a tag to find the books on one subject.";
 

@@ -66,11 +66,24 @@ public sealed class BookIndexerTests(PostgresFixture postgres) : IAsyncLifetime
         sizes.Select(c => c.Slug).Distinct().ShouldBe((await store.ListBooksAsync(null, null, CancellationToken.None)).Select(b => b.Slug));
         sizes.Where(c => c.Slug == "alice-s-adventures-in-wonderland").Select(c => (c.Ordinal, c.Tokens, c.Skip)).ShouldBe(toc.Select(t => (t.Ordinal, t.Tokens, t.Skip)));
 
+        // The book's own chapter numbers, apart from the ordinals; Flatland calls its chapters sections, so it has none.
+        toc.Select(t => t.Number).ShouldBe([null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, null]);
+        (await store.GetTocAsync("flatland", CancellationToken.None)).ShouldAllBe(t => t.Number == null);
+        var passage = (await store.ReadChunksAsync("alice-s-adventures-in-wonderland", 7, 0, 0, CancellationToken.None)).Single();
+        (passage.ChapterNumber, passage.ChapterTitle).ShouldBe((7, "CHAPTER VII. A Mad Tea-Party"));
+
+        // A shelf indexed before the column existed has no numbers: the next run fills them and embeds nothing.
+        await using (var command = dataSource.CreateCommand("UPDATE chapter SET number = NULL"))
+        {
+            await command.ExecuteNonQueryAsync();
+        }
+
         var before = embedder.TextsEmbedded;
         var second = await indexer.IndexAsync(null, force: false, CancellationToken.None);
         second.Sum(r => r.Embedded).ShouldBe(0);
         second[0].Unchanged.ShouldBe(alice.Chunks);
         embedder.TextsEmbedded.ShouldBe(before);
+        (await store.GetTocAsync("alice-s-adventures-in-wonderland", CancellationToken.None)).Select(t => t.Number).ShouldBe(toc.Select(t => t.Number));
 
         // Edit one paragraph of chapter 2: only the chunks whose text changed are embedded again, ids stay.
         var chapterTwo = Path.Combine(dataRoot, "md", "alice-s-adventures-in-wonderland", "02-chapter-ii-the-pool-of-tears.md");
